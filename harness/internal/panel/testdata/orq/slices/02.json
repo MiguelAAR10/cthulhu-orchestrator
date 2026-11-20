@@ -1,0 +1,22 @@
+{
+  "intento": 1,
+  "test": "tests/test_x.py",
+  "bundle": [
+    "tests/test_x.py"
+  ],
+  "cmd": "pytest tests/test_x.py",
+  "base": "main",
+  "rama": "slice/02",
+  "worktree": "/tmp/fixture/wt",
+  "procedencia": "clon",
+  "host": "fixture-host",
+  "huella": "h",
+  "salida_rojo": "",
+  "esquema": 2,
+  "nn": "02",
+  "fase": "BLOQUEADO",
+  "titulo": "Importar inventario desde Sheets",
+  "sha_rojo": "aaaa1111",
+  "abierto": "2026-11-19T10:00:00Z",
+  "motivo": "2 reparaciones sin progreso"
+}

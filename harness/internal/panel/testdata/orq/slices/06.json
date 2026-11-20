@@ -1,0 +1,37 @@
+{
+  "intento": 1,
+  "test": "tests/test_x.py",
+  "bundle": [
+    "tests/test_x.py"
+  ],
+  "cmd": "pytest tests/test_x.py",
+  "base": "main",
+  "rama": "slice/06",
+  "worktree": "/tmp/fixture/wt",
+  "procedencia": "clon",
+  "host": "fixture-host",
+  "huella": "h",
+  "salida_rojo": "",
+  "esquema": 2,
+  "nn": "06",
+  "fase": "INTEGRANDO",
+  "titulo": "Panel de métricas",
+  "sha_rojo": "ffff6666",
+  "abierto": "2026-11-18T09:00:00Z",
+  "recibo": {
+    "attempt": "S-06/a1",
+    "head": "9999",
+    "bundle_hash": "x",
+    "runner": "orq2",
+    "cmd": "pytest",
+    "exit": 0,
+    "salida": "ok",
+    "ts": "2026-11-18T12:00:00Z",
+    "resultado": "paso",
+    "contado": false,
+    "aislado": true,
+    "ejecutados": 0,
+    "omitidos": 0,
+    "fallidos": 0
+  }
+}
