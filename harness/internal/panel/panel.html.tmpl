@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Binario}} panel</title>
+<style>
+:root{
+  --paper:#f4efe4; --card:#fffdf8; --fg:#1b1712; --muted:#6b6257; --line:#1b1712;
+  --done:#2f9e5b; --doing:#2563eb; --you:#d9342b; --todo:#e3a008; --later:#7c3aed; --never:#6b6257;
+  --tint-done:#e3f4ea; --tint-doing:#e2eafc; --tint-you:#fbe4e2; --tint-todo:#fcf1d6; --tint-later:#efe6fd; --tint-never:#ece8e1;
+  --shadow:rgba(27,23,18,.35);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --paper:#14120f; --card:#1e1b17; --fg:#f4efe4; --muted:#a89f92; --line:#f4efe4;
+  --tint-done:#163324; --tint-doing:#172443; --tint-you:#3d1715; --tint-todo:#3a2c0c; --tint-later:#2a1a45; --tint-never:#2a2621; --shadow:rgba(0,0,0,.6);
+}}
+:root[data-theme="dark"]{
+  --paper:#14120f; --card:#1e1b17; --fg:#f4efe4; --muted:#a89f92; --line:#f4efe4;
+  --tint-done:#163324; --tint-doing:#172443; --tint-you:#3d1715; --tint-todo:#3a2c0c; --tint-later:#2a1a45; --tint-never:#2a2621; --shadow:rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+html,body{overflow-x:hidden}
+body{margin:0;background:var(--paper);color:var(--fg);font:15px/1.5 "Space Grotesk",system-ui,sans-serif}
+.wrap{max-width:1560px;margin:0 auto;padding:24px 16px 60px}
+h1{font:700 clamp(32px,6vw,56px)/1 ui-monospace,"Jersey 10",monospace;margin:0 0 6px}
+h1 em{font-style:normal;color:var(--you)}
+.sub{color:var(--muted);margin:0 0 18px;overflow-wrap:anywhere}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+button{font-family:inherit;color:var(--fg)}
+.btn{font:700 13px ui-monospace,monospace;background:var(--card);border:2px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+.aviso{background:var(--tint-todo);border:2px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 12px;overflow-wrap:anywhere}
+.pausa{background:var(--tint-you)}
+.ctrls{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:6px 0 14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:600 13px inherit;border:2px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--fg);color:var(--paper)}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.col{border:2px solid var(--line);border-radius:14px;padding:10px;min-height:120px;min-width:0}
+.col h3{margin:0 0 4px;font:700 16px ui-monospace,monospace;display:flex;justify-content:space-between;gap:6px}
+.col p.hint{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.c-done{background:var(--tint-done)} .c-doing{background:var(--tint-doing)} .c-you{background:var(--tint-you)}
+.c-todo{background:var(--tint-todo)} .c-later{background:var(--tint-later)} .c-never{background:var(--tint-never)}
+.k{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:9px;border-left-width:7px;cursor:pointer;transition:transform .12s, box-shadow .12s;overflow-wrap:anywhere}
+.k:hover,.k:focus-visible{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--shadow);outline:none}
+.c-done .k{border-left-color:var(--done)} .c-doing .k{border-left-color:var(--doing)} .c-you .k{border-left-color:var(--you)}
+.c-todo .k{border-left-color:var(--todo)} .c-later .k{border-left-color:var(--later)} .c-never .k{border-left-color:var(--never)}
+.k .id{font:700 11px ui-monospace,monospace;color:var(--muted)}
+.k b{display:block;font-size:14px;line-height:1.3}
+.tags{margin-top:6px;display:flex;gap:4px;flex-wrap:wrap}
+.tag{font:600 11px inherit;border:1.5px solid var(--line);border-radius:5px;padding:0 5px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tag.nd{border-style:dashed;color:var(--muted)}
+.mas{font-size:12.5px;color:var(--muted)}
+.cmd{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap}
+code{font:12.5px ui-monospace,monospace;background:var(--paper);border:1.5px solid var(--line);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere;user-select:all}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none}
+.scrim.on{display:block}
+aside{position:fixed;top:0;right:0;height:100%;width:min(520px,100%);background:var(--card);border-left:3px solid var(--line);padding:20px 18px 40px;overflow-y:auto;transform:translateX(105%);transition:transform .2s;visibility:hidden;overflow-wrap:anywhere}
+aside.on{transform:none;visibility:visible}
+aside h2{font:700 26px/1.1 ui-monospace,monospace;margin:4px 40px 10px 0}
+aside h4{font:700 14px ui-monospace,monospace;margin:16px 0 6px}
+aside .close{position:absolute;top:12px;right:12px}
+aside ol,aside ul{margin:0;padding-left:20px}
+aside ol li{margin-bottom:4px;list-style:none;margin-left:-20px}
+.explain{background:var(--paper);border:2px dashed var(--line);border-radius:10px;padding:10px 12px}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px}
+.meta dt{font-weight:700}
+.meta dd{margin:0;min-width:0}
+.nd{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:4px 6px;border-bottom:1px solid var(--muted);text-align:left;vertical-align:top}
+footer{margin-top:30px;color:var(--muted);font-size:12.5px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{aside,.scrim{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+{{- $bin := .Binario}}{{$gen := .Generado}}
+{{- range .Proyectos}}
+<div class="top">
+  <div>
+    <h1>{{$bin}} · <em>panel</em></h1>
+    <p class="sub">{{.Slug}} · generado {{$gen}} · solo lectura de .orq/ · toca una tarjeta para ver qué es, sus pasos y su evidencia</p>
+  </div>
+  <button class="btn" id="theme" type="button">◐ tema</button>
+</div>
+{{- if .Pausado}}<p class="aviso pausa"><b>Proyecto en pausa.</b> {{.PausaMotivo}}</p>{{end}}
+{{- range .Avisos}}<p class="aviso">aviso: {{.}}</p>{{end}}
+<div class="ctrls"><div class="chips" role="group" aria-label="Filtrar por tipo">
+  <button class="chip" type="button" data-tipo="" aria-pressed="true">todos</button>
+  <button class="chip" type="button" data-tipo="slice" aria-pressed="false">slice</button>
+  <button class="chip" type="button" data-tipo="fix" aria-pressed="false">fix</button>
+  <button class="chip" type="button" data-tipo="historia" aria-pressed="false">historia</button>
+</div></div>
+<div class="board">
+{{- range .Columnas}}
+<section class="col c-{{.Tono}}" data-col="{{.ID}}">
+  <h3><span>{{.Titulo}}</span><span>{{len .Tarjetas}}</span></h3>
+  <p class="hint">{{.Pista}}</p>
+  {{- range .Tarjetas}}
+  <button class="k" type="button" data-open="d-{{.NN}}" data-tipo="{{.Tipo}}">
+    <span class="id">{{.ID}}</span>
+    <b>{{.Titulo}}</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">{{.Orden}}</span>
+      <span class="tag">{{.Tipo}}{{if .Ascendido}} ↑{{end}}</span>
+      {{- if .Resultado}}<span class="tag">{{.Resultado}}</span>{{end}}
+      <span class="tag{{if not .Dificultad.Sabe}} nd{{end}}" title="dificultad del plan">{{dato .Dificultad}}</span>
+      <span class="tag{{if not .Tiempo.Sabe}} nd{{end}}">{{dato .Tiempo}}</span>
+      <span class="tag{{if not .Datos.Sabe}} nd{{end}}">{{dato .Datos}}</span>
+      {{- if .Historia.ID}}<span class="tag">{{dato .Historia.Titulo}}{{if .Historia.Pausada}} · pausada{{end}}</span>{{end}}
+    </span>
+  </button>
+  {{- end}}
+  {{- if .Mas}}<p class="mas">y {{.Mas}} más</p>{{end}}
+</section>
+{{- end}}
+</div>
+<div class="scrim" id="scrim"></div>
+{{- range .Columnas}}{{range .Tarjetas}}
+<aside id="d-{{.NN}}" role="dialog" aria-modal="true" aria-labelledby="t-{{.NN}}" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">{{.ID}} · {{.Columna}}{{if .Fase}} · {{.Fase}}{{end}}</span>
+  <h2 id="t-{{.NN}}">{{.Titulo}}</h2>
+  {{- if .Comandos}}<h4>Comando</h4>{{range .Comandos}}
+  <div class="cmd"><code>{{.}}</code><button class="btn" type="button" data-cmd="{{.}}">copiar</button></div>{{end}}{{end}}
+  {{- if .Motivo}}<h4>Motivo</h4><p>{{.Motivo}}</p>{{end}}
+  <h4>¿Qué es?</h4>
+  <div class="explain">{{if .Que}}{{range .Que}}<p>{{.}}</p>{{end}}{{else}}<span class="nd">sin dato</span>{{end}}</div>
+  <h4>¿Por qué importa?</h4><p class="{{if not .PorQue.Sabe}}nd{{end}}">{{dato .PorQue}}</p>
+  {{- if .Fuera}}<h4>Fuera</h4><ul>{{range .Fuera}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{- if .Preguntas}}<h4>Preguntas</h4><ul>{{range .Preguntas}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  <h4>Pasos</h4>
+  <ol>{{range .Pasos}}<li>{{marca .Estado}} {{.Nombre}}{{if .Nota}} <span class="nd">· {{.Nota}}</span>{{end}}</li>{{end}}</ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>{{if .Historia.ID}}{{.Historia.ID}} · {{end}}{{dato .Historia.Titulo}}</dd>
+    <dt>dificultad</dt><dd>{{dato .Dificultad}} <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>{{dato .Tiempo}}</dd>
+    <dt>estimado</dt><dd class="nd">{{dato .Estimado}}</dd>
+    <dt>examen</dt><dd>{{dato .Evidencia.Test}}</dd>
+    <dt>rojo</dt><dd>{{dato .Evidencia.SHARojo}}</dd>
+    <dt>reporte</dt><dd>{{dato .Evidencia.Reporte}}</dd>
+  </dl>
+  {{- with .Evidencia.Recibo}}
+  <h4>Recibo</h4>
+  <dl class="meta">
+    <dt>resultado</dt><dd>{{.Resultado}} · exit {{dato .Exit}}</dd>
+    <dt>pruebas</dt><dd>{{dato .Ejecutados}} ejecutadas · {{dato .Fallidos}} fallidas</dd>
+    <dt>cuándo</dt><dd>{{.TS}} · {{.Head}}</dd>
+    <dt>comando</dt><dd><code>{{.Cmd}}</code></dd>
+    <dt>salida</dt><dd>{{.Salida}}</dd>
+  </dl>{{end}}
+  {{- if .Evidencia.Demo}}<h4>Demo</h4><ol>{{range .Evidencia.Demo}}<li>▸ {{.}}</li>{{end}}</ol>{{end}}
+  {{- if .Tareas}}<h4>Plan</h4>
+  <table><tr><th>id</th><th>zona</th><th>dificultad</th><th>estado</th><th>worker</th></tr>
+  {{- range .Tareas}}<tr><td>{{.ID}}</td><td>{{.Zona}}</td><td>{{dato .Dificultad}}</td><td>{{.Estado}}</td><td>{{dato .Worker}}</td></tr>{{end}}</table>{{end}}
+  {{- if .Eventos}}<h4>Últimos eventos</h4><ul>{{range .Eventos}}<li>{{.TS}} · {{.Tipo}}{{if .Paso}}/{{.Paso}}{{end}}{{if .Resultado}} · {{.Resultado}}{{end}}{{if .Detalle}} · {{.Detalle}}{{end}}</li>{{end}}</ul>{{end}}
+</aside>
+{{- end}}{{end}}
+{{- end}}
+<footer>Archivo local generado por {{$bin}} panel. Lee .orq/ sin escribir. Esquema de datos {{.Esquema}} (también en {{$bin}} panel --json).</footer>
+</div>
+<script>
+(function(){
+  var root=document.documentElement, scrim=document.getElementById('scrim'), abierto=null, origen=null;
+  try{var t=localStorage.getItem('orq2-panel-tema'); if(t) root.dataset.theme=t;}catch(e){}
+  document.getElementById('theme').onclick=function(){
+    var osc=matchMedia('(prefers-color-scheme: dark)').matches, cur=root.dataset.theme||(osc?'dark':'light');
+    root.dataset.theme=cur==='dark'?'light':'dark';
+    try{localStorage.setItem('orq2-panel-tema',root.dataset.theme);}catch(e){}
+  };
+  function abrir(id,btn){cerrar(); abierto=document.getElementById(id); if(!abierto) return;
+    origen=btn; abierto.classList.add('on'); scrim.classList.add('on'); abierto.focus();}
+  function cerrar(){if(!abierto) return; abierto.classList.remove('on'); scrim.classList.remove('on');
+    abierto=null; if(origen) origen.focus(); origen=null;}
+  document.querySelectorAll('[data-open]').forEach(function(b){b.onclick=function(){abrir(b.dataset.open,b);};});
+  document.querySelectorAll('[data-close]').forEach(function(b){b.onclick=cerrar;});
+  scrim.onclick=cerrar;
+  document.addEventListener('keydown',function(e){if(e.key==='Escape') cerrar();});
+  document.querySelectorAll('.chip').forEach(function(c){c.onclick=function(){
+    document.querySelectorAll('.chip').forEach(function(x){x.setAttribute('aria-pressed',x===c?'true':'false');});
+    document.querySelectorAll('.k').forEach(function(k){k.hidden=!!c.dataset.tipo&&k.dataset.tipo!==c.dataset.tipo;});
+  };});
+  function marcar(b,txt){var o=b.textContent; b.textContent=txt; setTimeout(function(){b.textContent=o;},1500);}
+  document.querySelectorAll('[data-cmd]').forEach(function(b){b.onclick=function(){
+    var code=b.previousElementSibling;
+    function plan(){var r=document.createRange(); r.selectNodeContents(code); var s=getSelection();
+      s.removeAllRanges(); s.addRange(r); marcar(b,'seleccionado: Ctrl+C');}
+    if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(b.dataset.cmd).then(function(){marcar(b,'copiado');},plan);}
+    else plan();
+  };});
+})();
+</script>
+</body>
+</html>
