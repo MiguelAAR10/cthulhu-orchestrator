@@ -1,0 +1,1130 @@
+{
+  "esquema": 1,
+  "generado": "2026-11-20T04:49:00Z",
+  "binario": "orq2",
+  "proyectos": [
+    {
+      "slug": "real-estate-fixture",
+      "pausado": false,
+      "avisos": [
+        "diario.jsonl: 1 líneas ilegibles"
+      ],
+      "columnas": [
+        {
+          "id": "historia",
+          "titulo": "Historia acordada",
+          "pista": "sin slice abierto todavía",
+          "tono": "todo",
+          "tarjetas": [
+            {
+              "id": "S-09",
+              "nn": "09",
+              "titulo": "STORY S-09 — Recordatorio de visita por WhatsApp",
+              "columna": "historia",
+              "orden": "#09",
+              "tipo": "historia",
+              "ascendido": false,
+              "dificultad": {
+                "valor": "",
+                "sabe": false
+              },
+              "tiempo": {
+                "valor": "",
+                "sabe": false
+              },
+              "estimado": {
+                "valor": "",
+                "sabe": false
+              },
+              "datos": {
+                "valor": "sin recibo",
+                "sabe": true
+              },
+              "historia": {
+                "id": "",
+                "titulo": {
+                  "valor": "sin historia",
+                  "sabe": true
+                },
+                "pausada": false
+              },
+              "que": [
+                "STORY S-09 — Recordatorio de visita por WhatsApp\nEl Owner quiere que el agente recuerde la visita un día antes."
+              ],
+              "por_que": {
+                "valor": "",
+                "sabe": false
+              },
+              "fuera": [],
+              "preguntas": [],
+              "pasos": [
+                {
+                  "nombre": "Historia",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Plan debatido",
+                  "estado": "now"
+                },
+                {
+                  "nombre": "Examen en rojo",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Tarjeta lista",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Tu aprobación",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Workers",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Verificación",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Tu decisión",
+                  "estado": "no"
+                }
+              ],
+              "tareas": [],
+              "evidencia": {
+                "test": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "sha_rojo": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "reporte": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "recibo": null,
+                "demo": []
+              },
+              "eventos": [],
+              "comandos": []
+            }
+          ],
+          "mas": 0
+        },
+        {
+          "id": "aprobacion",
+          "titulo": "Tu aprobación",
+          "pista": "la tarjeta espera tu sí",
+          "tono": "you",
+          "tarjetas": [
+            {
+              "id": "S-01",
+              "nn": "01",
+              "titulo": "Outreach controlado 10-20 prospectos salud con preview exacto",
+              "columna": "aprobacion",
+              "orden": "#01",
+              "tipo": "slice",
+              "ascendido": false,
+              "fase": "IMPLEMENTANDO",
+              "dificultad": {
+                "valor": "alta",
+                "sabe": true
+              },
+              "tiempo": {
+                "valor": "lleva 2h04m",
+                "sabe": true
+              },
+              "estimado": {
+                "valor": "",
+                "sabe": false
+              },
+              "datos": {
+                "valor": "sin recibo",
+                "sabe": true
+              },
+              "historia": {
+                "id": "outreach",
+                "titulo": {
+                  "valor": "Primer contacto con clínicas",
+                  "sabe": true
+                },
+                "pausada": false
+              },
+              "que": [
+                "El Owner de Rosales elige 10-20 prospectos de salud en /admin/lanzamiento y ve la plantilla exacta de cada uno (dry run).",
+                "Confirma con LANZAR y ve por prospecto: enviado, fallido o saltado, con motivo.",
+                "Después ve el resultado por prospecto: respondió, opted out o pidió visita."
+              ],
+              "por_que": {
+                "valor": "",
+                "sabe": false
+              },
+              "fuera": [
+                "Foto a 3D, modelo espacial, scraping o enriquecimiento nuevo, cambios al prompt del vendedor, outreach masivo y UI para gestionar plantillas.",
+                "No se consulta a Kapso el estado de aprobación: OUTREACH_TEMPLATE_APPROVED lo activa el Owner.",
+                "Sin precios en los mensajes (se reutiliza _PRICE_RE de seller/guardrails.py)."
+              ],
+              "preguntas": [
+                "Gates humanos, se muestran y no se esquivan: aprobación de la plantilla Meta en Kapso, estado del deploy a prod, login de Google del dashboard, migración de visitas 20260830090000.",
+                "\"Pidió visita\" = conversation_stage interested o enrollment visited, porque commercial_visits no está en prod. ¿Le basta al Owner para la demo?"
+              ],
+              "pasos": [
+                {
+                  "nombre": "Historia",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Plan debatido",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Examen en rojo",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tarjeta lista",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tu aprobación",
+                  "estado": "now"
+                },
+                {
+                  "nombre": "Workers",
+                  "estado": "no",
+                  "nota": "1/6 hechas"
+                },
+                {
+                  "nombre": "Verificación",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Tu decisión",
+                  "estado": "no"
+                }
+              ],
+              "tareas": [
+                {
+                  "id": "T1",
+                  "zona": "back",
+                  "dificultad": {
+                    "valor": "baja",
+                    "sabe": true
+                  },
+                  "estado": "hecha",
+                  "worker": {
+                    "valor": "worker-back-s01",
+                    "sabe": true
+                  },
+                  "que": "Contract: OutreachTemplate(name,language,body,variables,approved) + optional OutreachMessage.template(+variables); LaunchItem/TemplateStatus dataclasses with the exact fields of tests/test_s01_control…"
+                },
+                {
+                  "id": "T2",
+                  "zona": "back",
+                  "dificultad": {
+                    "valor": "media",
+                    "sabe": true
+                  },
+                  "estado": "pendiente",
+                  "worker": {
+                    "valor": "",
+                    "sabe": false
+                  },
+                  "que": "KapsoChannel.send posts Meta type=template {name, language:{code}, components:[{type:body, parameters:[{type:text,text}...]}]} when message.template is set; text path unchanged; keeps biz_opaque_callb…"
+                },
+                {
+                  "id": "T3",
+                  "zona": "back",
+                  "dificultad": {
+                    "valor": "alta",
+                    "sabe": true
+                  },
+                  "estado": "pendiente",
+                  "worker": {
+                    "valor": "",
+                    "sabe": false
+                  },
+                  "que": "run_pilot(..., dedup_keys=None, template=...) returns per-item results: renders {{n}} with ordered variables from the row; template blocked if unconfigured/unapproved/missing variable or contains a pr…"
+                },
+                {
+                  "id": "T4",
+                  "zona": "back",
+                  "dificultad": {
+                    "valor": "media",
+                    "sabe": true
+                  },
+                  "estado": "pendiente",
+                  "worker": {
+                    "valor": "",
+                    "sabe": false
+                  },
+                  "que": "POST /admin/api/launch accepts dedup_keys (1..20, \u003e20 -\u003e 422), keeps confirm=LANZAR 403, real send with blocked template -\u003e 409 before any send, response {dry_run, template, items, attempted, sent, fa…"
+                },
+                {
+                  "id": "T5",
+                  "zona": "front",
+                  "dificultad": {
+                    "valor": "alta",
+                    "sabe": true
+                  },
+                  "estado": "pendiente",
+                  "worker": {
+                    "valor": "",
+                    "sabe": false
+                  },
+                  "que": "/admin/lanzamiento: pick 10-20 ready prospects (checkboxes, cap 20), 'Vista previa' calls dry_run with dedup_keys and shows each prospect's exact preview_text + template name/lang, visible BLOCKED ban…"
+                },
+                {
+                  "id": "T6",
+                  "zona": "doc",
+                  "dificultad": {
+                    "valor": "baja",
+                    "sabe": true
+                  },
+                  "estado": "pendiente",
+                  "worker": {
+                    "valor": "",
+                    "sabe": false
+                  },
+                  "que": "Document OUTREACH_TEMPLATE_* env, the 3-step Owner demo, and human gates (Meta template approval in Kapso then OUTREACH_TEMPLATE_APPROVED=true, prod deploy, Google login, visits migration 202608300900…"
+                }
+              ],
+              "evidencia": {
+                "test": {
+                  "valor": "tests/test_s01_controlled_outreach.py",
+                  "sabe": true
+                },
+                "sha_rojo": {
+                  "valor": "139fc2f96fd046da5062228727bc4a58b4660592",
+                  "sabe": true
+                },
+                "reporte": {
+                  "valor": "reportes/s01.xml",
+                  "sabe": true
+                },
+                "recibo": null,
+                "demo": []
+              },
+              "eventos": [
+                {
+                  "ts": "2026-11-20T02:46:02Z",
+                  "tipo": "tarjeta",
+                  "resultado": "lista"
+                },
+                {
+                  "ts": "2026-11-20T02:45:00Z",
+                  "tipo": "fase"
+                }
+              ],
+              "comandos": [
+                "orq2 slice aprobar 01"
+              ]
+            }
+          ],
+          "mas": 0
+        },
+        {
+          "id": "construccion",
+          "titulo": "En construcción",
+          "pista": "agentes trabajando",
+          "tono": "doing",
+          "tarjetas": [
+            {
+              "id": "S-05",
+              "nn": "05",
+              "titulo": "Arreglar tilde en el saludo",
+              "columna": "construccion",
+              "orden": "#05",
+              "tipo": "fix",
+              "ascendido": false,
+              "fase": "IMPLEMENTANDO",
+              "dificultad": {
+                "valor": "",
+                "sabe": false
+              },
+              "tiempo": {
+                "valor": "lleva 1h49m",
+                "sabe": true
+              },
+              "estimado": {
+                "valor": "",
+                "sabe": false
+              },
+              "datos": {
+                "valor": "sin recibo",
+                "sabe": true
+              },
+              "historia": {
+                "id": "",
+                "titulo": {
+                  "valor": "sin historia",
+                  "sabe": true
+                },
+                "pausada": false
+              },
+              "que": [],
+              "por_que": {
+                "valor": "",
+                "sabe": false
+              },
+              "fuera": [],
+              "preguntas": [],
+              "pasos": [
+                {
+                  "nombre": "Historia",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Plan debatido",
+                  "estado": "ok",
+                  "nota": "un fix no lleva plan"
+                },
+                {
+                  "nombre": "Examen en rojo",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tarjeta lista",
+                  "estado": "ok",
+                  "nota": "un fix no la pide"
+                },
+                {
+                  "nombre": "Tu aprobación",
+                  "estado": "ok",
+                  "nota": "un fix no la pide"
+                },
+                {
+                  "nombre": "Workers",
+                  "estado": "now",
+                  "nota": "un worker"
+                },
+                {
+                  "nombre": "Verificación",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Tu decisión",
+                  "estado": "no"
+                }
+              ],
+              "tareas": [],
+              "evidencia": {
+                "test": {
+                  "valor": "tests/test_x.py",
+                  "sabe": true
+                },
+                "sha_rojo": {
+                  "valor": "eeee5555",
+                  "sabe": true
+                },
+                "reporte": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "recibo": null,
+                "demo": []
+              },
+              "eventos": [],
+              "comandos": [
+                "orq2 slice estado"
+              ]
+            }
+          ],
+          "mas": 0
+        },
+        {
+          "id": "bloqueado",
+          "titulo": "Bloqueado",
+          "pista": "vuelve al Orquestador",
+          "tono": "later",
+          "tarjetas": [
+            {
+              "id": "S-02",
+              "nn": "02",
+              "titulo": "Importar inventario desde Sheets",
+              "columna": "bloqueado",
+              "orden": "#02",
+              "tipo": "slice",
+              "ascendido": false,
+              "fase": "BLOQUEADO",
+              "motivo": "2 reparaciones sin progreso",
+              "dificultad": {
+                "valor": "",
+                "sabe": false
+              },
+              "tiempo": {
+                "valor": "lleva 18h49m",
+                "sabe": true
+              },
+              "estimado": {
+                "valor": "",
+                "sabe": false
+              },
+              "datos": {
+                "valor": "sin recibo",
+                "sabe": true
+              },
+              "historia": {
+                "id": "",
+                "titulo": {
+                  "valor": "sin historia",
+                  "sabe": true
+                },
+                "pausada": false
+              },
+              "que": [],
+              "por_que": {
+                "valor": "",
+                "sabe": false
+              },
+              "fuera": [],
+              "preguntas": [],
+              "pasos": [
+                {
+                  "nombre": "Historia",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Plan debatido",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Examen en rojo",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tarjeta lista",
+                  "estado": "now"
+                },
+                {
+                  "nombre": "Tu aprobación",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Workers",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Verificación",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Tu decisión",
+                  "estado": "no"
+                }
+              ],
+              "tareas": [],
+              "evidencia": {
+                "test": {
+                  "valor": "tests/test_x.py",
+                  "sabe": true
+                },
+                "sha_rojo": {
+                  "valor": "aaaa1111",
+                  "sabe": true
+                },
+                "reporte": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "recibo": null,
+                "demo": []
+              },
+              "eventos": [
+                {
+                  "ts": "2026-11-19T10:30:00Z",
+                  "tipo": "fase",
+                  "resultado": "ok",
+                  "detalle": "sin progreso"
+                }
+              ],
+              "comandos": []
+            }
+          ],
+          "mas": 0
+        },
+        {
+          "id": "decision",
+          "titulo": "Tu decisión",
+          "pista": "verificado: aceptar o rechazar",
+          "tono": "you",
+          "tarjetas": [
+            {
+              "id": "S-03",
+              "nn": "03",
+              "titulo": "Respuesta automática a \u003cscript\u003ealert(1)\u003c/script\u003e visitas",
+              "columna": "decision",
+              "orden": "#03",
+              "tipo": "slice",
+              "ascendido": false,
+              "fase": "VERIFICADO",
+              "dificultad": {
+                "valor": "",
+                "sabe": false
+              },
+              "tiempo": {
+                "valor": "lleva 20h49m",
+                "sabe": true
+              },
+              "estimado": {
+                "valor": "",
+                "sabe": false
+              },
+              "datos": {
+                "valor": "5 ejecutados · 0 fallidos",
+                "sabe": true
+              },
+              "historia": {
+                "id": "",
+                "titulo": {
+                  "valor": "sin historia",
+                  "sabe": true
+                },
+                "pausada": false
+              },
+              "que": [
+                "El Owner ve las visitas pedidas."
+              ],
+              "por_que": {
+                "valor": "",
+                "sabe": false
+              },
+              "fuera": [
+                "Sin pagos."
+              ],
+              "preguntas": [],
+              "pasos": [
+                {
+                  "nombre": "Historia",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Plan debatido",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Examen en rojo",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tarjeta lista",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tu aprobación",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Workers",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Verificación",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tu decisión",
+                  "estado": "now"
+                }
+              ],
+              "tareas": [],
+              "evidencia": {
+                "test": {
+                  "valor": "tests/test_x.py",
+                  "sabe": true
+                },
+                "sha_rojo": {
+                  "valor": "bbbb2222",
+                  "sabe": true
+                },
+                "reporte": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "recibo": {
+                  "cmd": "pytest tests/test_x.py",
+                  "exit": {
+                    "valor": "0",
+                    "sabe": true
+                  },
+                  "resultado": "paso",
+                  "ejecutados": {
+                    "valor": "5",
+                    "sabe": true
+                  },
+                  "fallidos": {
+                    "valor": "0",
+                    "sabe": true
+                  },
+                  "ts": "2026-11-19T11:00:00Z",
+                  "head": "cccc3333",
+                  "salida": "5 passed"
+                },
+                "demo": [
+                  "abrir /admin/visitas"
+                ]
+              },
+              "eventos": [],
+              "comandos": [
+                "orq2 slice decidir 03",
+                "orq2 slice cerrar --slice 03 --aceptado"
+              ]
+            }
+          ],
+          "mas": 0
+        },
+        {
+          "id": "cerrando",
+          "titulo": "Cerrando",
+          "pista": "integrando y limpiando",
+          "tono": "doing",
+          "tarjetas": [
+            {
+              "id": "S-06",
+              "nn": "06",
+              "titulo": "Panel de métricas",
+              "columna": "cerrando",
+              "orden": "#06",
+              "tipo": "slice",
+              "ascendido": false,
+              "fase": "INTEGRANDO",
+              "dificultad": {
+                "valor": "",
+                "sabe": false
+              },
+              "tiempo": {
+                "valor": "lleva 43h49m",
+                "sabe": true
+              },
+              "estimado": {
+                "valor": "",
+                "sabe": false
+              },
+              "datos": {
+                "valor": "sin conteo · tests/test_x.py",
+                "sabe": true
+              },
+              "historia": {
+                "id": "",
+                "titulo": {
+                  "valor": "sin historia",
+                  "sabe": true
+                },
+                "pausada": false
+              },
+              "que": [],
+              "por_que": {
+                "valor": "",
+                "sabe": false
+              },
+              "fuera": [],
+              "preguntas": [],
+              "pasos": [
+                {
+                  "nombre": "Historia",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Plan debatido",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Examen en rojo",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tarjeta lista",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Tu aprobación",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Workers",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Verificación",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tu decisión",
+                  "estado": "now"
+                }
+              ],
+              "tareas": [],
+              "evidencia": {
+                "test": {
+                  "valor": "tests/test_x.py",
+                  "sabe": true
+                },
+                "sha_rojo": {
+                  "valor": "ffff6666",
+                  "sabe": true
+                },
+                "reporte": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "recibo": {
+                  "cmd": "pytest",
+                  "exit": {
+                    "valor": "0",
+                    "sabe": true
+                  },
+                  "resultado": "paso",
+                  "ejecutados": {
+                    "valor": "",
+                    "sabe": false
+                  },
+                  "fallidos": {
+                    "valor": "",
+                    "sabe": false
+                  },
+                  "ts": "2026-11-18T12:00:00Z",
+                  "head": "9999",
+                  "salida": "ok"
+                },
+                "demo": []
+              },
+              "eventos": [],
+              "comandos": []
+            }
+          ],
+          "mas": 0
+        },
+        {
+          "id": "cerrado",
+          "titulo": "Cerrado",
+          "pista": "con registro",
+          "tono": "done",
+          "tarjetas": [
+            {
+              "id": "S-07",
+              "nn": "07",
+              "titulo": "Landing del edificio",
+              "columna": "cerrado",
+              "orden": "#07",
+              "tipo": "slice",
+              "ascendido": false,
+              "resultado": "aceptado",
+              "dificultad": {
+                "valor": "",
+                "sabe": false
+              },
+              "tiempo": {
+                "valor": "tomó 1h10m",
+                "sabe": true
+              },
+              "estimado": {
+                "valor": "",
+                "sabe": false
+              },
+              "datos": {
+                "valor": "",
+                "sabe": false
+              },
+              "historia": {
+                "id": "",
+                "titulo": {
+                  "valor": "sin historia",
+                  "sabe": true
+                },
+                "pausada": false
+              },
+              "que": [],
+              "por_que": {
+                "valor": "",
+                "sabe": false
+              },
+              "fuera": [],
+              "preguntas": [],
+              "pasos": [
+                {
+                  "nombre": "Historia",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Plan debatido",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Examen en rojo",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Tarjeta lista",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Tu aprobación",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Workers",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Verificación",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Tu decisión",
+                  "estado": "ok"
+                }
+              ],
+              "tareas": [],
+              "evidencia": {
+                "test": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "sha_rojo": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "reporte": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "recibo": null,
+                "demo": []
+              },
+              "eventos": [],
+              "comandos": []
+            },
+            {
+              "id": "S-08",
+              "nn": "08",
+              "titulo": "Bot de horarios",
+              "columna": "cerrado",
+              "orden": "#08",
+              "tipo": "fix",
+              "ascendido": false,
+              "resultado": "rechazado",
+              "motivo": "no era lo pedido",
+              "dificultad": {
+                "valor": "",
+                "sabe": false
+              },
+              "tiempo": {
+                "valor": "tomó 6h00m",
+                "sabe": true
+              },
+              "estimado": {
+                "valor": "",
+                "sabe": false
+              },
+              "datos": {
+                "valor": "",
+                "sabe": false
+              },
+              "historia": {
+                "id": "",
+                "titulo": {
+                  "valor": "sin historia",
+                  "sabe": true
+                },
+                "pausada": false
+              },
+              "que": [],
+              "por_que": {
+                "valor": "",
+                "sabe": false
+              },
+              "fuera": [],
+              "preguntas": [],
+              "pasos": [
+                {
+                  "nombre": "Historia",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Plan debatido",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Examen en rojo",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Tarjeta lista",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Tu aprobación",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Workers",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Verificación",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Tu decisión",
+                  "estado": "ok"
+                }
+              ],
+              "tareas": [],
+              "evidencia": {
+                "test": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "sha_rojo": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "reporte": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "recibo": null,
+                "demo": []
+              },
+              "eventos": [],
+              "comandos": []
+            }
+          ],
+          "mas": 0
+        },
+        {
+          "id": "sin_dato",
+          "titulo": "Sin dato",
+          "pista": "fase desconocida",
+          "tono": "never",
+          "tarjetas": [
+            {
+              "id": "S-04",
+              "nn": "04",
+              "titulo": "Fase que el panel no conoce",
+              "columna": "sin_dato",
+              "orden": "#04",
+              "tipo": "slice",
+              "ascendido": false,
+              "fase": "RARO",
+              "dificultad": {
+                "valor": "",
+                "sabe": false
+              },
+              "tiempo": {
+                "valor": "lleva 19h49m",
+                "sabe": true
+              },
+              "estimado": {
+                "valor": "",
+                "sabe": false
+              },
+              "datos": {
+                "valor": "sin recibo",
+                "sabe": true
+              },
+              "historia": {
+                "id": "",
+                "titulo": {
+                  "valor": "sin historia",
+                  "sabe": true
+                },
+                "pausada": false
+              },
+              "que": [],
+              "por_que": {
+                "valor": "",
+                "sabe": false
+              },
+              "fuera": [],
+              "preguntas": [],
+              "pasos": [
+                {
+                  "nombre": "Historia",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Plan debatido",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Examen en rojo",
+                  "estado": "ok"
+                },
+                {
+                  "nombre": "Tarjeta lista",
+                  "estado": "now"
+                },
+                {
+                  "nombre": "Tu aprobación",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Workers",
+                  "estado": "no",
+                  "nota": "sin dato"
+                },
+                {
+                  "nombre": "Verificación",
+                  "estado": "no"
+                },
+                {
+                  "nombre": "Tu decisión",
+                  "estado": "no"
+                }
+              ],
+              "tareas": [],
+              "evidencia": {
+                "test": {
+                  "valor": "tests/test_x.py",
+                  "sabe": true
+                },
+                "sha_rojo": {
+                  "valor": "dddd4444",
+                  "sabe": true
+                },
+                "reporte": {
+                  "valor": "",
+                  "sabe": false
+                },
+                "recibo": null,
+                "demo": []
+              },
+              "eventos": [],
+              "comandos": []
+            }
+          ],
+          "mas": 0
+        }
+      ]
+    }
+  ]
+}
