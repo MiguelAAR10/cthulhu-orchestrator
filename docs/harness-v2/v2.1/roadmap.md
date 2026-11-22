@@ -44,7 +44,7 @@ reasoning and the evidence and carries a banner. PROPOSED until the Owner approv
 | D16 | Autonomy chosen by door type: two-way doors may proceed, one-way doors stop at the Owner | approved | 3 | D33.4 | owner-vision-gaps.md |
 | D27 | The user sets level and criteria in one short project policy file ("code is the source of truth") | approved | 3 | D31.1, D34.1 | owner-vision-gaps.md |
 | D14 | Cthulhu identity: octopus and a clear "waiting on you" (skill and status line first; Go screen pending decision 2) | approved | 3 | D29, N1, N6 | owner-vision-gaps.md |
-| D37 | Everything configurable: providers, models and accounts per role, chosen at session start in an interface; the Codex ban becomes a default, not hard code | idea | 3 | D15, N2, N3, N4, N5, N7 | rumbo.md D37 |
+| D37 | No fixed rules: a client profile set at session start (subscriptions, quota, machine, importance, autonomy, budget) drives every limit; today's hard-coded values become defaults | idea | 3 | D15, N2, N3, N4, N5, N7 | rumbo.md D37 |
 | D40 | Eval gate: a change of skill, prompt or model must pass a fixed case set before it is used | idea | 3 | D32.4 | rumbo.md D40 |
 | D32.2 | Durable record of every run | approved | 4 | entregable E4 | rumbo.md D32 |
 | D32.5 | Metrics per story: cycle time, human interventions, cost as share of quota window | approved | 4 | — | rumbo.md D32 |
