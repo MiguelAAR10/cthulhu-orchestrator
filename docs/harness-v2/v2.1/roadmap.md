@@ -3,7 +3,7 @@
 Status: **PROPOSED, waiting for the Owner.** Project still paused; nothing here is started.
 Written by the orchestrator (Fable, planning only) from the Owner's request of 2026-11-21 evening.
 This file is the single entry point for "what next". It reorders, and does not replace, the sources:
-`owner-decisions.md` (D1-D13), `owner-vision-gaps.md` (D14-D29), `rumbo.md` (D30-D37), `definicion-siguiente-version.md` (E1-E6), `lean-plan.md`,
+`owner-decisions.md` (D1-D13), `owner-vision-gaps.md` (D14-D29), `rumbo.md` (D30-D41), `definicion-siguiente-version.md` (E1-E6), `lean-plan.md`,
 `orq2-defects.md` (E01-E27). Where this file and a source disagree on order, this file wins once approved.
 
 Marks: [M] measured today · [E] my estimate, not measured · [D] a decision the Owner must take.
@@ -29,8 +29,10 @@ reasoning and the evidence and carries a banner. PROPOSED until the Owner approv
 | Id | Item (one line) | Status | Stage | Aliases | Source |
 |---|---|---|---|---|---|
 | D34 | Sweep of stale documents and memories, report only; the Owner approves what is archived | approved | 0 | — | rumbo.md D34 |
+| D38 | ADRs for decisions that are expensive to revert, for the factory and for each product (context, decision, alternatives, consequences, review condition; never edited, superseded) | idea | 0 | — | rumbo.md D38 |
 | D13 | Agents get full capability and one shared environment profile; the exam stays isolated | approved | 1 | D23, fable-1, lean-3, entregable E1 | owner-decisions.md |
 | D33.1 | Project verification skill with a script, run with the exam's check profile inside the box, 2 screenshots | approved | 1 | entregable E1 | rumbo.md D33, opinion-grok.md |
+| D39 | NFRs with metric, threshold and how measured: the factory's stop line and each product feature card | idea | 1 | D32.5 | rumbo.md D39 |
 | lean-5 | Confirmed delivery (acknowledged by id) and session lease; adapter fixed on Herdr's native states | approved | 2 | E01, E02, D36.1 | lean-plan.md, rumbo.md D36 |
 | D22 | Tell the human when something waits on him (in-terminal notice first; outside the terminal later) | approved | 2 | — | owner-vision-gaps.md |
 | D7 | Fences against loops: attempts count only code defects; every loop has an exit | approved | 2 | lean-1, E07, entregable E3 | owner-decisions.md |
@@ -43,6 +45,7 @@ reasoning and the evidence and carries a banner. PROPOSED until the Owner approv
 | D27 | The user sets level and criteria in one short project policy file ("code is the source of truth") | approved | 3 | D31.1, D34.1 | owner-vision-gaps.md |
 | D14 | Cthulhu identity: octopus and a clear "waiting on you" (skill and status line first; Go screen pending decision 2) | approved | 3 | D29, N1, N6 | owner-vision-gaps.md |
 | D37 | Everything configurable: providers, models and accounts per role, chosen at session start in an interface; the Codex ban becomes a default, not hard code | idea | 3 | D15, N2, N3, N4, N5, N7 | rumbo.md D37 |
+| D40 | Eval gate: a change of skill, prompt or model must pass a fixed case set before it is used | idea | 3 | D32.4 | rumbo.md D40 |
 | D32.2 | Durable record of every run | approved | 4 | entregable E4 | rumbo.md D32 |
 | D32.5 | Metrics per story: cycle time, human interventions, cost as share of quota window | approved | 4 | — | rumbo.md D32 |
 | lean-7 | Proof page per story in git, built with no human step | approved | 4 | E27, entregable E4 | lean-plan.md |
@@ -52,6 +55,7 @@ reasoning and the evidence and carries a banner. PROPOSED until the Owner approv
 | D30 | Expert agents as tools, read-only; security first, only when the diff touches an API route | approved | 5 | D2, D31.2, entregable E6 | rumbo.md D30 |
 | D4 | Standard engineering criteria on the card of the feature route | approved | 5 | — | owner-decisions.md |
 | D26 | Skills that learn: a repeated miss becomes an automatic check | approved | 5 | D33.2, D33.3, entregable E6 | owner-vision-gaps.md |
+| D41 | Reliability pack for one-way-door product features: state machine with UNKNOWN, idempotency key, failure tests in the red test | idea | 5 | D30 data expert | rumbo.md D41 |
 | D1 | Project identity and credential isolation (coupled to stage 1: agents inherit today's single identity) | deferred | — | — | owner-decisions.md |
 | D5 | Validated skills per stack, shown as a choice | deferred | — | D20, N8 | owner-decisions.md |
 | D9 | Minimal living documents | deferred | — | — | owner-decisions.md |
@@ -87,7 +91,7 @@ its proof; the stop line (section 2) decides whether the next stage is funded.
 | D34 | Agents stop obeying stale notes (a stale file beats the code ~90% of the time; unasked work costs +77% tokens). Everything else then rests on true documents. | Each finding checked against code and git history by an independent checker that receives only the claim; the Owner approves what is archived; nothing is deleted. | Report-only skill · Haiku · 1 session · 0.1-0.2 M [E] |
 | D13 | No agent wastes time finding how to start the environment; attempts lost to the environment end (S-02's lost attempt). Closes E06-E09. | A freshly opened agent, with no help, runs every test class (unit, integration, e2e) with one command. | Check profile in the config the exam already reads + skill · Sonnet · ~1 day · inside 0.6 M [E] |
 | D33.1 | Any agent uses the product like a user (start, click, capture) with one command; the mechanical part lives in a script, not reinvented each time. Trust by evidence. | Two screenshots (1280 and 360) of the same commit as the receipt, and the exam runs the same profile inside the box: never green screenshots beside a red receipt. | Skill + small script · Sonnet · ~1 day · 0.6 M shared with D13 [E] |
-| lean-5 | No notice is lost or called 'delivered' without being so (S-02: 41 min of an unsent notice, 79 min of unseen waiting). Closes E01 and E02. | Pasted text with no turn stays pending; a late ack, a restart or a failed save do not duplicate work; with two similar workspaces only the right attempt wakes. | Go: `agent prompt --wait`, read `agent_status` before sending, workspace-scoped lists, ack by id · Sonnet · 2-4 h · 0.4 M [E, Astra] |
+| lean-5 | (Only ONE layer retries: the journal-driven dispatcher; the adapter and the watcher never resend; a timeout is unknown, never failed.) No notice is lost or called 'delivered' without being so (S-02: 41 min of an unsent notice, 79 min of unseen waiting). Closes E01 and E02. | Pasted text with no turn stays pending; a late ack, a restart or a failed save do not duplicate work; with two similar workspaces only the right attempt wakes. | Go: `agent prompt --wait`, read `agent_status` before sending, workspace-scoped lists, ack by id · Sonnet · 2-4 h · 0.4 M [E, Astra] |
 | D22 | You stop watching panes: a pending question reaches you and you find it without searching. Work runs while you do something else. | With a question pending while you look at another window, you get the notice, find the request and answer without searching panes. Target: notice in <5 s (not yet measured). | Thin Go watcher over `agent wait` + `notification show` and one journal line · inside the 0.4 M |
 | D7 | An environment or paperwork failure spends no repair (S-02: 3 attempts, 2 with no code defect). Prevents loops and false blocks (F1). Closes E07, E13, E14. | Missing tool or a test failing for lack of network: the counter does not move; `type: ignore` in the exam is rejected at seal; a broken old test is rejected at gather. | Go: classify the failure (today only exit 127 is exempt) and validate the exam · Sonnet · inside ~1 M [E] |
 | lean-2 | Fixing an exam or a zone no longer takes 3 commands that can each refuse; a blocked slice can close at a verified commit. Closes E23-E25 (severity A). | A BLOCKED slice re-seals exam and zone and opens a new attempt in one command; an unapproved exam stays blocked. | Go · Sonnet (Opus for the re-seal, which is high risk) · inside ~1 M [E] |
@@ -108,7 +112,10 @@ its proof; the stop line (section 2) decides whether the next stage is funded.
 | D30 | Catches faults that slipped through by chance (S-02: `/api/properties` with no session check). Called only when the change touches an API route. | On the S-02 diff it flags the route without a session; the reviewer cannot write (read-only permission). | Read-only Claude Code sub-agent (ships with the product, not rewritten in Go) · Sonnet · ~0.6 M with D26 |
 | D4 | Engineering quality (modular, isolated, maintainable) is written as acceptable criteria on the card, not as a vague idea. | A feature card carries the criteria; a short fix does not. | Card template/skill · no Go |
 | D26 | A repeated failure no longer depends on someone remembering it: it becomes an automatic constraint. The factory improves itself, with your approval. | A proposed lesson (max 5 per batch) becomes a check that fails on the old case; kept only if it prevents the error. First harvest: one Haiku pass over the 20th-21st sessions. | `orq2 aprender` (exists) + Haiku mining · Sonnet · ~0.6 M with D30 |
-
+| D38 | A decision explains itself months later: nobody 'improves' it and breaks a guarantee. The debates of 2026-11-21 already hold alternatives and consequences. For products, the one-page sheet with 2 options (D17) becomes the product's first ADR. | `docs/adr/` with one ADR per decision expensive to revert, each with context, decision, at least 2 alternatives, negative consequences and a review condition; a changed decision is a new ADR that supersedes, never an edit. | Documents only · Sonnet or Haiku · ~0.1 M [E] |
+| D39 | Turns 'fast and reliable' into numbers that choose the design. | The four stop-line numbers written as NFRs with metric, threshold, how measured (median and worst case, not average); every feature card carries its NFRs with a test. | Template + one table · no Go · very cheap |
+| D40 | Switching model or editing a skill cannot silently degrade quality (needed once D37 allows switching providers). | The fixed case set (the 4 router requests, the test-day stories, the S-02 checks) runs before a new profile or skill is used; a drop blocks it. | Reuse the existing cases + a runner · Sonnet · ~0.3 M [E] |
+| D41 | Products are built to survive failures: S-02's open debts (non-atomic hours save, race on simultaneous confirmations) are exactly these cases. | For a one-way-door feature the red test includes the failure cases (duplicate input, lost response, process killed mid-way, two requests at once) and all end in one correct effect. | Card checklist + red-test template · reliability reviewer (read-only) · Sonnet · ~0.4 M [E] |
 Deferred rows (no proof is defined until they are activated):
 
 | Id | Value | When it is activated |
