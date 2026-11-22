@@ -88,14 +88,15 @@ Final v2.0 state, 2026-11-20 23:45. Earlier checkpoint history is in Git (`git l
   "branches_not_merged": "v2/g5-memoria (K10), v2/panel (K11), v2/tui (K12), v2/locks (K13), v2/memoria (K14); each has a backlog line",
   "v2_1_notes": "orq2 update installs the tip while docs commits move past the gated SHA; G7 Lows; G2 L1/L3/L5 and relevo; G6 L2/L6; G4 L2/L3 and e2e per folder; G3 L-3/L-4 and --revoca-rechazo has no gate raw-text rule; K10 G5 resume plan",
   "attempts": "G3 review-fix 2 of 2 used; G5 option A final round used (parked)",
-  "owner_last_update": "2026-11-21: still PAUSED; D34 + addendum (step 0 sweep before §6), docs/owner-pages 68a1eb2 merged",
-  "next_action": "step 0: one Haiku sweep over docs/harness-v2 and memory (Owner approves archive), then §6 E1",
+  "owner_last_update": "2026-11-21 evening: still PAUSED; Owner asked the orchestrator directly for a new product roadmap (Go for speed and instant detection, terminal with art, grounded in DDIA / System Design Interview, is it worth continuing)",
+  "next_action": "Owner answers roadmap.md section 7; if approved, stage 0 = one Haiku sweep over docs/harness-v2 and memory (Owner approves archive), then stage 1 = §6 E1",
   "s02": {
     "stages": "~/cthulhu-evidence/2026-11-21/agenda/etapas.csv",
     "stalls": "agenda/estancamientos.log",
     "ram": "agenda/recursos.csv (190 samples 13:15-16:15; avail min 8.8 GB, max 13.4 GB)",
     "backlog": "T4 docs; Medium 1 atomic hours save; 4 Low and 2 Nits from the S-02 reviews"
   },
-  "defects": "docs/harness-v2/v2.1/orq2-defects.md (E01-E27, Owner ledger)"
+  "defects": "docs/harness-v2/v2.1/orq2-defects.md (E01-E27, Owner ledger)",
+  "roadmap": "docs/harness-v2/v2.1/roadmap.md PROPOSED, waiting for the Owner (5 decisions in its section 7); no agent launched, not reviewed"
 }
 ```
