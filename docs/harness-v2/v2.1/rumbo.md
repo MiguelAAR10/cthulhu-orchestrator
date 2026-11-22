@@ -157,3 +157,26 @@ For orq2:
 4. **Dogfood first:** our own v2.1 folder already has overlapping documents (decisions, gaps, rumbo, lean plan,
    definition) and the memory index has a conflict (Codex rule vs Astra sessions run with Owner permission). One
    sweep over `docs/harness-v2/` and the memory before resuming is the cheapest test.
+
+## Third independent opinion: Grok 4.7 via Grok Build (Owner's SuperGrok subscription) — D35
+Full report: `opinion-grok.md` (read-only pass, ~6 min). Four code claims spot-checked by the filter and confirmed:
+`MaxFallos = 3` (slice.go:64) counts failed verifications, while `IntentosPorCausa` (metricas.go) is a separate
+counter; the exam box runs `sin red` (caja.go:210, sandbox `Net` off by default); instinto lessons already print at
+session start (proyecto.go `Lecciones`); `aprobar` only prints "launch the worker by hand" (tarjeta.go:111).
+Changes it proposes to the definition (for the Owner to decide, none applied):
+1. **E1 must run inside the exam box and reuse the check profile the exam already reads** (`config.Check`, per-folder,
+   with an e2e check), not a second list inside a skill: otherwise green screenshots next to a red receipt (E06 again).
+2. **E3 needs a classifier first:** a test that starts and fails for lack of network still burns a repair (only exit
+   127 is exempt today). Chaining `aprobar` to dispatch is a separate change.
+3. **E6:** `instinto` is already wired (text lessons); the missing step is turning a lesson into a check. One expert
+   (security, only when the diff touches an API route); the taste expert waits for the proof page with art.
+4. **E2 trim:** keep "only goes up", zero-session questions and the one-way door; leave the octopus and the 5
+   questions out of this version; "small but risky" already routes to the full path.
+5. **E5 drop** from this version (D17–D21 have no measured minutes in S-02).
+6. **Closing criterion gap:** the stop line can be met with a reversible fix while E23–E25 (severity A) still break
+   the feature path.
+7. **Risk:** the "hands" agent inherits today's single Linux identity (employer `gh`/`gcloud`) — D1 is coupled to E1.
+Its 2 M-token cut: only the check profile run in the box + environment failures outside the repair counter, proven
+with the S-02 dashboard check offline and two screenshots of the same commit as the receipt.
+Role for Grok: read-only reviewer and second reader of the sweep (D2, D34), before the build budget is spent, not
+inside each story (the launcher is Claude-only; a second subscription's cost is unmeasured).
