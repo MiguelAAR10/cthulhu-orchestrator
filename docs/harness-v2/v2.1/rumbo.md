@@ -254,3 +254,20 @@ must be explicit once `--wait`, the watcher and `reintentar` coexist), D40 (no e
 changes), D41 (the factory does not yet require failure design for one-way-door product features).
 Not adopted: SLA and error-budget burn alerts (one owner, no contract); the closest analogue is the quota window and
 the stop line.
+
+## D37 addendum: no fixed rules, everything set at start from what each client has (Owner, 2026-11-21 night)
+Principle: the factory adapts to each client's capacity; every limit is a **default** in one config file, the session
+start (`/cthulhu`) proposes values from what it detects, the client confirms or edits, and each change is one journal
+line. Fixed in code today [V `harness/internal`]: attempts per defect `MaxFallos = 3` and `MaxIntentos = 3`
+(slice.go:64,67); slices per story `MaxSlicesDefecto = 4` (slice.go:271); team size `MaxEquipo = 4` (slice.go:550);
+files per card `MaxArchivos = 25` (slice.go:609); exam timeout 600 s (reporte.go:137); max exam tests 200; max
+screenshots 20; Herdr call/start timeouts 15 s / 120 s (herdr.go:20-21); question timeout 3 min (agente.go:64);
+learning thresholds (instinto.go:22-30); the Codex ban (config.go:193-197). Already configurable [V]: RAM per agent,
+RAM reserve, load cap (config.go:41-45), model and effort per role and per worker difficulty, max workers, state age.
+Client profile fields (proposal): subscriptions and plan per vendor; quota reading per window with its time; machine
+(RAM, cores, disk); terminal (herdr | orca); project importance; autonomy level (per door type); budget per stage as a
+share of the quota window; verification depth (screenshot sizes, failure tests on/off by door type); experts enabled.
+Derived from it: provider and model per role, number of parallel writers (from RAM and quota), retry and attempt caps,
+stop-line thresholds, which checks run. Recommendation: the client may make any rule stricter or looser, but turning
+off the sealed exam or the stop at one-way doors requires an explicit recorded decision, because they are the proof
+the factory sells.
