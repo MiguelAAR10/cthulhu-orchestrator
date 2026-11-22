@@ -157,3 +157,62 @@ For orq2:
 4. **Dogfood first:** our own v2.1 folder already has overlapping documents (decisions, gaps, rumbo, lean plan,
    definition) and the memory index has a conflict (Codex rule vs Astra sessions run with Owner permission). One
    sweep over `docs/harness-v2/` and the memory before resuming is the cheapest test.
+
+## Third independent opinion: Grok 4.7 via Grok Build (Owner's SuperGrok subscription) — D35
+Full report: `opinion-grok.md` (read-only pass, ~6 min). Four code claims spot-checked by the filter and confirmed:
+`MaxFallos = 3` (slice.go:64) counts failed verifications, while `IntentosPorCausa` (metricas.go) is a separate
+counter; the exam box runs `sin red` (caja.go:210, sandbox `Net` off by default); instinto lessons already print at
+session start (proyecto.go `Lecciones`); `aprobar` only prints "launch the worker by hand" (tarjeta.go:111).
+Changes it proposes to the definition (for the Owner to decide, none applied):
+1. **E1 must run inside the exam box and reuse the check profile the exam already reads** (`config.Check`, per-folder,
+   with an e2e check), not a second list inside a skill: otherwise green screenshots next to a red receipt (E06 again).
+2. **E3 needs a classifier first:** a test that starts and fails for lack of network still burns a repair (only exit
+   127 is exempt today). Chaining `aprobar` to dispatch is a separate change.
+3. **E6:** `instinto` is already wired (text lessons); the missing step is turning a lesson into a check. One expert
+   (security, only when the diff touches an API route); the taste expert waits for the proof page with art.
+4. **E2 trim:** keep "only goes up", zero-session questions and the one-way door; leave the octopus and the 5
+   questions out of this version; "small but risky" already routes to the full path.
+5. **E5 drop** from this version (D17–D21 have no measured minutes in S-02).
+6. **Closing criterion gap:** the stop line can be met with a reversible fix while E23–E25 (severity A) still break
+   the feature path.
+7. **Risk:** the "hands" agent inherits today's single Linux identity (employer `gh`/`gcloud`) — D1 is coupled to E1.
+Its 2 M-token cut: only the check profile run in the box + environment failures outside the repair counter, proven
+with the S-02 dashboard check offline and two screenshots of the same commit as the receipt.
+Role for Grok: read-only reviewer and second reader of the sweep (D2, D34), before the build budget is spent, not
+inside each story (the launcher is Claude-only; a second subscription's cost is unmeasured).
+
+## D36 Herdr as the base, subscriptions as capacity, and what the community says (4 independent read-only reports)
+Sources (Spanish, in `reviews-herdr/`): `grok-x-community.md` (X + web, anchored to F1–F5), `grok-herdr.md` (feature
+audit), `grok-herdr-x.md` (practitioners, subscriptions, ToS), `astra-herdr.md` (adversarial architecture). Filter
+spot-checks against code and `herdr agent prompt --help`: CONFIRMED `Avisar` has no `--wait` (herdr.go:156-159) and
+marks delivered on exit 0; `Estado` treats any successful `agent get` as alive (herdr.go:162-173); `--wait` needs
+`working` or `blocked` within 5 s or returns `agent_prompt_stalled`. NOT verified: that a blocked trust dialog makes
+`Arrancar` close the pane (E05) — the code shows the ambiguous-error path leaves the pane open.
+Agreement across the four reports:
+1. **Herdr already provides most of the "supervisor".** Confirmed delivery (`agent prompt --wait`), agent state
+   (`agent_status`), existence (`agent get`), workspace-scoped inventory (`pane list --workspace`), toast
+   (`notification show`), root pane returned by `tab create`. The cheap fix is the adapter: wait for acknowledgement,
+   read state before sending, scope listings, drop the second `pane list`, cap names at 32 chars, vary split
+   direction (~2–4 h, ~0.2–0.4 M tokens [U, Astra]). A long-running Go supervisor is only justified for unattended runs.
+2. **Keep outside Herdr:** message id, attempt, ack, permissions, exam and receipt (Herdr is young: v0.9.5, one declared
+   maintainer in Aug 2026; the `orca` adapter is the exit). Pin the validated version.
+3. **Do not build a second multiplexer or a TUI that duplicates Herdr's panes** (Claude Squad, workmux and similar add
+   nothing Herdr + git lacks). The Cthulhu identity can live in the `/cthulhu` skill and status line first.
+4. **Subscriptions are capacity, not a pool to proxy.** One login per vendor, official binary, the Owner's own account
+   (permitted); no proxying others' requests, no stored tokens (prohibited); a second personal seat is not addressed
+   by the terms read. Quota is READ, never computed: `/usage` (Claude), `/status` (Codex), Settings → Usage (Grok);
+   absent or stale = "unknown". Changing model does not save the Claude weekly cap. Max 2 writers, one copy each.
+5. **Roles:** Claude builds; Codex/Astra for high-risk plan review and as a different-failure fallback; Grok as
+   read-only second reader (receives the claim without the previous conclusion). Experts are short calls with a
+   checklist, not idle panes (idle sub-agents re-pay context).
+6. **Conventions:** one workspace per repo, one tab per slice, the dispatcher closes panes in the same turn as close;
+   Grok `idle` does not prove background work stopped; Herdr does not measure RAM (ours does).
+Community evidence relevant to F1–F5 (full table in `grok-x-community.md`; links not yet re-checked by the filter):
+stale instructions beat code ~90% of the time and one precedence sentence flips it (Xu & Wu 2026-10-22); a "do not
+cheat" prompt left reward hacking at 80% (METR), Claude cheats mostly by editing tests (ImpossibleBench) → the sealed
+exam stands, and the worker clone should not carry the exam's git objects; unasked side quests cost +77% tokens
+(Google); parallel writers are not adopted in production, a writer plus a clean-context read-only reviewer is
+(Cognition, Cursor); multi-agent costs ~15× a chat (Anthropic); Claude Code now ships read-only Explore/Plan sub-agents,
+turn caps and worktree isolation, so E6 is a product sub-agent, not Go.
+Conflict to resolve: the orchestrator's `roadmap.md` (0294767) puts a long-running Go supervisor (stage 2) and a Go
+terminal screen with a new dependency (stage 3) ahead of this evidence; see the debate round in `reviews-herdr/`.

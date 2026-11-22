@@ -121,5 +121,25 @@ merge of reversible changes, factory as one versioned folder, automatic scorers 
 4. Budget cap and the stop line of section 2.
 5. Go for stage 0 (Haiku, report only).
 
-Not done for this proposal: no agent was launched, no code was run or changed, and no independent reviewer has
-attacked this roadmap. One Opus pass against it is available if the Owner wants it before deciding.
+## 8. Independent review (added by the filter, 2026-11-21 night)
+
+The roadmap stays the base. Two reviewers attacked it in one read-only round (Astra on Codex, Grok 4.7 on Grok
+Build; reports in `reviews-herdr/astra-debate.md` and `grok-debate.md`, evidence in `rumbo.md` D35-D36). Nothing below
+is applied; these are the options for the decisions of section 7.
+
+**Approved by both, unchanged:** the intent (section 1), the kernel, the stop line with its four numbers, stage 0
+(sweep, report only), stage 1 (eyes; run the same check profile the exam uses, inside the box), router that only
+goes up, one-way doors stop at the Owner.
+
+| Decision | Roadmap (orchestrator) | Astra | Grok | Filter's recommendation |
+|---|---|---|---|---|
+| **Instant detection (stage 2)** | Long-running Go supervisor with a rule set: resend, accept trust dialogs, mark dead, dispatch, notify, hold on memory | Fix the adapter; an observer that lives only while an assignment runs; "delivered" = the receiver acknowledges id + attempt. Persistent supervisor only if unattended runs are wanted AND a trial shows unseen waits. A permanent process watching the wrong workspace would have lost the same 79 min | Adapter with `agent prompt --wait`; a small Go process with no model, one workspace: `agent wait` until blocked/done → `notification show` + one journal line. No rule engine; never auto-accept dialogs or auto-resume (unasked work, F2) | **Go, but thin first:** Grok's watcher on Herdr's native states plus Astra's acknowledgement by id. It is still Go and instant (the Owner's intent), costs ~0.4 M instead of ~3 M, and grows into the supervisor only when the stop-line trial shows a wait it missed |
+| **Terminal with art (stage 3)** | Go screen in a separate binary, Bubble Tea download, ~2 M | Art at the skill entry, Herdr panes, status line "waiting on you"; test with one pending question while the Owner looks elsewhere; measure what was missing before budgeting a screen | Defer; a new terminal repeats Herdr's panes; route + reason + cost fit one line | **Art now in the cheap form** (octopus at `/cthulhu` entry and status line); the live Go screen is the first candidate AFTER the stop line, built against the measured gap. The Owner may overrule: the identity is his call |
+| **Order and budget** | 6 stages, 9-10 M, stop line after stage 3 (~6 M spent) | Tranches up to 3 M, 1 M reserved for the final proof: verify 0.6 → delivery/wait/route 0.4 → attempts/paperwork 1 → stop line 1 | Keep the 5-6 M cap until stage 1 is measured; sweep → eyes → adapter → one-shot kernel commands → stop line → security sub-agent | **Stop line before any screen, cap 3 M in tranches** (Astra's numbers, Grok's order; they match). Decide the rest with measured numbers |
+| **Meaning of "delivered"** | Prompt acknowledged (not specified how) | Receiver records id + attempt | Herdr saw activity; concedes `--wait` can match the previous turn when the agent was busy | **Astra:** `--wait` for an idle agent, acknowledgement by id when it was working |
+
+Books (section 4): both reviewers leave them as design principles and reviewer checklists, not a stage; they already
+shape the recommendation (acknowledged, idempotent delivery; leases; the journal as the single log).
+Worth continuing: all three say yes, with the stop line; if a threshold fails, freeze at the kernel plus sealed exam.
+
+Not done: no code was run or changed for this review; external links in the community report were not re-checked.
