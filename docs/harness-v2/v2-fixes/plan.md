@@ -51,52 +51,18 @@ by builders; S-01 is paused as is.
 
 ## Checkpoint
 
-Final v2.0 state, 2026-11-20 23:45. Earlier checkpoint history is in Git (`git log -p -- docs/harness-v2/v2-fixes/plan.md`).
+Trimmed 2026-11-21: only phase, commit, versions and next; everything else lives in `docs/harness-v2/v2.1/roadmap.md` section 0. Earlier checkpoint history is in Git (`git log -p -- docs/harness-v2/v2-fixes/plan.md`).
 
 ```json
 {
   "phase": "PAUSED 2026-11-21 by the Owner. v2.0 closed; test day and S-02 done; no v2.1 work started",
-  "integration_branch": "harness-v2",
-  "integration_owner": "orchestrator pane w47:p3B; filter session w47:p9 relays the Owner and commits Owner docs only on docs/owner-pages",
-  "rules": "never commit on harness-v2 while make ci runs (moves HEAD, e2e refuses the candidate); one make ci at a time; builders run targeted tests -p 1",
-  "installed": "~/bin/orq2 = 2.0.0-pilot revision=795560fc4590630357254f444e2a7b555844e5fa modified=false (Owner GO 23:40, clean-clone build, make install2). ~/bin/orq untouched (1.0.0)",
-  "rollback": "~/.local/share/orq2-rollback/orq2-f9a936b (previous), orq2-299d02d, orq2-24f2438. Identity follows the file name: restore by copying to ~/bin/orq2 (run under its rollback name it acts as orq 1.0.0)",
-  "v2_0_contents": {
-    "integrated": "R2, G0 (rapido), G1, G2 (locks), G3 (recoverable approve/close, Owner-only --revoca-rechazo), G4 (per-folder checks), G6 (dispatcher), G7 (orq2 update gate record)",
-    "parked": "G5 option A (v2/g5-memoria b6a26ab): 2 High in final review, backlog K10; harness-v2 keeps pre-G5 memory",
-    "high_findings_by_review": "R2 0, G0 0, G4 0, G7 1, G1 0, G2 1, G6 0, G3 1, G5 7 (parked)"
+  "integration_branch": "harness-v2 (local tip = this commit; origin/harness-v2 at 6a8420b; no push until the Owner says so)",
+  "versions": {
+    "installed": "~/bin/orq2 = 2.0.0-pilot revision=795560fc4590630357254f444e2a7b555844e5fa modified=false (Owner GO 23:40, clean-clone build, make install2). ~/bin/orq untouched (1.0.0)",
+    "rollback": "~/.local/share/orq2-rollback/orq2-f9a936b (previous), orq2-299d02d, orq2-24f2438. Identity follows the file name: restore by copying to ~/bin/orq2 (run under its rollback name it acts as orq 1.0.0)",
+    "gate": "git note refs/notes/orq2-gate on 795560f (also 8aa4f8b, f9a936b)",
+    "product_line": "~/worktrees/rs-prueba-orq2 main f7d1416 (S-01 + S-02 closed accepted); real RS repo untouched"
   },
-  "gate": {
-    "make_ci_795560f": "PASS exit 0, 7m50s, 0 FAIL, e2e-v05 86/0, aislamiento 14/0/0; log ~/.local/share/orq2-gate-logs/make-ci-795560f.log",
-    "gate_record": "git note refs/notes/orq2-gate on 795560f (also 8aa4f8b, f9a936b)",
-    "clone_proof_795560f": "PASS 22:58: version modified=false, doctor only 3 dead RS sessions, check --caja 0, over-cap card lists 3 violations"
-  },
-  "known_limits": "orq2 update and --revoca-rechazo are speed bumps, not locks: a script pty + env -u ORQ_ROL passes soloOwner (K4, K10)",
-  "real_state": {
-    "real_repo": "untouched; S-01 paused IMPLEMENTANDO (10/11 red). Its .orq/config.json has no carpetas.dashboard, so orq2 795560f refuses S-01 (scope has dashboard/*) until the Owner decides that config",
-    "test_clones": "~/worktrees/rs-prueba-orq2 is the agenda product line: main f7d1416 = S-01 (overlap, faa29db) + S-02 weekly calendar (closed accepted 16:14:33, a3 verified at 3dbfb8e). .orq/config.json: test-day worker model overrides removed (baja haiku, media sonnet, alta opus), dashboard checks via node (no pnpm). ~/worktrees/rs-prueba-simple kept as test-day evidence (1bc2d8a). Real RS repo untouched"
-  },
-  "test_day": {
-    "date": "2026-11-21",
-    "result": "blind score: orq2 2 clear wins (M1 re-question, M5 stale evidence), plain 1 (M4), 3 ties (M2 corrected, M3, M6) -> continue with real stories",
-    "docs": "docs/harness-v2/v2.1/test-day-results.md, test-day-score.md",
-    "evidence": "~/cthulhu-evidence/2026-11-21/ (blind pack and sealed map alongside)"
-  },
-  "remote": "harness-v2 pushed to origin by the orchestrator at the filter's request (2026-11-21); main untouched",
-  "worktrees": "~/worktrees/cthulhu-docs (filter), the RS test clones rs-prueba-orq2, rs-prueba-simple",
-  "panes": "w47:p9 (filter), w47:p3B (orchestrator); all project sessions closed; resource sampler stopped",
-  "branches_not_merged": "v2/g5-memoria (K10), v2/panel (K11), v2/tui (K12), v2/locks (K13), v2/memoria (K14); each has a backlog line",
-  "v2_1_notes": "orq2 update installs the tip while docs commits move past the gated SHA; G7 Lows; G2 L1/L3/L5 and relevo; G6 L2/L6; G4 L2/L3 and e2e per folder; G3 L-3/L-4 and --revoca-rechazo has no gate raw-text rule; K10 G5 resume plan",
-  "attempts": "G3 review-fix 2 of 2 used; G5 option A final round used (parked)",
-  "owner_last_update": "2026-11-21 evening: still PAUSED; Owner asked the orchestrator directly for a new product roadmap (Go for speed and instant detection, terminal with art, grounded in DDIA / System Design Interview, is it worth continuing)",
-  "next_action": "Owner decides roadmap.md section 7 with section 8 in hand; then stage 0 (Haiku sweep), then stage 1 (E1)",
-  "s02": {
-    "stages": "~/cthulhu-evidence/2026-11-21/agenda/etapas.csv",
-    "stalls": "agenda/estancamientos.log",
-    "ram": "agenda/recursos.csv (190 samples 13:15-16:15; avail min 8.8 GB, max 13.4 GB)",
-    "backlog": "T4 docs; Medium 1 atomic hours save; 4 Low and 2 Nits from the S-02 reviews"
-  },
-  "defects": "docs/harness-v2/v2.1/orq2-defects.md (E01-E27, Owner ledger)",
-  "roadmap": "docs/harness-v2/v2.1/roadmap.md is the base (Owner: 'ya tenemos uno bueno'); section 8 = independent review by Astra and Grok with options per decision, nothing applied; D35-D36 added (docs/owner-pages ba57338 merged). Not pushed: the Owner has not allowed pushing the roadmap"
+  "next_action": "first approved row of docs/harness-v2/v2.1/roadmap.md section 0 (Register, single source of truth; rows are written by the filter; all PROPOSED until the Owner approves)"
 }
 ```
