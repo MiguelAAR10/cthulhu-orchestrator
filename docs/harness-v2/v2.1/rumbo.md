@@ -1,6 +1,6 @@
 # orq2 direction after the pause (synthesis, 2026-11-21)
 
-> **Status and order live only in `docs/harness-v2/v2.1/roadmap.md` (section 0, Register).** Source for the restart direction and D30-D37 (references, opinions and evidence). New evidence may be appended.
+> **Status and order live only in `docs/harness-v2/v2.1/roadmap.md` (section 0, Register).** Source for the restart direction and D30-D41 (references, opinions and evidence). New evidence may be appended.
 
 Sources: one-pass reviews by Fable and Astra (`~/cthulhu-evidence/2026-11-21/rumbo/fable.md`, `astra.md`) of the
 Owner's vision D14–D29 (`owner-vision-gaps.md`). Status: paused for token budget; this is the restart map.
@@ -237,3 +237,20 @@ Filter's proposal (not reviewed by the experts):
    then a Go configuration screen opened in its own Herdr tab (roles x provider/model, quota bars, profiles), which is
    the first Go screen that does not duplicate Herdr's panes. Library choice stays Owner decision 3 of section 7.
 5. Writers stay limited: a provider being allowed for a role does not raise the cap of two writers.
+
+## D38-D41 Validation against two architecture-fundamentals guides (Owner, 2026-11-21 night)
+The Owner shared two study guides (FR/NFR, ADR, SLI/SLO and error budget, evals and gate, "the network lies", delivery
+guarantees, retries with backoff and jitter, idempotency, deduplication, save-before-acknowledge, inbox/outbox/DLQ,
+reconciliation, state machine with UNKNOWN, failure tests). The filter checked each concept against orq2 in two lanes:
+**the factory** (orq2 itself: orchestrator and agents talking over Herdr is a distributed system with an unreliable
+link) and **the products it builds** (Real State; S-02 is a booking calendar, the same domain as the guides' example).
+Already right in the factory [V]: three outcomes for a send (alive / absent / unknown) and an unknown send is never
+resent automatically (sesiones.go:174-183, orca.go:13-14); the message channel deduplicates by key under an exclusive
+lock in the same step as the append (canal.go:33,70-125); journal, channel, slices and memory are append-only files
+(O_APPEND); the attempt number works as a fencing token; one writer per slice; BLOQUEADO with its cause is the dead
+letter. Gaps: D38 (no ADRs; decisions live in backlog rows and were edited), D39 (NFRs not written with how they are
+measured), lean-5 (delivery today is at most once: exit 0 counts as delivered; and the rule "only one layer retries"
+must be explicit once `--wait`, the watcher and `reintentar` coexist), D40 (no eval gate for skill, prompt or model
+changes), D41 (the factory does not yet require failure design for one-way-door product features).
+Not adopted: SLA and error-budget burn alerts (one owner, no contract); the closest analogue is the quota window and
+the stop line.
