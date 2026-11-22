@@ -1,5 +1,7 @@
 # orq2 deficiency map against the Owner's product vision (2026-11-21)
 
+> **Status and order live only in `docs/harness-v2/v2.1/roadmap.md` (section 0, Register).** Source for D14-D29 (reasoning and evidence).
+
 Status: **project paused by the Owner** after S-02. This is the map to come back to, not a plan to execute.
 The lean plan (`lean-plan.md`) fixes the harness brakes; this file records what orq2 does not do at all yet.
 

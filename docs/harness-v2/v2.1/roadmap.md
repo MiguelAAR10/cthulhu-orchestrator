@@ -3,10 +3,70 @@
 Status: **PROPOSED, waiting for the Owner.** Project still paused; nothing here is started.
 Written by the orchestrator (Fable, planning only) from the Owner's request of 2026-11-21 evening.
 This file is the single entry point for "what next". It reorders, and does not replace, the sources:
-`owner-vision-gaps.md` (D14-D34), `rumbo.md`, `definicion-siguiente-version.md` (E1-E6), `lean-plan.md`,
+`owner-decisions.md` (D1-D13), `owner-vision-gaps.md` (D14-D29), `rumbo.md` (D30-D37), `definicion-siguiente-version.md` (E1-E6), `lean-plan.md`,
 `orq2-defects.md` (E01-E27). Where this file and a source disagree on order, this file wins once approved.
 
 Marks: [M] measured today · [E] my estimate, not measured · [D] a decision the Owner must take.
+
+## 0. Register: the single list of what, status and order
+
+**This table is the only place where status and order are written** (agreed in a one-round debate between the
+filter, Astra and Grok, 2026-11-21; `reviews-herdr/verdad-*.md`). Every other document is a source: it keeps the
+reasoning and the evidence and carries a banner. PROPOSED until the Owner approves it; statuses below are proposals.
+
+- **Status** (fixed list): `idea` (recorded, not decided) · `approved` (may be scheduled) · `deferred` (later, only
+  with spare capacity) · `done` (links the proof) · `dropped`.
+- **Order** is the row order inside each stage, top to bottom; "next" is the first `approved` row. Stages are those
+  of section 5. The order of stages 2-3 and the budget wait for Owner decisions 1-3 (sections 7 and 8).
+- **Ids:** D = Owner decision or idea · E01-E27 = measured defect (`orq2-defects.md`) · F1-F5 = fears (section 1 and
+  `owner-decisions.md`) · `lean-N` = lean change (`lean-plan.md`). Retired as names, kept as aliases: deliverables
+  E1-E6 (`definicion-siguiente-version.md`), ideas N1-N8 and Fable items (`backlog-next.md`), build steps "paso D1-D4"
+  (closed, `d1-report.md` … `d4-report.md`). A D with parts carries status on the part (D32.2), not on the parent.
+- **Writer:** the filter, when the Owner accepts, drops or reorders. The orchestrator's checkpoint in `plan.md` holds
+  only phase, commit, versions and "next = first approved row". A new idea is one row here before any section elsewhere.
+- D35 and D36 are opinions and evidence (`rumbo.md`), not work items.
+
+| Id | Item (one line) | Status | Stage | Aliases | Source |
+|---|---|---|---|---|---|
+| D34 | Sweep of stale documents and memories, report only; the Owner approves what is archived | approved | 0 | — | rumbo.md D34 |
+| D13 | Agents get full capability and one shared environment profile; the exam stays isolated | approved | 1 | D23, fable-1, lean-3, entregable E1 | owner-decisions.md |
+| D33.1 | Project verification skill with a script, run with the exam's check profile inside the box, 2 screenshots | approved | 1 | entregable E1 | rumbo.md D33, opinion-grok.md |
+| lean-5 | Confirmed delivery (acknowledged by id) and session lease; adapter fixed on Herdr's native states | approved | 2 | E01, E02, D36.1 | lean-plan.md, rumbo.md D36 |
+| D22 | Tell the human when something waits on him (in-terminal notice first; outside the terminal later) | approved | 2 | — | owner-vision-gaps.md |
+| D7 | Fences against loops: attempts count only code defects; every loop has an exit | approved | 2 | lean-1, E07, entregable E3 | owner-decisions.md |
+| lean-2 | One-step re-seal of the exam and zone | approved | 2 | E23-E25 | lean-plan.md |
+| lean-4 | Approving a card dispatches the work | approved | 2 | E10 | lean-plan.md |
+| lean-6 | Worker contract: run the full suite before delivering | approved | 2 | E13-E15 | lean-plan.md |
+| D6 | Router: ceremony by size and risk; it only goes up; a question opens zero sessions | approved | 3 | D28, entregable E2 | owner-decisions.md |
+| D10 | Re-ask when one word changes the scope; a new line in policy, skill or memory counts as a change | approved | 3 | — | owner-decisions.md, rumbo.md D36 |
+| D16 | Autonomy chosen by door type: two-way doors may proceed, one-way doors stop at the Owner | approved | 3 | D33.4 | owner-vision-gaps.md |
+| D27 | The user sets level and criteria in one short project policy file ("code is the source of truth") | approved | 3 | D31.1, D34.1 | owner-vision-gaps.md |
+| D14 | Cthulhu identity: octopus and a clear "waiting on you" (skill and status line first; Go screen pending decision 2) | approved | 3 | D29, N1, N6 | owner-vision-gaps.md |
+| D37 | Everything configurable: providers, models and accounts per role, chosen at session start in an interface; the Codex ban becomes a default, not hard code | idea | 3 | D15, N2, N3, N4, N5, N7 | rumbo.md D37 |
+| D32.2 | Durable record of every run | approved | 4 | entregable E4 | rumbo.md D32 |
+| D32.5 | Metrics per story: cycle time, human interventions, cost as share of quota window | approved | 4 | — | rumbo.md D32 |
+| lean-7 | Proof page per story in git, built with no human step | approved | 4 | E27, entregable E4 | lean-plan.md |
+| D3 | Reference first: reference repositories and capability map before building | approved | 5 | D8, D12, D19, entregable E5 | owner-decisions.md |
+| D17 | One-page product sheet before features (the full product stages later) | approved | 5 | entregable E5 | owner-vision-gaps.md |
+| D18 | Use the existing approved art and design | approved | 5 | entregable E5 | owner-vision-gaps.md |
+| D30 | Expert agents as tools, read-only; security first, only when the diff touches an API route | approved | 5 | D2, D31.2, entregable E6 | rumbo.md D30 |
+| D4 | Standard engineering criteria on the card of the feature route | approved | 5 | — | owner-decisions.md |
+| D26 | Skills that learn: a repeated miss becomes an automatic check | approved | 5 | D33.2, D33.3, entregable E6 | owner-vision-gaps.md |
+| D1 | Project identity and credential isolation (coupled to stage 1: agents inherit today's single identity) | deferred | — | — | owner-decisions.md |
+| D5 | Validated skills per stack, shown as a choice | deferred | — | D20, N8 | owner-decisions.md |
+| D9 | Minimal living documents | deferred | — | — | owner-decisions.md |
+| D11 | Mutation testing on demand for risky routes | deferred | — | — | owner-decisions.md |
+| D21 | Wireframes and flow maps for product work | deferred | — | — | owner-vision-gaps.md |
+| D24 | Code as a database: index and metadata per component | deferred | — | — | owner-vision-gaps.md |
+| D25 | Architecture an expert would write (book-based reviewer checklists) | deferred | — | — | owner-vision-gaps.md |
+| D31.3 | Maintenance line for trailing-edge work | deferred | — | — | rumbo.md D31 |
+| D32.1 | Factory as code: one versioned folder | deferred | — | — | rumbo.md D32 |
+| D32.3 | Automatic scorers after each story | deferred | — | — | rumbo.md D32 |
+| D32.4 | Benchmarks on our own stories | deferred | — | — | rumbo.md D32 |
+| D33.5 | Queue of findings before fixing | deferred | — | — | rumbo.md D33 |
+| lean-8 | Friction package | deferred | — | — | lean-plan.md |
+| fable-2 | Verify `path:line` and the quoted line in scout facts | deferred | — | F2 in backlog-next.md | backlog-next.md |
+| fable-3 | Re-check scout facts when a cited file changes | deferred | — | F3 in backlog-next.md | backlog-next.md |
 
 ## 1. The Owner's intent, as I read it (correct me here first)
 

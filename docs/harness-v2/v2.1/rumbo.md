@@ -1,5 +1,7 @@
 # orq2 direction after the pause (synthesis, 2026-11-21)
 
+> **Status and order live only in `docs/harness-v2/v2.1/roadmap.md` (section 0, Register).** Source for the restart direction and D30-D37 (references, opinions and evidence). New evidence may be appended.
+
 Sources: one-pass reviews by Fable and Astra (`~/cthulhu-evidence/2026-11-21/rumbo/fable.md`, `astra.md`) of the
 Owner's vision D14–D29 (`owner-vision-gaps.md`). Status: paused for token budget; this is the restart map.
 
@@ -216,3 +218,22 @@ exam stands, and the worker clone should not carry the exam's git objects; unask
 turn caps and worktree isolation, so E6 is a product sub-agent, not Go.
 Conflict to resolve: the orchestrator's `roadmap.md` (0294767) puts a long-running Go supervisor (stage 2) and a Go
 terminal screen with a new dependency (stage 3) ahead of this evidence; see the debate round in `reviews-herdr/`.
+
+## D37 Everything configurable, chosen at session start (Owner, 2026-11-21 night)
+Owner: flat subscriptions (Claude 200 USD, Codex 200 USD, Grok Premium) are the capacity; "the idea is that everything
+is configurable": at the start of a session one chooses, in an interface with good UX, maybe another terminal window.
+What exists [V]: `orq2 config ver` with agent/model/effort per role and per worker difficulty, in user and project
+layers; per-role `entorno` (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, paths only); `terminal = herdr | orca`. What blocks it
+[V]: `ValidarKind` hard-codes "Codex is never used in any role" (config.go:193-197, Owner rule of 2026-11-18) and does
+not know Grok. Older ideas this absorbs: N2 (models per role with visible criteria), N3 (several accounts), N4
+(allow/block provider per role, cap per account), N5 (quota preflight), N7 (terminal choice), D15 (onboarding questions).
+Filter's proposal (not reviewed by the experts):
+1. **One config file stays the truth; the interface is only an editor of it.** Add an allow-list of providers per role
+   (claude, codex, grok) replacing the hard-coded ban; the default keeps today's behaviour until the Owner changes it.
+2. **Three saved profiles** chosen in one keystroke at session start: e.g. "ahorro" (cheapest model that passed each
+   role), "equilibrado", "máxima calidad"; each records which subscription each role uses. The choice is one journal line.
+3. **Quota is read, shown and never guessed:** per account, the window readings with their time; absent = "unknown".
+4. **Interface in two steps:** first the `/cthulhu` entry asks the choice in the conversation (no Go, no download);
+   then a Go configuration screen opened in its own Herdr tab (roles x provider/model, quota bars, profiles), which is
+   the first Go screen that does not duplicate Herdr's panes. Library choice stays Owner decision 3 of section 7.
+5. Writers stay limited: a provider being allowed for a role does not raise the cap of two writers.

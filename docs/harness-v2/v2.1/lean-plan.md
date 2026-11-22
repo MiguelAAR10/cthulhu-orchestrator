@@ -1,5 +1,7 @@
 # orq2 v2.1 lean plan (synthesis, 2026-11-21)
 
+> **Status and order live only in `docs/harness-v2/v2.1/roadmap.md` (section 0, Register).** Source for the lean changes (lean-1 … lean-8).
+
 Sources: one-pass reviews by Fable and Astra (`~/cthulhu-evidence/2026-11-21/lean/fable.md`, `astra.md`), two
 Haiku scout fact sheets (`lean/hechos.md`), defect ledger `orq2-defects.md` (E01–E27), Owner decisions D1–D13.
 Owner ask: lean, fast, always proof of how it was built; 5 days of token budget.

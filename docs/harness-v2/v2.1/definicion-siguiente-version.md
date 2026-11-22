@@ -1,5 +1,7 @@
 # orq2: qué vamos a desarrollar al retomar — definición de Fable (una pasada, solo lectura)
 
+> **Status and order live only in `docs/harness-v2/v2.1/roadmap.md` (section 0, Register).** HISTORICAL (2026-11-21): its now/next/later verdicts and "first step" are superseded; deliverables E1-E6 are aliases in the register.
+
 Marcas: [V] = leído en la ruta citada · [U] = decisión, estimación o inferencia mía. Rutas cortas: `v2.1/` =
 `~/worktrees/cthulhu-docs/docs/harness-v2/v2.1/` · `harness/` = `…/cthulhu-orchestrator/harness/` · H = `lean/hechos.md` ·
 T01–T15 = transcripciones en `~/cthulhu-evidence/2026-11-20|21/transcripts/` (número de archivo @ minuto).
