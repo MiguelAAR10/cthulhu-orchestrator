@@ -1,5 +1,7 @@
 # v2.1 Owner decisions and principles (2026-11-20)
 
+> **Status and order live only in `docs/harness-v2/v2.1/roadmap.md` (section 0, Register).** Source for fears F1-F5 and decisions D1-D13 (reasoning and evidence).
+
 Source: Owner messages to the filter, 2026-11-20 evening. These are approved v2.1 requirements, not v2.0 scope.
 
 ## D1. Project identity and credential isolation

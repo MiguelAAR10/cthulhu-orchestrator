@@ -1,5 +1,7 @@
 # orq2 · backlog for the next version
 
+> **Status and order live only in `docs/harness-v2/v2.1/roadmap.md` (section 0, Register).** HISTORICAL (2026-11-19): its stop rule and ordering are superseded; N1-N8 and the Fable items are aliases or rows in the register.
+
 Status: **Later**. Nothing here enters scope until the stop rule passes. The stop rule: 10 real stories through D1–D3 with `~/bin/orq2` in Real State, median verified→decided ≤10 min and 0 undecided after 24 h (`plan.md`). Each item says where it came from. The Owner orders the list once the pilot gives a number.
 
 ## Owner ideas (2026-11-19)

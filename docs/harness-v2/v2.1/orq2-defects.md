@@ -1,5 +1,7 @@
 # orq2 defect ledger (v2.1 input)
 
+> **Status and order live only in `docs/harness-v2/v2.1/roadmap.md` (section 0, Register).** Live ledger: new observed defects ARE appended here; when to fix them is decided in the register.
+
 One row per defect seen while orq2 runs real stories. Append, never rewrite. Owner rule (2026-11-21):
 "es clave ir anotando los errores de orq2". Evidence lives in `~/cthulhu-evidence/<date>/` (outside git).
 
