@@ -103,6 +103,7 @@ Decision after the Fable value advice (`working/advice/fable-value-2026-11-18.md
 - **Order, one at a time (Opus builds, Opus reviews; Sonnet for wiring):** D1 decision page + timestamps → D2 correct code per project (lint/types/tests in `orq init`, receipt carries the three; remove Codex from config defaults) → D3 understanding card before code → D4 big stories as child slices, pause, drift alerts, orq merges on worker close → D5 second provider (Owner names it; never Codex).
 - **Budget per deliverable:** at most 2 review rounds or about USD 15; then it goes back to the Owner.
 - **Stop rule:** after 10 real stories through D1–D3: median ≤ 10 min and 0 undecided after 24 h → continue to D4/D5; 10–20 min → one fix, 5 more stories; > 20 min or the page did not replace reading the diff → stop building the harness, keep orq 1.0.0 + CI + protected branches.
+  - *2026-11-21: historical. This stop rule (and row 3 of the table above) is superseded by the stop line in `docs/harness-v2/v2.1/roadmap.md` section 2; the roadmap is the single source of truth.*
 - **Install for real tests:** v2 side by side as `~/bin/orq2`, only in projects the Owner chooses; `~/bin/orq` (1.0.0) untouched for live workers. The final rename stays a separate decision.
 
 **Approach (Owner, 2026-11-19, from a talk on running ~50 agents): three mechanisms, mapped onto the route.**
