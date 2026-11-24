@@ -1,3 +1,5 @@
+> **Historical (archived 2026-11-24, D34 sweep).** Do not follow. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # orq2 closing plan
 
 Fable, 2026-11-19 23:25 (Lima). Planning only. Built the way orq2 builds products: value metric → scouts → minimal plan → red first → build → independent check → Owner decides.

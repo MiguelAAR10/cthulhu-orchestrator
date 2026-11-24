@@ -1,3 +1,5 @@
+> **Historical (archived 2026-11-24, D34 sweep).** Do not follow. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # orq2 pilot fixes — plan (Real State, Python/uv)
 
 Planner: Fable. Builder: Opus. Paths are relative to `harness/`. Order = value for the pilot.

@@ -28,7 +28,7 @@ reasoning and the evidence and carries a banner. PROPOSED until the Owner approv
 
 | Id | Item (one line) | Status | Stage | Aliases | Source |
 |---|---|---|---|---|---|
-| D34 | Sweep of stale documents and memories, report only; the Owner approves what is archived | approved | 0 | — | rumbo.md D34 |
+| D34 | Sweep of stale documents and memories, report only; the Owner approves what is archived | done (2026-11-24: `~/cthulhu-evidence/2026-11-24/sweep/`, 13 plans to `archivo/`) | 0 | — | rumbo.md D34 |
 | D38 | ADRs for decisions that are expensive to revert, for the factory and for each product (context, decision, alternatives, consequences, review condition; never edited, superseded) | idea | 0 | — | rumbo.md D38 |
 | D13 | Agents get full capability and one shared environment profile; the exam stays isolated | approved | 1 | D23, fable-1, lean-3, entregable E1 | owner-decisions.md |
 | D33.1 | Project verification skill with a script, run with the exam's check profile inside the box, 2 screenshots | approved | 1 | entregable E1 | rumbo.md D33, opinion-grok.md |

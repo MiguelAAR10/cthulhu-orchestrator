@@ -1,3 +1,5 @@
+> **Closed brief (D34 sweep 2026-11-24).** Its step is finished or frozen; scratchpad paths in it no longer exist.
+
 # Brief · builder: take orq to its target architecture and close it (branch v2/build, worktree ~/worktrees/cthulhu-build)
 
 You are the single builder. You plan first, then implement activity by activity, each one committed and green, until the list is closed. One worker, sequential, on purpose.

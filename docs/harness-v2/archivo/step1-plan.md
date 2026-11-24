@@ -1,3 +1,5 @@
+> **Historical (archived 2026-11-24, D34 sweep).** Do not follow. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # Step 1 · Finish B5 + local CI — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

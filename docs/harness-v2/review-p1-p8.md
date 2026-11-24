@@ -1,3 +1,5 @@
+> **Historical record (D34 sweep 2026-11-24).** True for its date; gives no live instructions. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 ISSUES
 Review of 24f2438..75bb0be (P1-P8), fresh Opus. Repros: Go tests in a `git archive 75bb0be` copy (scratchpad rv/harness, files `rv_test.go`).
 Priority 1 (gate/box) HOLDS: no finding weakens the gate or the box. Findings are P3 semantics, P1 layouts, P2 diagnostics.

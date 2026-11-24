@@ -1,3 +1,5 @@
+> **Historical record (D34 sweep 2026-11-24).** True for its date; gives no live instructions. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # orq2 pilot fixes — report
 
 Builder: Opus. Plan: `pilot-fixes-plan.md`, plus Owner addendum P7/P8/P9/P12. Branch `v2/build`.

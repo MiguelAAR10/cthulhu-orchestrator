@@ -1,3 +1,5 @@
+> **Historical record (D34 sweep 2026-11-24).** True for its date; gives no live instructions. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # D2a report · Correct code per project and merge-time guardrails
 
 Branch `v2/build`, worktree `~/worktrees/cthulhu-build`. Plan: `docs/harness-v2/d2a-plan.md`. Spec: `plan.md` › "Route (Owner, 2026-11-18 late)" D2 and "Approach" mechanisms 1 and 3; `working/advice/fable-value-2026-11-18.md` §3 D2 and §4. Playwright and the feature map are D2b and are not here.

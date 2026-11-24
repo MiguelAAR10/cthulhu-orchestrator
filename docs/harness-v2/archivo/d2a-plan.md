@@ -1,3 +1,5 @@
+> **Historical (archived 2026-11-24, D34 sweep).** Do not follow. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # D2a · Correct code per project and merge-time guardrails — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (inline, one builder). Steps use checkbox (`- [ ]`) syntax.

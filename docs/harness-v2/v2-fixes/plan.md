@@ -2,7 +2,7 @@
 
 Owner-approved 2026-11-20 ("apruebo todo esto de hallazgos"). Scale: **Medium, fast path**. T, C and A are done:
 the findings were produced by Astra and Fable and then checked against the code by an independent Opus.
-Start at **D (Development)**. Do not re-plan. Do not run Astra, Fable or Codex: the Owner forbade new sessions with them.
+(Historical: development of this plan closed 2026-11-20. Model rules now live in memory; next work = roadmap.md section 0.)
 
 ## Translation (fixed)
 

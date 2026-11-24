@@ -1,3 +1,5 @@
+> **Closed brief (D34 sweep 2026-11-24).** Its step is finished or frozen; scratchpad paths in it no longer exist.
+
 # Common rules for every agent on harness-v2
 
 Repo: orq, a multi-agent coding harness in Go (stdlib only). Read README.md and docs/REGLAS-HARNESS.md first.

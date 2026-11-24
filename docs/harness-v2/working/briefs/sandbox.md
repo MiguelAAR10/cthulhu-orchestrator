@@ -1,3 +1,5 @@
+> **Closed brief (D34 sweep 2026-11-24).** Its step is finished or frozen; scratchpad paths in it no longer exist.
+
 # Brief B1+B2 · the sandbox package and its acceptance test (branch v2/sandbox, worktree ~/worktrees/cthulhu-sandbox)
 
 Read /tmp/claude-1000/-home-miguel-projects-MiguelAR10-Builder-AI-Edge-Runners-experiments-cthulhu-orchestrator/97993ac3-28de-4b5f-887a-6d3b8a94f645/scratchpad/briefs/COMMON.md first, then /tmp/claude-1000/-home-miguel-projects-MiguelAR10-Builder-AI-Edge-Runners-experiments-cthulhu-orchestrator/97993ac3-28de-4b5f-887a-6d3b8a94f645/scratchpad/spike-resultados.md (measured facts about bwrap, git, herdr and deps on this machine: build on them, do not re-derive) and the "Decisions from analysis (A3)" section of docs/harness-v2/plan.md.

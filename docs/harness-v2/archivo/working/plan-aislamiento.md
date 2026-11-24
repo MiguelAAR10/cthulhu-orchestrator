@@ -1,3 +1,5 @@
+> **Historical (archived 2026-11-24, D34 sweep).** Do not follow. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # Plan A3 · worker isolation for orq (harness-v2)
 
 Planner · 2026-11-12 · read-only pass over README, REGLAS-HARNESS, slice.go, reporte.go, gate.go, v05.go, proyecto.go, herdr.go, sysinfo.go, orqdir.go, forja.sh.

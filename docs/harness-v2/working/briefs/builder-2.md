@@ -1,3 +1,5 @@
+> **Closed brief (D34 sweep 2026-11-24).** Its step is finished or frozen; scratchpad paths in it no longer exist.
+
 # Addendum to the builder brief · two more activities (Owner request, approved)
 
 Evidence to read when you reach them: /tmp/claude-1000/-home-miguel-projects-MiguelAR10-Builder-AI-Edge-Runners-experiments-cthulhu-orchestrator/97993ac3-28de-4b5f-887a-6d3b8a94f645/scratchpad/research/calidad.md, /tmp/claude-1000/-home-miguel-projects-MiguelAR10-Builder-AI-Edge-Runners-experiments-cthulhu-orchestrator/97993ac3-28de-4b5f-887a-6d3b8a94f645/scratchpad/research/practicantes.md, /tmp/claude-1000/-home-miguel-projects-MiguelAR10-Builder-AI-Edge-Runners-experiments-cthulhu-orchestrator/97993ac3-28de-4b5f-887a-6d3b8a94f645/scratchpad/research/tema-terminal.md.

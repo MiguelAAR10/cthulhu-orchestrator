@@ -1,3 +1,5 @@
+> **Historical record (D34 sweep 2026-11-24).** True for its date; gives no live instructions. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # Step 1 report · Finish B5 + local CI
 
 Branch `v2/build`, worktree `~/worktrees/cthulhu-build`. Plan: `docs/harness-v2/step1-plan.md`.

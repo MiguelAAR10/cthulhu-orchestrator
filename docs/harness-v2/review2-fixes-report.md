@@ -1,3 +1,5 @@
+> **Historical record (D34 sweep 2026-11-24).** True for its date; gives no live instructions. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # Review 2 fixes report (branch v2/review2-fixes, from harness-v2 at 309addf)
 
 Source: `docs/harness-v2/reviews/review-v2-integration.md`. Each item: red test first, then the smallest fix.

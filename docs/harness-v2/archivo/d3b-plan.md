@@ -1,3 +1,5 @@
+> **Historical (archived 2026-11-24, D34 sweep).** Do not follow. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # D3b · Skill evals wired to `claude plugin eval` — Implementation Plan
 
 > **For agentic workers:** executed inline with superpowers:executing-plans and superpowers:test-driven-development. Steps use checkbox (`- [ ]`) syntax.

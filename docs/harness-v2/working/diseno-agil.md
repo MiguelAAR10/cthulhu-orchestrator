@@ -1,3 +1,5 @@
+> **Historical record (D34 sweep 2026-11-24).** True for its date; gives no live instructions. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # orq · agile design: route by signals, prove by program
 Architect, 2026-11-13, on `harness-v2`. Marks: **[F]** fact with source `[n]` (list at the end) · **[L]** my own run today · **[I]** inference, not measured. orq has measured nothing yet (plan: "Spend: not measured"), so every number below is a starting default that lives in `config` and is editable in `orq setup`. CLI words are Spanish, like the code.
 

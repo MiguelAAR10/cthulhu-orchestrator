@@ -1,3 +1,5 @@
+> **Historical master plan (D34 sweep 2026-11-24).** Its order, reorder and stop rule are superseded; the single plan is `docs/harness-v2/v2.1/roadmap.md` section 0. Plans it links to now live in `archivo/`.
+
 # harness-v2 · plan
 
 ## Story

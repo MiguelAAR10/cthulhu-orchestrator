@@ -1,3 +1,5 @@
+> **Closed brief (D34 sweep 2026-11-24).** Its step is finished or frozen; scratchpad paths in it no longer exist.
+
 # Brief A1 · gate hardening (branch v2/gate, worktree ~/worktrees/cthulhu-gate)
 
 Read /tmp/claude-1000/-home-miguel-projects-MiguelAR10-Builder-AI-Edge-Runners-experiments-cthulhu-orchestrator/97993ac3-28de-4b5f-887a-6d3b8a94f645/scratchpad/briefs/COMMON.md first.

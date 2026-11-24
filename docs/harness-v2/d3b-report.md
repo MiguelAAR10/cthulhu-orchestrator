@@ -1,3 +1,5 @@
+> **Historical record (D34 sweep 2026-11-24).** True for its date; gives no live instructions. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # D3b report · Skill evals wired to `claude plugin eval`
 
 Branch `v2/build`, worktree `~/worktrees/cthulhu-build`, built on `f79d5c7`. Plan: `docs/harness-v2/d3b-plan.md`. Spec: `plan.md` › "Route" › "Approach" mechanism 2, and the scout notes `working/research/d3b-plugin-eval-2026-11-19.md`.

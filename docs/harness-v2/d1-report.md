@@ -1,3 +1,5 @@
+> **Historical record (D34 sweep 2026-11-24).** True for its date; gives no live instructions. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # D1 report · Decision page and timestamps
 
 Branch `v2/build`, worktree `~/worktrees/cthulhu-build`. Plan: `docs/harness-v2/d1-plan.md`. Spec: `plan.md` › "Route (Owner, 2026-11-18 late)", D1, and `working/advice/fable-value-2026-11-18.md` §3 D1.

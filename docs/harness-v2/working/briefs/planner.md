@@ -1,3 +1,5 @@
+> **Closed brief (D34 sweep 2026-11-24).** Its step is finished or frozen; scratchpad paths in it no longer exist.
+
 # Brief A3-plan · design worker isolation for orq (read-only; you write ONE file)
 
 You are the general planner. Read-only on the repo at /home/miguel/projects/MiguelAR10-Builder/AI-Edge-Runners/experiments/cthulhu-orchestrator (branch harness-v2). Write your plan only to /tmp/claude-1000/-home-miguel-projects-MiguelAR10-Builder-AI-Edge-Runners-experiments-cthulhu-orchestrator/97993ac3-28de-4b5f-887a-6d3b8a94f645/scratchpad/plan-aislamiento.md. No code changes.
@@ -14,7 +16,7 @@ A worker runs as the same Unix user as the harness, in a linked git worktree. It
 
 ## Constraints
 - Go stdlib only. Linux/WSL2 only is fine.
-- Workers are Claude Code and Codex CLIs started by herdr (`herdr agent start NAME --kind claude|codex --pane ID -- args`, see herdr.go). Work out how a herdr-started agent ends up inside bwrap (wrapper executable on PATH, `herdr pane run`, or another way) and what Claude Code needs writable (its config dir, credentials, session files) to still run. State what you could verify by reading and what must be tested.
+- Workers are Claude Code CLIs started by herdr (`herdr agent start NAME --kind claude --pane ID -- args`; Codex is not a worker kind, `config.go:196-197`, see herdr.go). Work out how a herdr-started agent ends up inside bwrap (wrapper executable on PATH, `herdr pane run`, or another way) and what Claude Code needs writable (its config dir, credentials, session files) to still run. State what you could verify by reading and what must be tested.
 - Slices opened by orq 1.0.0 are in flight in another project with the installed binary. The new binary must close them: specify the migration and the compatibility window.
 - Two other activities run in parallel and own these files: A1 gate (internal/gate, cli.go gate functions), A2 verification (internal/slice verdict/open flags, proyecto.go, plan.go, metricas.go). Your activities land after both are merged; say which functions you will rewrite.
 - Dependencies (node_modules, .venv) are today hard-linked or symlinked into worktrees by prepararDeps; say how they reach a clone inside a sandbox.

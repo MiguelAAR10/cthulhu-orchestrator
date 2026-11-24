@@ -1,3 +1,5 @@
+> **Closed brief (D34 sweep 2026-11-24).** Its step is finished or frozen; scratchpad paths in it no longer exist.
+
 # Astra · attack the agile design for orq
 
 You review, you do not build. Your only output file: /tmp/claude-1000/-home-miguel-projects-MiguelAR10-Builder-AI-Edge-Runners-experiments-cthulhu-orchestrator/97993ac3-28de-4b5f-887a-6d3b8a94f645/scratchpad/astra/critica-agil.md (70 lines or fewer). Read-only everywhere else; do not touch ~/bin/orq, real orq state or any herdr pane.

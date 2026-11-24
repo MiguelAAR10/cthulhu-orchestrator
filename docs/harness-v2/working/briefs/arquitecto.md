@@ -1,3 +1,5 @@
+> **Closed brief (D34 sweep 2026-11-24).** Its step is finished or frozen; scratchpad paths in it no longer exist.
+
 # Brief · product architect: make orq agile, flexible and reversible (design only; you write ONE file)
 
 Read-only on /home/miguel/projects/MiguelAR10-Builder/AI-Edge-Runners/experiments/cthulhu-orchestrator (branch harness-v2). Your only output: /tmp/claude-1000/-home-miguel-projects-MiguelAR10-Builder-AI-Edge-Runners-experiments-cthulhu-orchestrator/97993ac3-28de-4b5f-887a-6d3b8a94f645/scratchpad/diseno-agil.md, 170 lines or fewer. A Codex reviewer (Astra) will attack it and you will revise once.

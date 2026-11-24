@@ -1,3 +1,5 @@
+> **Historical record (D34 sweep 2026-11-24).** True for its date; gives no live instructions. The single plan is `docs/harness-v2/v2.1/roadmap.md` section 0.
+
 # Step 2 · Tasks 1–3 · Builder report (stopped early)
 
 **Status:** Task 1 done and committed. Tasks 2 and 3 not started: the Orchestrator asked to stop after the current task because the Owner is re-planning.
