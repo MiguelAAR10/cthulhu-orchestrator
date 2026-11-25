@@ -120,7 +120,7 @@ func TestTicketCheckNombraTodas(t *testing.T) {
 
 // A template placeholder or an HTML comment is not content.
 func TestTicketCheckPlaceholderEsVacio(t *testing.T) {
-	body := cambiar(t, ejemploTicket(t), "Minimum price, currency conversion, saved searches.", "<what this ticket does not do>\n<!-- one line -->")
+	body := cambiar(t, ejemploTicket(t), "Approving from the status command, tickets in other repositories, notifications.", "<what this ticket does not do>\n<!-- one line -->")
 	if out, code := checkTicket(t, body); code != 1 || !strings.Contains(out, "Out of scope") {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
@@ -170,7 +170,7 @@ func TestTicketCheckADRCampos(t *testing.T) {
 func TestTicketCheckValoresCerrados(t *testing.T) {
 	casos := []struct{ seccion, viejo, nuevo string }{
 		{"Ceremony", "slice: two layers", "sprint: two layers"},
-		{"Greenfield or brownfield", "brownfield: package.json", "maybe: package.json"},
+		{"Greenfield or brownfield", "brownfield: harness/go.mod", "maybe: harness/go.mod"},
 		{"Status", "approved\nApproved by", "done\nApproved by"},
 	}
 	for _, c := range casos {
@@ -178,12 +178,21 @@ func TestTicketCheckValoresCerrados(t *testing.T) {
 			t.Errorf("%s = %q: exit %d\n%s", c.seccion, c.nuevo, code, out)
 		}
 	}
-	for _, cer := range []string{"answer", "fix", "slice", "project"} {
+	for _, cer := range []string{"answer", "fix", "slice"} {
 		if out, code := checkTicket(t, cambiar(t, ejemploTicket(t), "slice: two layers", cer+": two layers")); code != 0 {
 			t.Errorf("ceremony %s: exit %d\n%s", cer, code, out)
 		}
 	}
-	if out, code := checkTicket(t, cambiar(t, ejemploTicket(t), "brownfield: package.json", "greenfield: package.json")); code != 0 {
+	// A project (greenfield, from scratch) does not skip services and stack in its C4.
+	proyecto := cambiar(t, ejemploTicket(t), "slice: two layers", "project: two layers")
+	if out, code := checkTicket(t, proyecto); code != 1 || !strings.Contains(out, "C4") || !strings.Contains(out, "Stack") {
+		t.Errorf("project without stack: exit %d\n%s", code, out)
+	}
+	conStack := cambiar(t, proyecto, "## Trade-offs", "- Services: one CLI binary, no server.\n- Stack: Go 1.25, standard library only.\n\n## Trade-offs")
+	if out, code := checkTicket(t, conStack); code != 0 {
+		t.Errorf("project with services and stack: exit %d\n%s", code, out)
+	}
+	if out, code := checkTicket(t, cambiar(t, ejemploTicket(t), "brownfield: harness/go.mod", "greenfield: harness/go.mod")); code != 0 {
 		t.Errorf("greenfield: exit %d\n%s", code, out)
 	}
 }

@@ -144,6 +144,10 @@ const usage = `orq ` + Version + ` · harness de orquestador-2
   orq slice estado               fase, intento, escritor, recibo y sobrantes
                                  Con varios slices abiertos (hasta 4), cada comando lleva --slice NN
   orq sandbox selftest | exec [--rw DIR]... [--ro DIR]... [--red] [--cwd DIR] -- CMD ARGS...   caja bubblewrap
+  orq ticket check TICKET.md     ¿el ticket trae cada sección del formato del Owner? exit 0 completo, 1 nombra
+                                 cada sección que falta o está vacía, 2 entrada ilegible (plantilla: templates/ticket.md)
+  orq modelos [--json]           suscripciones y modelos disponibles y el modelo propuesto por rol (plan, build,
+                                 scout, review) con su motivo; lo lee /cthulhu
   orq metricas [--desde AAAA-MM-DD] [--json]   aceptados, intentos, sin progreso, cuarentena, por ruta (fix|slice)
   orq version
 `
@@ -227,6 +231,10 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		return runSandbox(args[1:], stdin, stdout, stderr)
 	case "skill", "--skill":
 		return runSkill(args[1:], stdout, stderr)
+	case "ticket":
+		return runTicket(args[1:], stdout, stderr)
+	case "modelos":
+		return runModelos(args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, versionLine(debug.ReadBuildInfo()))
 		return 0
@@ -521,7 +529,8 @@ func permitidoAWorker(args []string) bool {
 	}
 	en := func(xs ...string) bool { return slices.Contains(xs, sub) }
 	switch args[0] {
-	case "gate", "watch", "status", "check", "fase", "contexto", "doctor", "version", "metricas", "sandbox", "alinear", "pendientes":
+	case "gate", "watch", "status", "check", "fase", "contexto", "doctor", "version", "metricas", "sandbox", "alinear", "pendientes",
+		"ticket", "modelos": // ticket check and modelos only read
 		return true
 	case "skill", "--skill":
 		// Only a role's guide (skill <rol>): eval, notas and comparar spend money or touch shared notes.

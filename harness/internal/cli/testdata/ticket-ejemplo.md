@@ -1,57 +1,57 @@
-# Ticket 01 · Filter listings by maximum price
+# Ticket 02 · orq status lists the tickets waiting for the Owner
 
 ## Type and value
 Type: feature
-Value: a buyer sees only the homes they can afford, so they stop scrolling past listings above their budget (today 7 of 10 listings on the first page are above the median budget).
+Value: the Owner sees in one command which tickets wait for their "aprobado", so no approved idea sits unnoticed for a day (today the Owner asks the agent, which reads every file by hand).
 
 ## Functional requirements
-- FR1: the listings page has a "max price" field; entering 250000 shows only listings priced at 250000 or less.
-- FR2: an empty field shows every listing, as today.
-- FR3: the filter survives a page reload (it lives in the URL query string).
+- FR1: `orq status` prints one line per `tickets/NN.md` whose status is draft, oldest first, with its title and age.
+- FR2: a ticket that fails `orq ticket check` is listed with "incomplete" and the first missing section.
+- FR3: no `tickets/` folder prints "tickets: none".
 
 ## Non-functional requirements
-- NFR1 (performance): the filtered page renders in under 300 ms with 5,000 listings on the dev machine.
-- NFR2 (accessibility): the field has a label and works with the keyboard only.
+- NFR1 (performance): 100 tickets add under 50 ms to `orq status` on the dev machine.
+- NFR2 (no Herdr): works in a plain Claude Code terminal; reads only files.
 
 ## Implementation criteria
-- Filter in the existing SQL query, not in the browser.
-- Red acceptance test first: `tests/acceptance/max_price.spec.ts` with three listings at 200000, 250000 and 300000.
-- No new dependency.
+- Reuse `internal/ticket` (Parse and Check); no second parser.
+- Red test first: `internal/cli/status_tickets_test.go` with three tickets (draft, approved, incomplete).
+- Standard library only; read-only, no lock.
 
 ## Flow
-1. Buyer opens /listings.
-2. Buyer types 250000 in "max price" and presses Enter.
-3. The URL becomes /listings?max=250000; the server runs the query with `price <= 250000`.
-4. The page shows the two matching listings.
+1. The Owner runs `orq status`.
+2. orq lists `tickets/*.md` in the project root and runs the ticket check on each one.
+3. Drafts and incomplete tickets are printed oldest first; approved ones are counted.
+4. The Owner says "aprobado" on the oldest one in /cthulhu.
 
 ## C4
-- Context: buyer → Real State web app.
-- Container: web app (Next.js) → listings API → Postgres `listings` table (src/db/schema.ts:12).
-- Component: `ListingsPage` reads `max` from the query string and passes it to `getListings(max)` (src/api/listings.ts:40).
+- Context: Owner → orq CLI → project files.
+- Container: orq (Go, one binary) reads `tickets/NN.md` in the target repository.
+- Component: `runStatus` (internal/cli/cli.go:395) calls `ticket.Check` (internal/ticket/ticket.go:170).
 
 ## Trade-offs
 | Option | For | Against | Decision |
 |---|---|---|---|
-| Filter in SQL | fast, one source of truth | touches the API | chosen |
-| Filter in the browser | no API change | loads every listing | rejected |
+| Read the files on every status | always true, no state | reads N files | chosen |
+| Keep an index in .orq | faster with thousands | a second truth that drifts | rejected |
 
 ## ADR
 Status: accepted
-Context: buyers cannot narrow listings by budget; the API already filters by city.
-Decision: add an optional `max` query parameter to the listings API and filter in SQL.
-Consequences: the API grows one parameter; an index on `price` may be needed past 50,000 rows.
+Context: approved tickets live as files (ADR-02) and nothing shows which ones wait for the Owner.
+Decision: `orq status` reads `tickets/*.md` on every call and reuses the ticket check; no index.
+Consequences: status gets one more section; past about 1,000 tickets an index may be needed.
 
 ## Out of scope
-Minimum price, currency conversion, saved searches.
+Approving from the status command, tickets in other repositories, notifications.
 
 ## Acceptance criterion
-Given listings priced 200000, 250000 and 300000, when the buyer sets max price 250000, then exactly the first two are shown and the URL carries `max=250000`.
+Given tickets 01 (approved), 02 (draft, 2 days old) and 03 (draft, missing Flow), when the Owner runs `orq status`, then it shows 02 and 03 in that order, 03 marked "incomplete: Flow", and "1 approved".
 
 ## Ceremony
-slice: two layers change (API and page) and an accessibility requirement exists, so it fails fix criterion 3 (three files or fewer).
+slice: two layers change (status output and the ticket package) and a performance target exists, so it fails fix criterion 3 (three files or fewer).
 
 ## Greenfield or brownfield
-brownfield: package.json, src/api/listings.ts and docs/CONTEXT.md exist.
+brownfield: harness/go.mod, harness/internal/cli/cli.go and docs/harness-v2/ exist.
 
 ## Models per role
 - plan: fable · plans only

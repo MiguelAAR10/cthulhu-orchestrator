@@ -1,0 +1,405 @@
+// Package ticket decides whether a ticket file carries every section of the Owner's format.
+// The /cthulhu skill guides the conversation in prose; this check decides, in code, whether the
+// ticket it wrote is complete. Adding a section to the format means changing Secciones here.
+package ticket
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Hallazgo is one problem, always tied to the section it is in.
+type Hallazgo struct {
+	Seccion  string
+	Problema string
+}
+
+func (h Hallazgo) String() string { return h.Seccion + ": " + h.Problema }
+
+// Resultado is what the check found.
+type Resultado struct {
+	Hallazgos []Hallazgo
+	Estado    string // draft | approved, when readable
+	Ceremonia string // answer | fix | slice | project, when readable
+}
+
+// Completo says the ticket has every section, filled in.
+func (r Resultado) Completo() bool { return len(r.Hallazgos) == 0 }
+
+// Modelos says whether a model name may take a role. desconocido is true when the name is not a
+// model at all (so the check keeps looking at the next word); err says why a known one cannot.
+type Modelos func(nombre, rol string) (desconocido bool, err error)
+
+// seccion is one section of the format: its heading, the other headings accepted for it, and what
+// its content must hold beyond not being empty.
+type seccion struct {
+	nombre  string
+	alias   []string
+	validar func(c []string, t *Ticket) []string
+}
+
+// Secciones are the Owner's format, in order. The template and the example write these headings.
+var Secciones = []seccion{
+	{"Type and value", []string{"type and value", "type value", "value"}, validarTipo},
+	{"Functional requirements", []string{"functional requirements", "fr", "frs"}, nil},
+	{"Non-functional requirements", []string{"non functional requirements", "nonfunctional requirements", "nfr", "nfrs"}, nil},
+	{"Implementation criteria", []string{"implementation criteria", "implementation criterion"}, nil},
+	{"Flow", []string{"flow"}, nil},
+	{"C4", []string{"c4", "architecture c4", "c4 architecture"}, validarC4},
+	{"Trade-offs", []string{"trade offs", "tradeoffs"}, nil},
+	{"ADR", []string{"adr"}, validarADR},
+	{"Out of scope", []string{"out of scope"}, nil},
+	{"Acceptance criterion", []string{"acceptance criterion", "acceptance criteria"}, nil},
+	{"Ceremony", []string{"ceremony"}, validarCeremonia},
+	{"Greenfield or brownfield", []string{"greenfield or brownfield", "greenfield brownfield", "brownfield or greenfield"}, validarCampo},
+	{"Models per role", []string{"models per role", "models by role", "models"}, validarModelos},
+	{"Status", []string{"status"}, validarEstado},
+}
+
+// Nombres are the section headings, in order.
+func Nombres() []string {
+	var xs []string
+	for _, s := range Secciones {
+		xs = append(xs, s.nombre)
+	}
+	return xs
+}
+
+// Ticket is a parsed ticket: the content lines of each section of the format it has.
+type Ticket struct {
+	cuerpos map[string][]string
+	modelos Modelos
+	res     *Resultado
+}
+
+var (
+	h2          = regexp.MustCompile(`^##\s+(.+?)\s*#*\s*$`)
+	cerca       = regexp.MustCompile("^\\s*(```|~~~)")
+	comentario  = regexp.MustCompile(`(?s)<!--.*?-->`)
+	marcador    = regexp.MustCompile(`<[^<>\n]*>`)
+	separador   = regexp.MustCompile(`^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$`)
+	noAlnum     = regexp.MustCompile(`[^a-z0-9]+`)
+	numeracion  = regexp.MustCompile(`^[0-9]+[.)]?\s+`)
+	vineta      = regexp.MustCompile(`^\s*(?:[-*+]|[0-9]+[.)])\s+`) // a list marker is not content
+	hayAlnum    = regexp.MustCompile(`[\p{L}\p{N}]`)
+	adrNumerado = regexp.MustCompile(`^adr(\s|[0-9]|$)`)
+)
+
+// normalizar turns a heading into lowercase words: "3. Trade-offs" → "trade offs".
+func normalizar(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = numeracion.ReplaceAllString(s, "")
+	return strings.TrimSpace(noAlnum.ReplaceAllString(s, " "))
+}
+
+// cual says which section of the format a heading is, or "" for a heading outside the format.
+func cual(titulo string) string {
+	n := normalizar(titulo)
+	for _, s := range Secciones {
+		if s.nombre == "ADR" && adrNumerado.MatchString(n) {
+			return s.nombre
+		}
+		for _, a := range s.alias {
+			if n == a || strings.HasPrefix(n, a+" ") && s.nombre != "Type and value" && a != "fr" && a != "nfr" {
+				return s.nombre
+			}
+		}
+	}
+	return ""
+}
+
+// Parse splits a ticket into the sections of the format. Text before the first section, headings
+// outside the format and anything inside fenced code blocks are not sections.
+func Parse(texto string) *Ticket {
+	texto = comentario.ReplaceAllString(strings.ReplaceAll(texto, "\r\n", "\n"), "")
+	t := &Ticket{cuerpos: map[string][]string{}}
+	actual, enCodigo := "", false
+	for _, l := range strings.Split(texto, "\n") {
+		if cerca.MatchString(l) {
+			enCodigo = !enCodigo
+		}
+		if m := h2.FindStringSubmatch(l); m != nil && !enCodigo && !strings.HasPrefix(l, "###") {
+			actual = cual(m[1])
+			if _, ok := t.cuerpos[actual]; !ok && actual != "" {
+				t.cuerpos[actual] = []string{}
+			}
+			continue
+		}
+		if actual != "" {
+			t.cuerpos[actual] = append(t.cuerpos[actual], l)
+		}
+	}
+	return t
+}
+
+// contenido keeps the lines that say something: no blank lines, no placeholders, no table
+// headers or separators.
+func contenido(ls []string) []string {
+	var out []string
+	for i, l := range ls {
+		if separador.MatchString(l) {
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(l), "|") && i+1 < len(ls) && separador.MatchString(ls[i+1]) {
+			continue // a table header row: the rows below carry the content
+		}
+		if vacio(l) {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// vacio: nothing but placeholders (<…>), markup and punctuation.
+func vacio(s string) bool {
+	s = vineta.ReplaceAllString(marcador.ReplaceAllString(s, ""), "")
+	t := strings.ToUpper(strings.TrimSpace(strings.Trim(strings.TrimSpace(s), "-*+>|`_: ")))
+	return !hayAlnum.MatchString(s) || t == "TODO" || t == "TBD"
+}
+
+// Check runs every rule on texto. modelos may be nil: then model names are not checked against a catalog.
+func Check(texto string, modelos Modelos) Resultado {
+	t := Parse(texto)
+	t.modelos = modelos
+	var r Resultado
+	t.res = &r
+	for _, s := range Secciones {
+		cuerpo, ok := t.cuerpos[s.nombre]
+		c := contenido(cuerpo)
+		switch {
+		case !ok:
+			r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, "missing (add a `## " + s.nombre + "` section)"})
+		case len(c) == 0:
+			r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, "empty"})
+		case s.validar != nil:
+			for _, p := range s.validar(c, t) {
+				r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, p})
+			}
+		}
+	}
+	return r
+}
+
+// campos reads "Name: value" lines (also "- **Name:** value" and "### Name" subheadings) for the
+// names asked; a value may continue on the lines below its label.
+func campos(c []string, nombres ...string) map[string]string {
+	out := map[string]string{}
+	actual := ""
+	for _, l := range c {
+		if n, v, ok := etiqueta(l, nombres); ok {
+			actual = n
+			out[n] = strings.TrimSpace(out[n] + " " + v)
+			continue
+		}
+		if actual != "" {
+			out[actual] = strings.TrimSpace(out[actual] + " " + strings.TrimSpace(l))
+		}
+	}
+	for n, v := range out {
+		if vacio(v) {
+			out[n] = ""
+		} else {
+			out[n] = strings.TrimSpace(marcador.ReplaceAllString(v, ""))
+		}
+	}
+	return out
+}
+
+var etiquetaRe = regexp.MustCompile(`^\s*(?:[-*+]\s+)?[*_]{0,2}([A-Za-z][A-Za-z -]*?)[*_]{0,2}\s*:\s*[*_]{0,2}\s*(.*)$`)
+var subtitulo = regexp.MustCompile(`^\s*###+\s+(.+?)\s*#*\s*$`)
+
+func etiqueta(l string, nombres []string) (nombre, valor string, ok bool) {
+	if m := subtitulo.FindStringSubmatch(l); m != nil {
+		if n := normalizar(m[1]); slices.Contains(nombres, n) {
+			return n, "", true
+		}
+		return "", "", false
+	}
+	m := etiquetaRe.FindStringSubmatch(l)
+	if m == nil {
+		return "", "", false
+	}
+	n := normalizar(m[1])
+	if !slices.Contains(nombres, n) {
+		return "", "", false
+	}
+	return n, m[2], true
+}
+
+// palabra is the first of the first two words of the section's first line that is one of validas:
+// "slice", "Ceremony: slice", "**fix** — one file" all read as their value.
+func palabra(c []string, validas []string) (string, string) {
+	ws := strings.Fields(normalizar(marcador.ReplaceAllString(c[0], "")))
+	for i, w := range ws {
+		if i > 1 {
+			break
+		}
+		if slices.Contains(validas, w) {
+			return w, ""
+		}
+	}
+	return "", fmt.Sprintf("%q is not one of %s", strings.TrimSpace(c[0]), strings.Join(validas, "|"))
+}
+
+func validarTipo(c []string, _ *Ticket) []string {
+	f := campos(c, "type", "value")
+	var ps []string
+	switch tipo := strings.ToLower(strings.Trim(f["type"], "*`_ ")); {
+	case tipo == "":
+		ps = append(ps, "missing `Type: fix|feature`")
+	case tipo != "fix" && tipo != "feature":
+		ps = append(ps, fmt.Sprintf("type %q is not fix|feature", f["type"]))
+	}
+	if f["value"] == "" {
+		ps = append(ps, "missing `Value:` (who gains what, measurable)")
+	}
+	return ps
+}
+
+// EstadosADR are the statuses an ADR may have.
+var EstadosADR = []string{"proposed", "accepted", "rejected", "deprecated", "superseded"}
+
+func validarADR(c []string, _ *Ticket) []string {
+	f := campos(c, "status", "context", "decision", "consequences")
+	var ps []string
+	for _, n := range []string{"status", "context", "decision", "consequences"} {
+		if f[n] == "" {
+			ps = append(ps, "missing "+n)
+		}
+	}
+	if e := f["status"]; e != "" {
+		w := strings.Fields(normalizar(e))
+		if len(w) == 0 || !slices.Contains(EstadosADR, w[0]) {
+			ps = append(ps, fmt.Sprintf("status %q is not one of %s", e, strings.Join(EstadosADR, "|")))
+		}
+	}
+	return ps
+}
+
+// Ceremonias are the lanes, lightest first.
+var Ceremonias = []string{"answer", "fix", "slice", "project"}
+
+func validarCeremonia(c []string, t *Ticket) []string {
+	w, p := palabra(c, Ceremonias)
+	if w == "" {
+		return []string{p}
+	}
+	t.res.Ceremonia = w
+	return nil
+}
+
+// validarC4: a project ceremony (greenfield, from scratch) does not skip services and stack.
+func validarC4(c []string, t *Ticket) []string {
+	cc := contenido(t.cuerpos["Ceremony"])
+	if len(cc) == 0 {
+		return nil
+	}
+	if cer, _ := palabra(cc, Ceremonias); cer != "project" {
+		return nil
+	}
+	texto := " " + normalizar(strings.Join(c, " ")) + " "
+	var ps []string
+	for _, w := range []string{"services", "stack"} {
+		if !strings.Contains(texto, " "+w+" ") {
+			ps = append(ps, "a project ceremony needs a `"+strings.ToUpper(w[:1])+w[1:]+":` line (architecture, services and stack)")
+		}
+	}
+	return ps
+}
+
+func validarCampo(c []string, _ *Ticket) []string {
+	if w, p := palabra(c, []string{"greenfield", "brownfield"}); w == "" {
+		return []string{p}
+	}
+	return nil
+}
+
+var rolLinea = regexp.MustCompile(`(?i)^\s*(?:[-*+]\s+)?\|?\s*[*_]{0,2}(plan|build|scout|review)[*_]{0,2}\s*(?:[:=|]|\s-\s|\s—\s)\s*(.*)$`)
+var (
+	palabraModelo = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9./-]*`)
+	motivo        = regexp.MustCompile(`\s+[·—–-]\s+|[(,;:]`)
+)
+
+// validarModelos: each role names one model the catalog offers for it, or says none.
+func validarModelos(c []string, t *Ticket) []string {
+	vistos := map[string]string{}
+	for _, l := range c {
+		if m := rolLinea.FindStringSubmatch(l); m != nil {
+			rol := strings.ToLower(m[1])
+			if _, ok := vistos[rol]; !ok {
+				vistos[rol] = strings.TrimSpace(strings.Trim(strings.TrimSpace(m[2]), "|"))
+			}
+		}
+	}
+	var ps []string
+	for _, rol := range []string{"plan", "build", "scout", "review"} {
+		v, ok := vistos[rol]
+		if !ok || vacio(v) {
+			ps = append(ps, "missing `- "+rol+": <model> · <why>`")
+			continue
+		}
+		if t.modelos == nil {
+			continue
+		}
+		// Only the words before the reason name the model: "<model> · builds", "<sub> <model> (fresh session)".
+		ws := palabraModelo.FindAllString(motivo.Split(v, 2)[0], -1)
+		if len(ws) > 0 && strings.EqualFold(ws[0], "none") {
+			continue
+		}
+		var err error
+		conocido := false
+		for _, w := range ws {
+			desconocido, e := t.modelos(strings.TrimRight(w, ".-"), rol)
+			if !desconocido {
+				conocido, err = true, e
+				break
+			}
+		}
+		switch {
+		case !conocido:
+			ps = append(ps, fmt.Sprintf("%s: %q names no model in the catalog (see orq modelos), nor none", rol, v))
+		case err != nil:
+			ps = append(ps, rol+": "+err.Error())
+		}
+	}
+	return ps
+}
+
+var fecha = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
+
+// validarEstado: draft or approved; approved needs who approved it and when.
+func validarEstado(c []string, t *Ticket) []string {
+	w, p := palabra(c, []string{"draft", "approved"})
+	if w == "" {
+		return []string{p}
+	}
+	t.res.Estado = w
+	if w != "approved" {
+		return nil
+	}
+	linea := campos(c, "approved by", "approved", "approval")
+	a := linea["approved by"]
+	for _, n := range []string{"approved", "approval"} {
+		if a == "" {
+			a = linea[n]
+		}
+	}
+	if a == "" {
+		return []string{"approved without an approval line: add `Approved by: <who>, <YYYY-MM-DD>`"}
+	}
+	m := fecha.FindStringSubmatch(a)
+	if m == nil {
+		return []string{fmt.Sprintf("approval line %q has no date (YYYY-MM-DD)", a)}
+	}
+	if _, err := time.Parse("2006-01-02", m[1]); err != nil {
+		return []string{fmt.Sprintf("approval line %q: %s is not a real date", a, m[1])}
+	}
+	if !hayAlnum.MatchString(strings.Replace(a, m[1], "", 1)) {
+		return []string{fmt.Sprintf("approval line %q does not say who approved", a)}
+	}
+	return nil
+}
