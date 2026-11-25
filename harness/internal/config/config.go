@@ -212,6 +212,8 @@ type Config struct {
 	Carpetas map[string]Carpeta `json:"carpetas,omitempty"`
 	Skills   Skills             `json:"skills"`
 	Alertas  Alertas            `json:"alertas"`
+	// Modelos is the catalog of subscriptions and models with a role suggestion (orq2 only; see Modelos).
+	Modelos Modelos `json:"modelos"`
 
 	origen   map[string]string // clave con puntos → de dónde salió
 	archivos []Archivo
@@ -257,6 +259,7 @@ func Defecto() Config {
 		},
 		Recursos: Recursos{RAMPorAgenteGB: 1.5, ReservaRAMGB: 2, CPUPorAgente: 1, ReservaCPUs: 1, CargaMax: 1.5},
 		Alertas:  Alertas{SinProgresoMin: 30},
+		Modelos:  modelosDefecto(),
 	}
 }
 
@@ -280,7 +283,7 @@ func Cargar(root string) (Config, error) {
 	return CargarDe(rutas...)
 }
 
-// esquemaOrq es el esquema de Config como lo leía orq 1.0.0: sin carpetas, que DisallowUnknownFields
+// esquemaOrq es el esquema de Config como lo leía orq 1.0.0: sin carpetas ni modelos, que DisallowUnknownFields
 // rechaza. El tipo local se llama Config para que los errores de JSON digan lo mismo que 1.0.0.
 func esquemaOrq() any {
 	type Config struct {
@@ -317,7 +320,7 @@ func CargarDe(rutas ...string) (Config, error) {
 		// Primero contra el esquema: un campo desconocido es un error, no se ignora.
 		var esquema any = &Config{}
 		if !identidad.EsOrq2() {
-			esquema = esquemaOrq() // carpetas es solo de orq2: bajo orq se rechaza como en 1.0.0
+			esquema = esquemaOrq() // carpetas y modelos son solo de orq2: bajo orq se rechazan como en 1.0.0
 		}
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
@@ -502,6 +505,9 @@ func (c Config) validar() error {
 	if c.Alertas.SinProgresoMin <= 0 {
 		return fmt.Errorf("alertas.sin_progreso_min debe ser mayor que 0, no %d", c.Alertas.SinProgresoMin)
 	}
+	if err := c.Modelos.validar(); err != nil {
+		return err
+	}
 	if m := c.Skills.Minimo; m != nil && (*m < 0 || *m > 1) {
 		return fmt.Errorf("skills.minimo debe estar entre 0 y 1, no %v", *m)
 	}
@@ -623,12 +629,14 @@ func Cuenta(env map[string]string) string {
 // Linea es un valor efectivo y su origen, para `orq config ver`.
 type Linea struct{ Clave, Valor, Origen string }
 
-// Lineas devuelve cada valor efectivo, ordenado por clave.
+// Lineas devuelve cada valor efectivo, ordenado por clave. The models catalog is left out: `orq modelos`
+// shows it, and `config ver` stays as in 1.0.0.
 func (c Config) Lineas() []Linea {
 	m, err := generico(c)
 	if err != nil {
 		return nil
 	}
+	delete(m, "modelos")
 	var out []Linea
 	var andar func(m map[string]any, prefijo string)
 	andar = func(m map[string]any, prefijo string) {
