@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -80,20 +81,147 @@ func TestTicketCheckCompletoPasa(t *testing.T) {
 	}
 }
 
-// Each missing section fails on its own: exit 1, that section named, no other one blamed.
+// requeridas are the sections each ceremony needs; the rest are optional (Owner adjustment, 2026-11-24).
+var requeridas = map[string][]string{
+	"fix":     {"Type and value", "Acceptance criterion", "Ceremony", "Greenfield or brownfield", "Status"},
+	"slice":   {"Type and value", "Functional requirements", "Non-functional requirements", "Implementation criteria", "Flow", "Trade-offs", "Out of scope", "Acceptance criterion", "Ceremony", "Greenfield or brownfield", "Status"},
+	"project": {"Type and value", "Functional requirements", "Non-functional requirements", "Implementation criteria", "Flow", "C4", "Trade-offs", "ADR", "Out of scope", "Acceptance criterion", "Ceremony", "Greenfield or brownfield", "Status"},
+}
+
+// conCeremonia stamps the example with a ceremony; a project also gets services and stack in its C4.
+func conCeremonia(t *testing.T, cer string) string {
+	t.Helper()
+	body := cambiar(t, ejemploTicket(t), "slice: two layers", cer+": two layers")
+	if cer == "project" {
+		body = cambiar(t, body, "## Trade-offs", "- Services: one CLI binary, no server.\n- Stack: Go 1.25, standard library only.\n\n## Trade-offs")
+	}
+	return body
+}
+
+// Each section the ceremony needs fails on its own when missing: exit 1, that section named, no other
+// one blamed. A section the ceremony does not need may be left out.
 func TestTicketCheckCadaSeccionFaltante(t *testing.T) {
-	for _, s := range secciones {
-		t.Run(s, func(t *testing.T) {
-			out, code := checkTicket(t, sinSeccion(t, ejemploTicket(t), s))
-			if code != 1 || !strings.Contains(out, s) {
-				t.Fatalf("without %q: exit %d\n%s", s, code, out)
-			}
-			for _, otra := range secciones {
-				if otra != s && strings.Contains(out, otra+":") {
-					t.Fatalf("without %q it also blames %q:\n%s", s, otra, out)
+	for _, cer := range []string{"fix", "slice", "project"} {
+		for _, s := range secciones {
+			t.Run(cer+"/"+s, func(t *testing.T) {
+				out, code := checkTicket(t, sinSeccion(t, conCeremonia(t, cer), s))
+				if s == "Ceremony" || slices.Contains(requeridas[cer], s) {
+					if code != 1 || !strings.Contains(out, s) {
+						t.Fatalf("%s without %q: exit %d\n%s", cer, s, code, out)
+					}
+				} else if code != 0 {
+					t.Fatalf("%s without optional %q: exit %d\n%s", cer, s, code, out)
 				}
-			}
-		})
+				for _, otra := range secciones {
+					if otra != s && strings.Contains(out, otra+":") {
+						t.Fatalf("%s without %q it also blames %q:\n%s", cer, s, otra, out)
+					}
+				}
+			})
+		}
+	}
+}
+
+// fixMinimo carries only what a fix needs.
+const fixMinimo = `# Ticket 03 · ticket check names the template
+
+## Type and value
+Type: fix
+Value: the Owner sees which file to copy when a ticket fails, instead of searching the repo.
+
+## Acceptance criterion
+Given a ticket without ` + "`## Flow`" + ` stamped slice, when the Owner runs ` + "`orq ticket check tickets/03.md`" + `, then the last line names ` + "`templates/ticket.md`" + ` and it exits 1.
+
+## Ceremony
+fix: one message in one file; the five fix criteria hold.
+
+## Greenfield or brownfield
+brownfield: harness/go.mod exists.
+
+## Status
+draft
+`
+
+// A minimal fix passes; the same ticket stamped slice fails on exactly the sections a slice adds.
+func TestTicketCheckFixMinimo(t *testing.T) {
+	if out, code := checkTicket(t, fixMinimo); code != 0 {
+		t.Fatalf("minimal fix: exit %d\n%s", code, out)
+	}
+	out, code := checkTicket(t, cambiar(t, fixMinimo, "fix: one message", "slice: one message"))
+	if code != 1 {
+		t.Fatalf("minimal fix stamped slice: exit %d\n%s", code, out)
+	}
+	for _, s := range []string{"Functional requirements", "Non-functional requirements", "Implementation criteria", "Out of scope", "Flow", "Trade-offs"} {
+		if !strings.Contains(out, s+": missing") {
+			t.Errorf("stamped slice: %q not named\n%s", s, out)
+		}
+	}
+	for _, s := range []string{"C4:", "ADR:", "Models per role:"} {
+		if strings.Contains(out, s) {
+			t.Errorf("stamped slice blames optional %q\n%s", s, out)
+		}
+	}
+}
+
+// An optional section that is present must not be empty or a placeholder.
+func TestTicketCheckOpcionalPresenteNoVacio(t *testing.T) {
+	out, code := checkTicket(t, fixMinimo+"\n## Flow\n1. <step>\n")
+	if code != 1 || !strings.Contains(out, "Flow: empty") {
+		t.Fatalf("fix with a placeholder Flow: exit %d\n%s", code, out)
+	}
+}
+
+// An answer makes no ticket.
+func TestTicketCheckAnswerNoEsTicket(t *testing.T) {
+	out, code := checkTicket(t, cambiar(t, fixMinimo, "fix: one message", "answer: one message"))
+	if code != 1 || !strings.Contains(out, "an answer makes no ticket") {
+		t.Fatalf("answer: exit %d\n%s", code, out)
+	}
+}
+
+// A slice that lists a risk flag (fix criterion 5) also needs an ADR; none needs none.
+func TestTicketCheckRiesgoPideADR(t *testing.T) {
+	riesgo := func(linea string) string {
+		return cambiar(t, sinSeccion(t, ejemploTicket(t), "ADR"), "## Greenfield or brownfield", linea+"\n\n## Greenfield or brownfield")
+	}
+	if out, code := checkTicket(t, riesgo("Risk: money, irreversible")); code != 1 || !strings.Contains(out, "ADR") {
+		t.Errorf("slice with risk and no ADR: exit %d\n%s", code, out)
+	}
+	if out, code := checkTicket(t, riesgo("Risk: none")); code != 0 {
+		t.Errorf("slice with Risk: none and no ADR: exit %d\n%s", code, out)
+	}
+	if out, code := checkTicket(t, riesgo("Risk: weather")); code != 1 || !strings.Contains(out, "weather") {
+		t.Errorf("unknown risk flag: exit %d\n%s", code, out)
+	}
+	conADR := cambiar(t, ejemploTicket(t), "## Greenfield or brownfield", "Risk: data\n\n## Greenfield or brownfield")
+	if out, code := checkTicket(t, conADR); code != 0 {
+		t.Errorf("slice with risk and an ADR: exit %d\n%s", code, out)
+	}
+}
+
+// The acceptance criterion has a given/when/then with one concrete value; "it works well" does not.
+func TestTicketCheckCriterioConcreto(t *testing.T) {
+	con := func(criterio string) string {
+		return regexp.MustCompile(`(?ms)^## Acceptance criterion\n.*?(^## )`).ReplaceAllString(fixMinimo, "## Acceptance criterion\n"+criterio+"\n\n$1")
+	}
+	for _, malo := range []string{
+		"It works well.",
+		"Given the app, when I use it, then it works well.",
+		"When the Owner deletes a note, then it is gone.",
+	} {
+		if out, code := checkTicket(t, con(malo)); code != 1 || !strings.Contains(out, "Acceptance criterion") {
+			t.Errorf("%q: exit %d\n%s", malo, code, out)
+		}
+	}
+	for _, bueno := range []string{
+		"Given 3 notes, when the Owner deletes note 2, then 2 notes remain.",
+		`Given the note "comprar pan", when the Owner deletes it, then the list is empty.`,
+		"Dado el archivo `notas.txt`, cuando el Owner borra la primera, entonces queda vacío.",
+		"Dado «comprar pan», cuando lo borro, entonces no aparece.",
+	} {
+		if out, code := checkTicket(t, con(bueno)); code != 0 {
+			t.Errorf("%q: exit %d\n%s", bueno, code, out)
+		}
 	}
 }
 
@@ -178,7 +306,7 @@ func TestTicketCheckValoresCerrados(t *testing.T) {
 			t.Errorf("%s = %q: exit %d\n%s", c.seccion, c.nuevo, code, out)
 		}
 	}
-	for _, cer := range []string{"answer", "fix", "slice"} {
+	for _, cer := range []string{"fix", "slice"} {
 		if out, code := checkTicket(t, cambiar(t, ejemploTicket(t), "slice: two layers", cer+": two layers")); code != 0 {
 			t.Errorf("ceremony %s: exit %d\n%s", cer, code, out)
 		}
@@ -188,8 +316,7 @@ func TestTicketCheckValoresCerrados(t *testing.T) {
 	if out, code := checkTicket(t, proyecto); code != 1 || !strings.Contains(out, "C4") || !strings.Contains(out, "Stack") {
 		t.Errorf("project without stack: exit %d\n%s", code, out)
 	}
-	conStack := cambiar(t, proyecto, "## Trade-offs", "- Services: one CLI binary, no server.\n- Stack: Go 1.25, standard library only.\n\n## Trade-offs")
-	if out, code := checkTicket(t, conStack); code != 0 {
+	if out, code := checkTicket(t, conCeremonia(t, "project")); code != 0 {
 		t.Errorf("project with services and stack: exit %d\n%s", code, out)
 	}
 	if out, code := checkTicket(t, cambiar(t, ejemploTicket(t), "brownfield: harness/go.mod", "greenfield: harness/go.mod")); code != 0 {

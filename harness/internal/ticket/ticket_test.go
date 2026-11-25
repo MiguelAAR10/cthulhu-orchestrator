@@ -50,7 +50,7 @@ Herdr is optional.
 Nothing else.
 
 ## Acceptance criteria
-Given x, when y, then z.
+Given the note "x", when y, then z.
 
 ## Ceremony
 **Ceremony:** fix — one file, criteria 1-5 hold.
@@ -100,15 +100,18 @@ func TestModeloPrimeraPalabraConocida(t *testing.T) {
 	}
 }
 
+// Without a readable ceremony only the floor every ticket needs (a fix's sections) is asked.
 func TestSeccionesFueraDelFormatoNoCuentan(t *testing.T) {
 	r := Check("## Notes\nType: fix\n## Random\nstuff\n", todos)
-	if len(r.Hallazgos) != len(Secciones) {
-		t.Fatalf("%d findings: %v", len(r.Hallazgos), r.Hallazgos)
-	}
-	for i, h := range r.Hallazgos {
-		if h.Seccion != Secciones[i].nombre || !strings.HasPrefix(h.Problema, "missing") {
+	var got []string
+	for _, h := range r.Hallazgos {
+		if !strings.HasPrefix(h.Problema, "missing") {
 			t.Errorf("%v", h)
 		}
+		got = append(got, h.Seccion)
+	}
+	if want := "Type and value|Acceptance criterion|Ceremony|Greenfield or brownfield|Status"; strings.Join(got, "|") != want {
+		t.Fatalf("findings %q", got)
 	}
 }
 

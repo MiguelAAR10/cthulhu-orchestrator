@@ -36,7 +36,10 @@ func TestSkillCthulhu(t *testing.T) {
 	for _, w := range []string{"**question**", "**status**", "**idea**", "**change**", "**complaint**", "**demo**",
 		"**answer**", "**fix**", "**slice**", "**project**", "greenfield", "brownfield", "`orq ticket check tickets/NN.md`",
 		"`orq modelos`", "up to 3", "MemAvailable", "one question per message", "aprobado", "Approved by: Owner, <YYYY-MM-DD>",
-		"tickets/.NN.md.tmp", "Spanish", "English", "ceremonias.md"} {
+		"tickets/.NN.md.tmp", "Spanish", "English", "ceremonias.md",
+		// Owner adjustment 2026-11-24: the interview is grill-with-docs', external and recorded; models are a suggestion.
+		"~/.agents/skills/grill-with-docs/SKILL.md", "capacidades.json", "`orq ticket check --capacidades", "suggestion",
+		"Risk:", "an answer makes no ticket"} {
 		if !strings.Contains(strings.ToLower(skill), strings.ToLower(w)) {
 			t.Errorf("SKILL.md lacks %q", w)
 		}
