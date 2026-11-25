@@ -1,6 +1,8 @@
-// Package ticket decides whether a ticket file carries every section of the Owner's format.
-// The /cthulhu skill guides the conversation in prose; this check decides, in code, whether the
-// ticket it wrote is complete. Adding a section to the format means changing Secciones here.
+// Package ticket decides whether a ticket file carries the sections of the Owner's format that its
+// ceremony needs (Requeridas): a fix needs few, a slice more, a project all but the models. A section
+// that is present must not be empty, whatever the ceremony. The /cthulhu skill guides the conversation
+// in prose; this check decides, in code, whether the ticket it wrote is complete. Adding a section to
+// the format means changing Secciones and Requeridas here.
 package ticket
 
 import (
@@ -52,11 +54,36 @@ var Secciones = []seccion{
 	{"Trade-offs", []string{"trade offs", "tradeoffs"}, nil},
 	{"ADR", []string{"adr"}, validarADR},
 	{"Out of scope", []string{"out of scope"}, nil},
-	{"Acceptance criterion", []string{"acceptance criterion", "acceptance criteria"}, nil},
+	{"Acceptance criterion", []string{"acceptance criterion", "acceptance criteria"}, validarAceptacion},
 	{"Ceremony", []string{"ceremony"}, validarCeremonia},
 	{"Greenfield or brownfield", []string{"greenfield or brownfield", "greenfield brownfield", "brownfield or greenfield"}, validarCampo},
 	{"Models per role", []string{"models per role", "models by role", "models"}, validarModelos},
 	{"Status", []string{"status"}, validarEstado},
+}
+
+// paraFix is the floor every ticket needs; it is also what is asked when the ceremony is unreadable.
+var paraFix = []string{"Type and value", "Acceptance criterion", "Ceremony", "Greenfield or brownfield", "Status"}
+
+// paraSlice is what a slice adds to a fix.
+var paraSlice = []string{"Functional requirements", "Non-functional requirements", "Implementation criteria", "Out of scope", "Flow", "Trade-offs"}
+
+// Riesgos are the flags of fix criterion 5 a `Risk:` line may list; a slice with one also needs an ADR.
+var Riesgos = []string{"data", "money", "auth", "schema", "external", "irreversible"}
+
+// Requeridas are the sections a ticket of ceremonia must have; riesgo says it lists a Risk flag.
+// Models per role is never required: models are a suggestion. An answer makes no ticket.
+func Requeridas(ceremonia string, riesgo bool) []string {
+	req := slices.Clone(paraFix)
+	switch ceremonia {
+	case "slice":
+		req = append(req, paraSlice...)
+		if riesgo {
+			req = append(req, "ADR")
+		}
+	case "project":
+		req = append(append(req, paraSlice...), "C4", "ADR")
+	}
+	return req
 }
 
 // Nombres are the section headings, in order.
@@ -167,12 +194,29 @@ func Check(texto string, modelos Modelos) Resultado {
 	t.modelos = modelos
 	var r Resultado
 	t.res = &r
+	cer := t.ceremonia()
+	if cer == "answer" {
+		r.Ceremonia = cer
+		r.Hallazgos = []Hallazgo{{"Ceremony", "an answer makes no ticket: answer the Owner and write no file"}}
+		return r
+	}
+	riesgos, malos := t.riesgos()
+	for _, m := range malos {
+		r.Hallazgos = append(r.Hallazgos, Hallazgo{"Ceremony", fmt.Sprintf("Risk: unknown flag %q; use none or %s", m, strings.Join(Riesgos, ", "))})
+	}
+	req := Requeridas(cer, len(riesgos) > 0)
 	for _, s := range Secciones {
 		cuerpo, ok := t.cuerpos[s.nombre]
 		c := contenido(cuerpo)
 		switch {
+		case !ok && !slices.Contains(req, s.nombre):
+			// optional for this ceremony and absent: fine
 		case !ok:
-			r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, "missing (add a `## " + s.nombre + "` section)"})
+			motivo := ""
+			if s.nombre == "ADR" && cer == "slice" {
+				motivo = " (the slice lists Risk: " + strings.Join(riesgos, ", ") + ")"
+			}
+			r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, "missing (add a `## " + s.nombre + "` section)" + motivo})
 		case len(c) == 0:
 			r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, "empty"})
 		case s.validar != nil:
@@ -276,6 +320,64 @@ func validarADR(c []string, _ *Ticket) []string {
 		if len(w) == 0 || !slices.Contains(EstadosADR, w[0]) {
 			ps = append(ps, fmt.Sprintf("status %q is not one of %s", e, strings.Join(EstadosADR, "|")))
 		}
+	}
+	return ps
+}
+
+// ceremonia is the ceremony the ticket declares, or "" when it is missing or unreadable.
+func (t *Ticket) ceremonia() string {
+	c := contenido(t.cuerpos["Ceremony"])
+	if len(c) == 0 {
+		return ""
+	}
+	w, _ := palabra(c, Ceremonias)
+	return w
+}
+
+// riesgos reads the optional `Risk:` line of the Ceremony section: the known flags, and the unknown words.
+func (t *Ticket) riesgos() (flags, desconocidos []string) {
+	v := campos(contenido(t.cuerpos["Ceremony"]), "risk")["risk"]
+	for _, w := range strings.Fields(normalizar(v)) {
+		switch {
+		case w == "none" || w == "no":
+		case slices.Contains(Riesgos, w):
+			flags = append(flags, w)
+		default:
+			desconocidos = append(desconocidos, w)
+		}
+	}
+	return flags, desconocidos
+}
+
+var (
+	dadoCuando    = []*regexp.Regexp{regexp.MustCompile(`(?i)\b(given|dad[oa]s?)\b`), regexp.MustCompile(`(?i)\b(when|cuando)\b`), regexp.MustCompile(`(?i)\b(then|entonces)\b`)}
+	valorConcreto = []*regexp.Regexp{
+		regexp.MustCompile(`[0-9]`),                                 // a number
+		regexp.MustCompile(`"[^"\n]+"|“[^”\n]+”|«[^»\n]+»`),         // a quoted string
+		regexp.MustCompile(`(^|[\s(])'[^'\n]+'([\s.,;:)]|$)`),       // 'single quoted'
+		regexp.MustCompile("`[^`\n]+`"),                             // a named element in code
+		regexp.MustCompile(`\b[\w-]{2,}\.[a-z0-9]{1,5}\b|\w/\w`),    // a file or a path
+		regexp.MustCompile(`\b[a-z]+[A-Z]\w*\b|\b[a-z]+_[a-z_]+\b`), // an identifier
+	}
+)
+
+// validarAceptacion is the minimum semantic floor: a given/when/then with one concrete value. Judging
+// whether the criterion is good is the reviewer's job, not this check's.
+func validarAceptacion(c []string, _ *Ticket) []string {
+	texto := strings.Join(c, "\n")
+	var ps []string
+	for _, re := range dadoCuando {
+		if !re.MatchString(texto) {
+			ps = append(ps, "needs a Given/When/Then (or Dado/Cuando/Entonces)")
+			break
+		}
+	}
+	concreto := false
+	for _, re := range valorConcreto {
+		concreto = concreto || re.MatchString(texto)
+	}
+	if !concreto {
+		ps = append(ps, "needs one concrete value: a number, a quoted string or a named element (`code`, a file)")
 	}
 	return ps
 }

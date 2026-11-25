@@ -1,0 +1,28 @@
+{
+  "skills": [
+    {
+      "name": "grill-with-docs",
+      "path": "~/.agents/skills/grill-with-docs",
+      "origin": "mattpocock/skills (github, skills/engineering/grill-with-docs/SKILL.md; ~/.agents/.skill-lock.json)",
+      "sha256": "7de372c13488f1ee96cc11cd8907b56b6809cc93eef776eeddd37de6b6cbe3fe",
+      "recorded": "2026-11-24",
+      "used_for": "the interview of a slice or project, or of a fix with an open product decision; it calls grilling and domain-modeling"
+    },
+    {
+      "name": "grilling",
+      "path": "~/.agents/skills/grilling",
+      "origin": "mattpocock/skills (github, skills/productivity/grilling/SKILL.md; ~/.agents/.skill-lock.json)",
+      "sha256": "10ff989e7498b23b5acb49d5048f11dcd906757d2f79c5cdf8a00001381296f2",
+      "recorded": "2026-11-24",
+      "used_for": "called by grill-with-docs: the question-by-question interview"
+    },
+    {
+      "name": "domain-modeling",
+      "path": "~/.agents/skills/domain-modeling",
+      "origin": "mattpocock/skills (github, skills/engineering/domain-modeling/SKILL.md; ~/.agents/.skill-lock.json)",
+      "sha256": "327a2b50620e2fd70abc6893cd6965e76b20f8d0adb0dc2c8d5eb3845efb643e",
+      "recorded": "2026-11-24",
+      "used_for": "called by grill-with-docs: glossary (CONTEXT.md) and ADRs as the interview goes"
+    }
+  ]
+}

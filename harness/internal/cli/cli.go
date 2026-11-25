@@ -145,9 +145,12 @@ const usage = `orq ` + Version + ` · harness de orquestador-2
                                  Con varios slices abiertos (hasta 4), cada comando lleva --slice NN
   orq sandbox selftest | exec [--rw DIR]... [--ro DIR]... [--red] [--cwd DIR] -- CMD ARGS...   caja bubblewrap
   orq ticket check TICKET.md     ¿el ticket trae cada sección del formato del Owner? exit 0 completo, 1 nombra
-                                 cada sección que falta o está vacía, 2 entrada ilegible (plantilla: templates/ticket.md)
-  orq modelos [--json]           suscripciones y modelos disponibles y el modelo propuesto por rol (plan, build,
-                                 scout, review) con su motivo; lo lee /cthulhu
+                                 cada sección que su ceremonia pide y falta, o que está vacía; 2 entrada ilegible
+                                 (plantilla: templates/ticket.md)
+  orq ticket check --capacidades ARCHIVO.json   skills externas que usa /cthulhu: avisa si su SKILL.md cambió
+                                 desde que se registró (exit 0; 2 si el archivo es ilegible)
+  orq modelos [--json]           suscripciones y modelos disponibles y el modelo sugerido por rol (plan, build,
+                                 scout, review) con su motivo; sugerencia configurable, nada se bloquea; lo lee /cthulhu
   orq metricas [--desde AAAA-MM-DD] [--json]   aceptados, intentos, sin progreso, cuarentena, por ruta (fix|slice)
   orq version
 `

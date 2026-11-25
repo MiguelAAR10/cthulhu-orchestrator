@@ -1,37 +1,31 @@
-# Ceremonies · phases and ticket layout
+# Ceremonies · what each one needs, and the ticket layout
 
-Read on demand by `SKILL.md`. Each ceremony lists its phases in order. **Ask** = one question to the Owner, in Spanish, one per message; the answer goes into the named section at once. **Draft** = you write it in English from the answers and the scouts' facts, with `path:line`, without asking.
+Read on demand by `SKILL.md`. The sections each ceremony needs are decided in code (`orq ticket check`); this page repeats them so you know what to cover. **Owner** = the Owner's answer decides it (asked directly in a clear fix, through `grill-with-docs` otherwise). **Draft** = you write it in English from the answers and the scouts' facts, with `path:line`, without asking. A section the ceremony does not need may be left out; one that is present must be filled.
 
-On resume, `orq ticket check tickets/NN.md` lists the sections still missing or empty: the next phase is the first of them in this order. A section with content is answered and never asked again.
+On resume, `orq ticket check tickets/NN.md` lists the sections still missing or empty: cover the first of them in the order below. A section with content is answered and never asked again.
 
 ## answer
-No ticket. Answer from what is on disk (code, `tickets/`, docs) in three lines, product words, in Spanish. A demo: run the acceptance criterion of the last approved ticket with the Owner, step by step. If the answer reveals work to do, it becomes a new message: classify it again.
+An answer makes no ticket: `orq ticket check` refuses one with `Ceremony: answer`. Answer from what is on disk (code, `tickets/`, docs) in three lines, product words, in Spanish. A demo: run the acceptance criterion of the last approved ticket with the Owner, step by step. If the answer reveals work to do, it becomes a new message: classify it again.
 
-## fix (three questions or fewer)
-1. **Ask** · Type and value: what is wrong today and what "right" looks like, as one given/when/then with real data. Type is `fix` for a defect, `feature` for a small new behaviour.
-2. **Ask** · Out of scope: what must not change. Skip it when the answer to 1 already says it.
-3. **Ask** (only if 1 left it open) · Acceptance criterion: how the Owner will check it, two steps or fewer.
-4. **Draft** · Functional requirements (one or two), Non-functional requirements (at least "no other behaviour changes"), Implementation criteria (red test first, the three files or fewer), Flow, C4 (only the component that changes, with `path:line`), Trade-offs (fix in place vs. the alternative), ADR (short; `Status: accepted` once approved), Greenfield or brownfield, Models per role.
-5. No architecture, services or stack questions. If a fix criterion breaks while drafting, tell the Owner in one line and move to **slice** (the answers stay).
+## fix
+Needs: Type and value, Acceptance criterion, Ceremony, Greenfield or brownfield, Status. Everything else is optional.
+1. **Owner** · Type and value: what is wrong today and what "right" looks like. Type is `fix` for a defect, `feature` for a small new behaviour.
+2. **Owner** · Acceptance criterion: a Given/When/Then (or Dado/Cuando/Entonces) with at least one concrete value (a number, a "quoted string", a `named element`). "It works well" fails the check.
+3. **Draft** · Ceremony (with the five criteria; `Risk: none`), Greenfield or brownfield, Status `draft`.
+4. A clear fix asks only what is missing (three questions or fewer) and no architecture, services or stack questions. An open product decision or an unclear "right" → `grill-with-docs`. If a fix criterion breaks, tell the Owner in one line and move to **slice** (the answers stay).
 
 ## slice
-1. **Ask** · Type and value: the story ("Como … quiero … para …") and who gains what, measurable.
-2. **Ask** · Functional requirements: what it must do; offer the scouts' facts as options.
-3. **Ask** · Non-functional requirements: speed, volume, accessibility, cost, privacy, with a number.
-4. **Ask** · Out of scope.
-5. **Ask** · Acceptance criterion: given/when/then with real data, and a demo of three steps or fewer the Owner runs alone.
-6. **Ask** (when the scouts flagged it) · the missing piece the Owner does not know about: personal or health data, money, failure modes, external accounts, how they will test it.
-7. **Draft** · Implementation criteria (asynchrony, parallelism, state on file, red test first, what to reuse), Flow, C4 (context, containers, components with `path:line`), Trade-offs (at least two options and the decision), ADR, Greenfield or brownfield, Models per role.
+Needs everything a fix needs, plus: Functional requirements, Non-functional requirements, Implementation criteria, Out of scope, Flow, Trade-offs. A `Risk:` flag (data, money, auth, schema, external, irreversible) adds the ADR.
+1. **Owner, through `grill-with-docs`** · Type and value (the story and who gains what, measurable), Functional requirements, Non-functional requirements (with a number), Out of scope, Acceptance criterion.
+2. **Draft** · Implementation criteria (asynchrony, parallelism, state on file, red test first, what to reuse), Flow, Trade-offs (at least two options and the decision), ADR when a risk is flagged, Ceremony with its `Risk:` line, Greenfield or brownfield. C4 and Models per role are optional.
 
 ## project (greenfield: architecture, services, stack)
-1–6. The **slice** phases, in the same order.
-7. **Ask** · Architecture: who uses it and what it talks to (people, other systems, accounts). Offer one simple option first.
-8. **Ask** · Services: which pieces run (one app, an API and a database, a worker…). Propose the fewest that meet the NFRs.
-9. **Ask** · Stack: language, framework, database, hosting. Propose one with its reason (what the Owner already uses, what the NFRs need); the Owner chooses.
-10. **Draft** · C4 with a `Services:` line and a `Stack:` line (`orq ticket check` refuses a project ticket without them), Implementation criteria, Flow, Trade-offs (the stack options weighed), ADR (the architecture decision), Greenfield or brownfield (`greenfield: <what you read>`), Models per role.
+Needs everything a slice needs, plus C4 and ADR.
+1. **Owner, through `grill-with-docs`** · the slice's sections, then Architecture (who uses it and what it talks to), Services (the fewest pieces that meet the NFRs) and Stack (language, framework, database, hosting). Propose one option for each with its reason; the Owner chooses.
+2. **Draft** · C4 with a `Services:` line and a `Stack:` line (`orq ticket check` refuses a project ticket without them), ADR (the architecture decision), Implementation criteria, Flow, Trade-offs (the stack options weighed), Greenfield or brownfield (`greenfield: <what you read>`).
 
 ## Ticket layout
-Copy this into `tickets/NN.md` and replace every `<placeholder>`; a line that is still a placeholder counts as empty. It is `templates/ticket.md` of the harness, verbatim.
+Copy this into `tickets/NN.md`, delete the sections the ceremony does not need, and replace every `<placeholder>`; a line that is still a placeholder counts as empty. It is `templates/ticket.md` of the harness, verbatim.
 
 ````markdown
 # Ticket NN · <short title in English>
@@ -39,63 +33,77 @@ Copy this into `tickets/NN.md` and replace every `<placeholder>`; a line that is
 <!--
 Written by /cthulhu, one answer at a time; the file is the truth, not the conversation.
 `orq ticket check tickets/NN.md` decides whether it is complete: exit 0 complete, 1 names each
-missing or empty section, 2 unreadable. Replace every <placeholder>; a line that is still a
-placeholder counts as empty. Keep the `## ` headings exactly as they are.
+missing or empty section, 2 unreadable. Each section says which ceremonies need it. A section a
+ceremony does not need may be deleted; one that stays must be filled. Replace every <placeholder>;
+a line that is still a placeholder counts as empty. Keep the `## ` headings exactly as they are.
+An answer makes no ticket.
 -->
 
 ## Type and value
+<!-- needed by: fix, slice, project -->
 Type: <fix|feature>
 Value: <who gains what, measurable: "the Owner sees X in one command instead of Y">
 
 ## Functional requirements
+<!-- needed by: slice, project · optional in a fix -->
 - <FR1: what the product must do, and how it is checked>
 
 ## Non-functional requirements
+<!-- needed by: slice, project · optional in a fix -->
 - <NFR1 (attribute): a measurable target, e.g. "under 300 ms with 5,000 rows">
 
 ## Implementation criteria
+<!-- needed by: slice, project · optional in a fix -->
 - <asynchrony, parallelism, state on file, red test first, what to reuse>
 
 ## Flow
+<!-- needed by: slice, project · optional in a fix -->
 1. <step: who does what>
 
 ## C4
+<!-- needed by: project (with a "Services:" line and a "Stack:" line) · optional in a fix or slice -->
 - <Context: who uses it and what it talks to>
 - <Container: which services or binaries, with path:line when it exists>
 - <Component: which functions or modules change, with path:line>
-<!-- Ceremony project (greenfield): also a "Services:" line and a "Stack:" line. -->
 
 ## Trade-offs
+<!-- needed by: slice, project · optional in a fix -->
 | Option | For | Against | Decision |
 |---|---|---|---|
 | <option> | <for> | <against> | <chosen or rejected> |
 
 ## ADR
+<!-- needed by: project, and a slice whose Ceremony lists a Risk flag · optional otherwise -->
 Status: <proposed|accepted|rejected|deprecated|superseded>
 Context: <why a decision is needed now>
 Decision: <what is decided>
 Consequences: <what gets easier, what gets harder, how to revert>
 
 ## Out of scope
+<!-- needed by: slice, project · optional in a fix -->
 <what this ticket does not do, in one line>
 
 ## Acceptance criterion
+<!-- needed by: fix, slice, project · a Given/When/Then (or Dado/Cuando/Entonces) with one concrete value: a number, a "quoted string" or a `named element` -->
 <Given real data, when an action, then an observable result>
 
 ## Ceremony
-<answer|fix|slice|project>: <why; for fix, the five fix criteria hold>
+<!-- needed by: fix, slice, project · Risk is optional: none, or any of data, money, auth, schema, external, irreversible (fix criterion 5) -->
+<fix|slice|project>: <why; for fix, the five fix criteria hold>
+Risk: <none|data, money, auth, schema, external, irreversible>
 
 ## Greenfield or brownfield
+<!-- needed by: fix, slice, project -->
 <greenfield|brownfield>: <the files read that decide it>
 
 ## Models per role
+<!-- optional in every ceremony: a suggestion the Owner may ignore. When present, only models `orq modelos` lists as available for that role; "none · <why>" when a role is not needed. -->
 - plan: <model> · <why>
 - build: <model> · <why>
 - scout: <model> · <why>
 - review: <model> · <why>
-<!-- Only models `orq modelos` lists as available for that role; "none · <why>" when a role is not needed. -->
 
 ## Status
+<!-- needed by: fix, slice, project · on "aprobado": approved, plus the line "Approved by: <who>, <YYYY-MM-DD>" -->
 <draft|approved>
-<!-- On "aprobado": approved, plus the line "Approved by: <who>, <YYYY-MM-DD>". -->
 ````

@@ -15,13 +15,17 @@ import (
 	"orq/internal/ticket"
 )
 
-const usoTicket = "usage: orq ticket check TICKET.md   (exit 0 complete · 1 sections missing or empty, each named · 2 unreadable input)"
+const usoTicket = `usage: orq ticket check TICKET.md   (exit 0 complete · 1 sections missing or empty, each named · 2 unreadable input)
+       orq ticket check --capacidades capacidades.json   (external skills: drift is a warning, exit 0; 2 unreadable)`
 
 // runTicket validates a ticket file against the Owner's format. Exit 0 complete, 1 incomplete
 // (every problem named with its section), 2 unreadable input or a wrong call: 1 always means the
 // ticket, never the call.
 func runTicket(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 2 || args[0] != "check" {
+	if len(args) == 3 && args[0] == "check" && args[1] == "--capacidades" {
+		return runCapacidades(args[2], stdout, stderr)
+	}
+	if len(args) != 2 || args[0] != "check" || strings.HasPrefix(args[1], "-") {
 		fmt.Fprintln(stderr, usoTicket)
 		return 2
 	}
@@ -52,6 +56,38 @@ func runTicket(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "%d problem(s); the template is templates/ticket.md\n", len(r.Hallazgos))
 	return 1
+}
+
+// runCapacidades compares each external skill's SKILL.md with the digest recorded in capacidades.json.
+// It only reads. A changed or missing skill is a warning and exit 0: re-read it before relying on it.
+func runCapacidades(ruta string, stdout, stderr io.Writer) int {
+	raw, err := leerTicket(ruta)
+	if err != nil {
+		fmt.Fprintf(stderr, "orq ticket check --capacidades: %v\n", err)
+		return 2
+	}
+	cs, err := ticket.LeerCapacidades(raw)
+	if err != nil {
+		fmt.Fprintf(stderr, "orq ticket check --capacidades: %s: %v\n", ruta, err)
+		return 2
+	}
+	avisos := 0
+	for _, c := range cs {
+		actual, err := c.Digest()
+		switch {
+		case err != nil:
+			avisos++
+			fmt.Fprintf(stdout, "warning: %s: cannot read %s (%v)\n", c.Name, c.Archivo(), err)
+		case actual != c.SHA256:
+			avisos++
+			fmt.Fprintf(stdout, "warning: %s: SKILL.md changed since %s (recorded %s…, now %s…); re-read it before relying on it, then record the new digest\n",
+				c.Name, c.Recorded, c.SHA256[:12], actual[:12])
+		default:
+			fmt.Fprintf(stdout, "ok       %s · %s · recorded %s\n", c.Name, c.Origin, c.Recorded)
+		}
+	}
+	fmt.Fprintf(stdout, "%d external skill(s), %d warning(s)\n", len(cs), avisos)
+	return 0
 }
 
 // maxTicket bounds what is read: a ticket is a page of Markdown, not a data dump.
@@ -108,7 +144,8 @@ func runModelos(args []string, stdout, stderr io.Writer) int {
 		}{props, m.DecisionClave(), m.Suscripciones})
 		return 0
 	}
-	fmt.Fprintln(stdout, "proposal per role (only available models; the first one is proposed):")
+	fmt.Fprintln(stdout, "proposal per role (suggestion; configurable: the Owner may pick another model or none, nothing is blocked;")
+	fmt.Fprintln(stdout, "only available models are offered, the first one is proposed):")
 	for _, p := range props {
 		if p.Modelo == "" {
 			fmt.Fprintf(stdout, "  %-7s none available\n", p.Rol)
