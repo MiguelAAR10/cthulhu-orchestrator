@@ -11,7 +11,8 @@ An answer makes no ticket.
 
 ## Type and value
 <!-- needed by: fix, slice, project -->
-Type: <fix|feature>
+Class: <idea|change|complaint|demo: what the Owner's message was>
+Type: <fix|feature: what the work is>
 Value: <who gains what, measurable: "the Owner sees X in one command instead of Y">
 
 ## Functional requirements
@@ -74,5 +75,5 @@ Risk: <none|data, money, auth, schema, external, irreversible>
 - review: <model> · <why>
 
 ## Status
-<!-- needed by: fix, slice, project · on "aprobado": approved, plus the line "Approved by: <who>, <YYYY-MM-DD>" -->
+<!-- needed by: fix, slice, project · only after the Owner's literal "aprobado": approved, plus "Approved by: <approver>, <YYYY-MM-DD>" and "Approved revision: <revision>", both as `orq ticket check` printed them for the draft read back; this section is left out of the revision, and any other edit makes the approval stale -->
 <draft|approved>

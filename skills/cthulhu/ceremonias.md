@@ -1,6 +1,6 @@
 # Ceremonies · what each one needs, and the ticket layout
 
-Read on demand by `SKILL.md`. The sections each ceremony needs are decided in code (`orq ticket check`); this page repeats them so you know what to cover. **Owner** = the Owner's answer decides it (asked directly in a clear fix, through `grill-with-docs` otherwise). **Draft** = you write it in English from the answers and the scouts' facts, with `path:line`, without asking. A section the ceremony does not need may be left out; one that is present must be filled.
+Read on demand by `SKILL.md`. The sections each ceremony needs are decided in code (`orq ticket check`); this page repeats them so you know what to cover. **Owner** = the Owner's answer decides it (asked directly in a clear fix, through `grill-with-docs` otherwise, one frontier item per message; without it, through these phases). **Draft** = you write it in English from the answers and the scouts' facts, with `path:line`, without asking. A section the ceremony does not need may be left out; one that is present must be filled.
 
 On resume, `orq ticket check tickets/NN.md` lists the sections still missing or empty: cover the first of them in the order below. A section with content is answered and never asked again.
 
@@ -11,7 +11,7 @@ An answer makes no ticket: `orq ticket check` refuses one with `Ceremony: answer
 Needs: Type and value, Acceptance criterion, Ceremony, Greenfield or brownfield, Status. Everything else is optional.
 1. **Owner** · Type and value: what is wrong today and what "right" looks like. Type is `fix` for a defect, `feature` for a small new behaviour.
 2. **Owner** · Acceptance criterion: a Given/When/Then (or Dado/Cuando/Entonces) with at least one concrete value (a number, a "quoted string", a `named element`). "It works well" fails the check.
-3. **Draft** · Ceremony (with the five criteria; `Risk: none`), Greenfield or brownfield, Status `draft`.
+3. **Draft** · Ceremony (with the five criteria; `Risk: none`: a fix with a risk flag, or on greenfield, fails the check), Greenfield or brownfield, Status `draft`.
 4. A clear fix asks only what is missing (three questions or fewer) and no architecture, services or stack questions. An open product decision or an unclear "right" → `grill-with-docs`. If a fix criterion breaks, tell the Owner in one line and move to **slice** (the answers stay).
 
 ## slice
@@ -22,7 +22,7 @@ Needs everything a fix needs, plus: Functional requirements, Non-functional requ
 ## project (greenfield: architecture, services, stack)
 Needs everything a slice needs, plus C4 and ADR.
 1. **Owner, through `grill-with-docs`** · the slice's sections, then Architecture (who uses it and what it talks to), Services (the fewest pieces that meet the NFRs) and Stack (language, framework, database, hosting). Propose one option for each with its reason; the Owner chooses.
-2. **Draft** · C4 with a `Services:` line and a `Stack:` line (`orq ticket check` refuses a project ticket without them), ADR (the architecture decision), Implementation criteria, Flow, Trade-offs (the stack options weighed), Greenfield or brownfield (`greenfield: <what you read>`).
+2. **Draft** · C4 with a `Services:` line and a `Stack:` line, each with a real value (`orq ticket check` refuses a project ticket without them or with a placeholder), ADR (the architecture decision), Implementation criteria, Flow, Trade-offs (the stack options weighed), Greenfield or brownfield (`greenfield: <what you read>`).
 
 ## Ticket layout
 Copy this into `tickets/NN.md`, delete the sections the ceremony does not need, and replace every `<placeholder>`; a line that is still a placeholder counts as empty. It is `templates/ticket.md` of the harness, verbatim.
@@ -41,7 +41,8 @@ An answer makes no ticket.
 
 ## Type and value
 <!-- needed by: fix, slice, project -->
-Type: <fix|feature>
+Class: <idea|change|complaint|demo: what the Owner's message was>
+Type: <fix|feature: what the work is>
 Value: <who gains what, measurable: "the Owner sees X in one command instead of Y">
 
 ## Functional requirements
@@ -104,6 +105,6 @@ Risk: <none|data, money, auth, schema, external, irreversible>
 - review: <model> · <why>
 
 ## Status
-<!-- needed by: fix, slice, project · on "aprobado": approved, plus the line "Approved by: <who>, <YYYY-MM-DD>" -->
+<!-- needed by: fix, slice, project · only after the Owner's literal "aprobado": approved, plus "Approved by: <approver>, <YYYY-MM-DD>" and "Approved revision: <revision>", both as `orq ticket check` printed them for the draft read back; this section is left out of the revision, and any other edit makes the approval stale -->
 <draft|approved>
 ````
