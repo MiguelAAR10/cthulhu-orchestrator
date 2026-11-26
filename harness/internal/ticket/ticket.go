@@ -110,6 +110,7 @@ type Ticket struct {
 	veces   map[string]int // how many `## ` headings name each section
 	modelos Modelos
 	owner   string
+	status  []string // the raw approval block, comments kept: the revision does not cover it
 	res     *Resultado
 }
 
@@ -213,7 +214,20 @@ type Opciones struct {
 // fenced code; it holds the status word, `Approved by:` and `Approved revision:`. Line endings count
 // as LF, trailing spaces and tabs and trailing blank lines do not count. Any other edit changes it.
 func Revision(texto string) string {
-	var keep []string
+	keep, _ := partirStatus(texto)
+	for i, l := range keep {
+		keep[i] = strings.TrimRight(l, " \t")
+	}
+	for len(keep) > 0 && keep[len(keep)-1] == "" {
+		keep = keep[:len(keep)-1]
+	}
+	sum := sha256.Sum256([]byte(strings.Join(keep, "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// partirStatus splits the raw ticket (comments kept) into the lines the revision covers and the lines
+// of its approval block, headings included.
+func partirStatus(texto string) (fuera, status []string) {
 	enStatus, enCodigo := false, false
 	for _, l := range strings.Split(strings.ReplaceAll(texto, "\r\n", "\n"), "\n") {
 		if cerca.MatchString(l) {
@@ -222,15 +236,13 @@ func Revision(texto string) string {
 		if m := h2.FindStringSubmatch(l); m != nil && !enCodigo && !strings.HasPrefix(l, "###") {
 			enStatus = cual(m[1]) == "Status"
 		}
-		if !enStatus {
-			keep = append(keep, strings.TrimRight(l, " \t"))
+		if enStatus {
+			status = append(status, l)
+		} else {
+			fuera = append(fuera, l)
 		}
 	}
-	for len(keep) > 0 && keep[len(keep)-1] == "" {
-		keep = keep[:len(keep)-1]
-	}
-	sum := sha256.Sum256([]byte(strings.Join(keep, "\n")))
-	return hex.EncodeToString(sum[:])
+	return fuera, status
 }
 
 var (
@@ -265,6 +277,7 @@ func Rutas(texto string) []string {
 func Check(texto string, o Opciones) Resultado {
 	t := Parse(texto)
 	t.modelos, t.owner = o.Modelos, o.Owner
+	_, t.status = partirStatus(texto)
 	r := Resultado{Revision: Revision(texto)}
 	t.res = &r
 	cer := t.ceremonia()
@@ -589,13 +602,50 @@ func validarEstado(c []string, t *Ticket) []string {
 	if w != "approved" {
 		return nil
 	}
-	ps := validarAprobador(c, t)
+	ps := append(validarAprobador(c, t), bloqueAprobacion(t.status)...)
 	rev := sha256Re.FindString(campos(c, "approved revision")["approved revision"])
 	switch {
 	case rev == "":
 		ps = append(ps, "approved without `Approved revision: <sha256>`: copy the revision `orq ticket check` printed for the draft the Owner approved")
 	case rev != t.res.Revision:
 		ps = append(ps, fmt.Sprintf("approval stale: the ticket changed after it was approved (approved %s…, now %s…); set it back to draft and ask the Owner again", rev[:12], t.res.Revision[:12]))
+	}
+	return ps
+}
+
+var (
+	aprobadoPor  = regexp.MustCompile(`^.+?\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?[\s*_.]*$`)
+	revisionSola = regexp.MustCompile("^[`*_\\s]*[0-9a-f]{64}[`*_.\\s]*$")
+)
+
+// bloqueAprobacion: the revision leaves the Status section out, so an approved one may hold only what
+// the approval needs, read on the raw file: one status word line (`approved` or `Status: approved`),
+// one `Approved by: <who>, <YYYY-MM-DD>` and one `Approved revision: <sha256>`, plus blank lines. Any
+// other line, a comment included, could carry an instruction no approval covers.
+func bloqueAprobacion(raw []string) []string {
+	const regla = "an approved Status holds only the status word, `Approved by:` and `Approved revision:` (the revision does not cover this section)"
+	var ps []string
+	vistas := map[string]int{}
+	for _, l := range raw[min(1, len(raw)):] { // raw[0] is the `## Status` heading
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		tipo := ""
+		if !strings.Contains(l, "<!--") && !strings.Contains(l, "-->") {
+			if n := normalizar(l); n == "approved" || n == "status approved" {
+				tipo = "status"
+			} else if n, v, ok := etiqueta(l, []string{"approved by", "approved revision"}); ok {
+				if n == "approved by" && aprobadoPor.MatchString(v) || n == "approved revision" && revisionSola.MatchString(v) {
+					tipo = n
+				}
+			}
+		}
+		switch vistas[tipo]++; {
+		case tipo == "":
+			ps = append(ps, fmt.Sprintf("%s: remove %q, or set the ticket back to draft", regla, strings.TrimSpace(l)))
+		case vistas[tipo] == 2:
+			ps = append(ps, fmt.Sprintf("%s, each once: remove the second %q", regla, strings.TrimSpace(l)))
+		}
 	}
 	return ps
 }
