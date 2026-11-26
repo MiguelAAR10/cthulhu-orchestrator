@@ -105,6 +105,6 @@ Risk: <none|data, money, auth, schema, external, irreversible>
 - review: <model> · <why>
 
 ## Status
-<!-- needed by: fix, slice, project · only after the Owner's literal "aprobado": approved, plus "Approved by: <approver>, <YYYY-MM-DD>" and "Approved revision: <revision>", both as `orq ticket check` printed them for the draft read back; this section is left out of the revision, and any other edit makes the approval stale -->
+<!-- needed by: fix, slice, project · only after the Owner's literal "aprobado": replace this whole section, this comment included, with three lines: approved, "Approved by: <approver>, <YYYY-MM-DD>" and "Approved revision: <revision>", both as `orq ticket check` printed them for the draft read back. This section is left out of the revision, so an approved one holds nothing else (a comment fails too), and any other edit makes the approval stale. `--ready` proves the ticket has not changed since approval and the approver's name matches the Owner; it does not prove who wrote the approval, which rests on the skill's rule: only the Owner's literal "aprobado" in this session. -->
 <draft|approved>
 ````
