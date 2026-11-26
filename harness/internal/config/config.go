@@ -214,6 +214,8 @@ type Config struct {
 	Alertas  Alertas            `json:"alertas"`
 	// Modelos is the catalog of subscriptions and models with a role suggestion (orq2 only; see Modelos).
 	Modelos Modelos `json:"modelos"`
+	// Owner is who may approve a ticket (orq2 only).
+	Owner string `json:"owner,omitempty"`
 
 	origen   map[string]string // clave con puntos → de dónde salió
 	archivos []Archivo
@@ -262,6 +264,9 @@ func Defecto() Config {
 		Modelos:  modelosDefecto(),
 	}
 }
+
+// OwnerDe is not implemented yet (S0 red).
+func OwnerDe(rutas ...string) (string, error) { return "", nil }
 
 // RutaUsuario respeta ORQ_CONFIG (pruebas) y usa ~/.config/orq/config.json por defecto.
 func RutaUsuario() string {

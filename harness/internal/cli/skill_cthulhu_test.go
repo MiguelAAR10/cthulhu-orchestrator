@@ -35,11 +35,15 @@ func TestSkillCthulhu(t *testing.T) {
 	}
 	for _, w := range []string{"**question**", "**status**", "**idea**", "**change**", "**complaint**", "**demo**",
 		"**answer**", "**fix**", "**slice**", "**project**", "greenfield", "brownfield", "`orq ticket check tickets/NN.md`",
-		"`orq modelos`", "up to 3", "MemAvailable", "one question per message", "aprobado", "Approved by: Owner, <YYYY-MM-DD>",
+		"`orq modelos`", "up to 3", "MemAvailable", "one question per message", "aprobado", "Approved by: <approver>, <YYYY-MM-DD>",
 		"tickets/.NN.md.tmp", "Spanish", "English", "ceremonias.md",
 		// Owner adjustment 2026-11-24: the interview is grill-with-docs', external and recorded; models are a suggestion.
 		"~/.agents/skills/grill-with-docs/SKILL.md", "capacidades.json", "`orq ticket check --capacidades", "suggestion",
-		"Risk:", "an answer makes no ticket"} {
+		"Risk:", "an answer makes no ticket",
+		// S0: the approval is enforceable, acceptance is grounded, the interview has one cadence.
+		"Approved revision: <revision>", "`orq ticket check --ready tickets/NN.md`", "`orq ticket check --repo . tickets/NN.md`",
+		"literal «aprobado»", "never write the approval", "open each file or command", "Class:", "separately from Type",
+		"no change needed", "frontier", "one item at a time", "writes nothing without the Owner's OK", "missing", "own short interview"} {
 		if !strings.Contains(strings.ToLower(skill), strings.ToLower(w)) {
 			t.Errorf("SKILL.md lacks %q", w)
 		}

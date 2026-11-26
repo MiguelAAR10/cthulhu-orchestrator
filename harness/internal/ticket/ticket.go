@@ -26,6 +26,7 @@ type Resultado struct {
 	Hallazgos []Hallazgo
 	Estado    string // draft | approved, when readable
 	Ceremonia string // answer | fix | slice | project, when readable
+	Avisos    []Hallazgo
 }
 
 // Completo says the ticket has every section, filled in.
@@ -188,10 +189,22 @@ func vacio(s string) bool {
 	return !hayAlnum.MatchString(s) || t == "TODO" || t == "TBD"
 }
 
-// Check runs every rule on texto. modelos may be nil: then model names are not checked against a catalog.
-func Check(texto string, modelos Modelos) Resultado {
+// Opciones are what the check needs from outside the ticket.
+type Opciones struct {
+	Modelos Modelos
+	Owner   string
+}
+
+// Revision is not implemented yet (S0 red).
+func Revision(string) string { return "" }
+
+// Rutas is not implemented yet (S0 red).
+func Rutas(string) []string { return nil }
+
+// Check runs every rule on texto. o.Modelos may be nil: then model names are not checked against a catalog.
+func Check(texto string, o Opciones) Resultado {
 	t := Parse(texto)
-	t.modelos = modelos
+	t.modelos = o.Modelos
 	var r Resultado
 	t.res = &r
 	cer := t.ceremonia()

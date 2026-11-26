@@ -68,11 +68,15 @@ Brownfield (go.mod exists).
 
 ## Status
 Status: approved
-Approved by: Owner on 2026-11-24 10:05
+Approved by: Miguel on 2026-11-24 10:05
+Approved revision: REV
 `
 
+// aprobada is variante with its real revision.
+func aprobada() string { return strings.Replace(variante, "REV", Revision(variante), 1) }
+
 func TestVariantes(t *testing.T) {
-	r := Check(variante, todos)
+	r := Check(aprobada(), Opciones{Modelos: todos, Owner: "Miguel"})
 	if !r.Completo() {
 		t.Fatalf("%v", r.Hallazgos)
 	}
@@ -88,7 +92,7 @@ func TestModeloPrimeraPalabraConocida(t *testing.T) {
 		vistos = append(vistos, rol+"="+n)
 		return !strings.EqualFold(n, "opus") && !strings.EqualFold(n, "sonnet"), nil
 	}
-	Check(variante, cat)
+	Check(variante, Opciones{Modelos: cat})
 	got := strings.Join(vistos, " ")
 	for _, w := range []string{"plan=Claude", "plan=Opus", "build=opus", "review=sonnet"} {
 		if !strings.Contains(got, w) {
@@ -102,7 +106,7 @@ func TestModeloPrimeraPalabraConocida(t *testing.T) {
 
 // Without a readable ceremony only the floor every ticket needs (a fix's sections) is asked.
 func TestSeccionesFueraDelFormatoNoCuentan(t *testing.T) {
-	r := Check("## Notes\nType: fix\n## Random\nstuff\n", todos)
+	r := Check("## Notes\nType: fix\n## Random\nstuff\n", Opciones{Modelos: todos})
 	var got []string
 	for _, h := range r.Hallazgos {
 		if !strings.HasPrefix(h.Problema, "missing") {
@@ -125,5 +129,40 @@ func TestTodoYTBDSonVacios(t *testing.T) {
 		if vacio(l) {
 			t.Errorf("%q is empty", l)
 		}
+	}
+}
+
+// The revision leaves the Status section out, so approving does not change it; any other edit does.
+func TestRevision(t *testing.T) {
+	base := "# T\n\n## Type and value\nType: fix\n\n## Status\ndraft\n"
+	r := Revision(base)
+	if len(r) != 64 || strings.Trim(r, "0123456789abcdef") != "" {
+		t.Fatalf("revision %q is not a sha256 in hex", r)
+	}
+	if got := Revision(strings.Replace(base, "draft", "approved\nApproved by: Miguel, 2026-11-26\nApproved revision: "+r, 1)); got != r {
+		t.Errorf("the approval block changed the revision")
+	}
+	if got := Revision(strings.Replace(base, "## Status", "## 14. Status", 1)); got != r {
+		t.Errorf("a numbered Status heading is still the Status section")
+	}
+	for nombre, otro := range map[string]string{
+		"edit":           strings.Replace(base, "fix", "feature", 1),
+		"title":          strings.Replace(base, "# T", "# U", 1),
+		"status in code": strings.Replace(base, "## Status", "```\n## Status\n```\n## Status", 1),
+	} {
+		if Revision(otro) == r {
+			t.Errorf("%s did not change the revision", nombre)
+		}
+	}
+}
+
+// Rutas are the backticked paths of the Acceptance criterion and the Flow, without a :line suffix.
+func TestRutas(t *testing.T) {
+	texto := "## Flow\n1. Read `internal/cli/ticket.go:24` and `go.mod`.\n2. Run `orq ticket check x.md`.\n" +
+		"## Acceptance criterion\nGiven `docs/a.md`, when `https://x.io/a.md`, then `runStatus` and `## Flow`.\n" +
+		"## Out of scope\n`docs/fuera.md`\n"
+	got := strings.Join(Rutas(texto), " ")
+	if got != "docs/a.md internal/cli/ticket.go go.mod" {
+		t.Fatalf("rutas %q", got)
 	}
 }

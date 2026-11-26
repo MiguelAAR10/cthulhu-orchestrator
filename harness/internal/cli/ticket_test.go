@@ -230,6 +230,12 @@ func TestTicketCheckCadaSeccionVacia(t *testing.T) {
 	for _, s := range secciones {
 		t.Run(s, func(t *testing.T) {
 			out, code := checkTicket(t, vaciarSeccion(t, ejemploTicket(t), s))
+			if s == "Models per role" { // models never block: an empty suggestion is a warning
+				if code != 0 || !strings.Contains(out, "warning: "+s) {
+					t.Fatalf("empty %q: exit %d\n%s", s, code, out)
+				}
+				return
+			}
 			if code != 1 || !strings.Contains(out, s) {
 				t.Fatalf("empty %q: exit %d\n%s", s, code, out)
 			}
@@ -299,7 +305,7 @@ func TestTicketCheckValoresCerrados(t *testing.T) {
 	casos := []struct{ seccion, viejo, nuevo string }{
 		{"Ceremony", "slice: two layers", "sprint: two layers"},
 		{"Greenfield or brownfield", "brownfield: harness/go.mod", "maybe: harness/go.mod"},
-		{"Status", "approved\nApproved by", "done\nApproved by"},
+		{"Status", "## Status\ndraft", "## Status\ndone"},
 	}
 	for _, c := range casos {
 		if out, code := checkTicket(t, cambiar(t, ejemploTicket(t), c.viejo, c.nuevo)); code != 1 || !strings.Contains(out, c.seccion) {
@@ -324,43 +330,43 @@ func TestTicketCheckValoresCerrados(t *testing.T) {
 	}
 }
 
-// approved needs an approval line with who and when; draft does not.
+// approved needs an approval line with who and when, and the revision approved; draft does not.
 func TestTicketCheckAprobadoSinLinea(t *testing.T) {
-	sinLinea := cambiar(t, ejemploTicket(t), "Approved by: Owner, 2026-11-24\n", "")
+	aprobado := aprobar(t, ejemploTicket(t), "Miguel")
+	sinLinea := regexp.MustCompile(`(?m)^Approved by: .*\n`).ReplaceAllString(aprobado, "")
 	if out, code := checkTicket(t, sinLinea); code != 1 || !strings.Contains(out, "Status") {
 		t.Fatalf("approved without line: exit %d\n%s", code, out)
 	}
-	for _, malo := range []string{"Approved by: Owner", "Approved by: 2026-11-24", "Approved by: Owner, 2026-13-45"} {
-		body := cambiar(t, ejemploTicket(t), "Approved by: Owner, 2026-11-24", malo)
+	for _, malo := range []string{"Approved by: Miguel", "Approved by: 2026-11-26", "Approved by: Miguel, 2026-13-45"} {
+		body := cambiar(t, aprobado, "Approved by: Miguel, 2026-11-26", malo)
 		if out, code := checkTicket(t, body); code != 1 || !strings.Contains(out, "Status") {
 			t.Errorf("%q: exit %d\n%s", malo, code, out)
 		}
 	}
-	borrador := cambiar(t, sinLinea, "## Status\napproved", "## Status\ndraft")
-	if out, code := checkTicket(t, borrador); code != 0 {
+	if out, code := checkTicket(t, ejemploTicket(t)); code != 0 {
 		t.Fatalf("draft: exit %d\n%s", code, out)
 	}
 }
 
-// Each role (plan, build, scout, review) names a model, and only an available one.
+// Models are a suggestion: an unknown, unavailable or missing model is a warning, never a failure.
 func TestTicketCheckModelosPorRol(t *testing.T) {
 	for _, rol := range []string{"plan", "build", "scout", "review"} {
 		body := regexp.MustCompile(`(?m)^- `+rol+`: .*\n`).ReplaceAllString(ejemploTicket(t), "")
-		if out, code := checkTicket(t, body); code != 1 || !strings.Contains(out, "Models per role") || !strings.Contains(out, rol) {
+		if out, code := checkTicket(t, body); code != 0 || !strings.Contains(out, "warning") || !strings.Contains(out, rol) {
 			t.Errorf("without %s: exit %d\n%s", rol, code, out)
 		}
 	}
 	body := cambiar(t, ejemploTicket(t), "- build: opus", "- build: wizard")
-	if out, code := checkTicket(t, body); code != 1 || !strings.Contains(out, "wizard") {
+	if out, code := checkTicket(t, body); code != 0 || !strings.Contains(out, "warning") || !strings.Contains(out, "wizard") {
 		t.Fatalf("unknown model: exit %d\n%s", code, out)
 	}
-	// A model the Owner marked unavailable is not proposed.
+	// A model the Owner marked unavailable is a warning, exit 0.
 	t.Setenv("ORQ_NOMBRE", "orq2")
 	cfg := filepath.Join(t.TempDir(), "config.json")
 	os.WriteFile(cfg, []byte(`{"modelos":{"suscripciones":{"grok":{"disponible":false}}}}`), 0o644)
 	t.Setenv("ORQ_CONFIG", cfg)
 	t.Setenv("ORQ_ROOT", t.TempDir())
-	if out, code := checkTicket(t, ejemploTicket(t)); code != 1 || !strings.Contains(out, "grok") || !strings.Contains(out, "not available") {
+	if out, code := checkTicket(t, ejemploTicket(t)); code != 0 || !strings.Contains(out, "warning") || !strings.Contains(out, "grok") || !strings.Contains(out, "not available") {
 		t.Fatalf("unavailable grok: exit %d\n%s", code, out)
 	}
 }

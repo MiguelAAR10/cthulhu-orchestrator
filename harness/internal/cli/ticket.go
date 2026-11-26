@@ -45,7 +45,7 @@ func runTicket(args []string, stdout, stderr io.Writer) int {
 		err := cfg.Modelos.Usable(nombre, rol)
 		return err != nil && cfg.Modelos.Desconocido(err), err
 	}
-	r := ticket.Check(string(raw), modelos)
+	r := ticket.Check(string(raw), ticket.Opciones{Modelos: modelos})
 	if r.Completo() {
 		fmt.Fprintf(stdout, "ticket complete: %s · status %s · ceremony %s\n", ruta, r.Estado, r.Ceremonia)
 		return 0

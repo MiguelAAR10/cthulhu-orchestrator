@@ -60,5 +60,4 @@ brownfield: harness/go.mod, harness/internal/cli/cli.go and docs/harness-v2/ exi
 - review: grok · read-only reviewer
 
 ## Status
-approved
-Approved by: Owner, 2026-11-24
+draft
