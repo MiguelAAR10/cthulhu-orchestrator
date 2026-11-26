@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -15,47 +16,123 @@ import (
 	"orq/internal/ticket"
 )
 
-const usoTicket = `usage: orq ticket check TICKET.md   (exit 0 complete · 1 sections missing or empty, each named · 2 unreadable input)
+const usoTicket = `usage: orq ticket check [--ready] [--repo PATH] TICKET.md
+         exit 0 complete (a complete draft too) · 1 a problem, each one named with its section · 2 unreadable input or a wrong call
+         --ready     exit 0 only when complete, approved by the Owner, and the approval is current
+         --repo PATH every backticked path in the Acceptance criterion or the Flow must exist in PATH (a missing one is a warning)
        orq ticket check --capacidades capacidades.json   (external skills: drift is a warning, exit 0; 2 unreadable)`
 
 // runTicket validates a ticket file against the Owner's format. Exit 0 complete, 1 incomplete
 // (every problem named with its section), 2 unreadable input or a wrong call: 1 always means the
-// ticket, never the call.
+// ticket, never the call. Warnings (models, ungrounded paths) never change the exit code.
 func runTicket(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 3 && args[0] == "check" && args[1] == "--capacidades" {
 		return runCapacidades(args[2], stdout, stderr)
 	}
-	if len(args) != 2 || args[0] != "check" || strings.HasPrefix(args[1], "-") {
+	if len(args) < 2 || args[0] != "check" {
 		fmt.Fprintln(stderr, usoTicket)
 		return 2
 	}
-	ruta := args[1]
+	ready, repo, ruta := false, "", ""
+	for i := 1; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--ready":
+			ready = true
+		case a == "--repo" && i+1 < len(args):
+			i++
+			repo = args[i]
+		case strings.HasPrefix(a, "-") || ruta != "":
+			fmt.Fprintln(stderr, usoTicket)
+			return 2
+		default:
+			ruta = a
+		}
+	}
+	if ruta == "" {
+		fmt.Fprintln(stderr, usoTicket)
+		return 2
+	}
+	if repo != "" {
+		if st, err := os.Stat(repo); err != nil || !st.IsDir() {
+			fmt.Fprintf(stderr, "orq ticket check: --repo %s is not a directory\n", repo)
+			return 2
+		}
+	}
 	raw, err := leerTicket(ruta)
 	if err != nil {
 		fmt.Fprintf(stderr, "orq ticket check: %v\n", err)
 		return 2
 	}
 	root, _ := orqdir.Root() // outside a repository only the user layer counts
-	cfg, err := config.Cargar(root)
-	if err != nil {
-		fmt.Fprintf(stderr, "orq ticket check: cannot read the models catalog: %v\n", err)
-		return 2
-	}
+	owner, errOwner := config.Owner(root)
+	// The models catalog is read only when the ticket names models, and a bad one is a warning:
+	// models are a suggestion and never block a ticket.
+	var (
+		cfg      config.Config
+		errCfg   error
+		cargada  bool
+		avisoCfg string
+	)
 	modelos := func(nombre, rol string) (bool, error) {
+		if !cargada {
+			cfg, errCfg = config.Cargar(root)
+			cargada = true
+			if errCfg != nil {
+				avisoCfg = fmt.Sprintf("cannot read the models catalog (%v); models not checked", errCfg)
+			}
+		}
+		if errCfg != nil {
+			return false, nil
+		}
 		err := cfg.Modelos.Usable(nombre, rol)
 		return err != nil && cfg.Modelos.Desconocido(err), err
 	}
-	r := ticket.Check(string(raw), ticket.Opciones{Modelos: modelos})
-	if r.Completo() {
-		fmt.Fprintf(stdout, "ticket complete: %s · status %s · ceremony %s\n", ruta, r.Estado, r.Ceremonia)
-		return 0
+	r := ticket.Check(string(raw), ticket.Opciones{Modelos: modelos, Owner: owner})
+	if r.Estado == "approved" && errOwner != nil {
+		fmt.Fprintf(stderr, "orq ticket check: cannot read who the Owner is: %v\n", errOwner)
+		return 2
 	}
-	fmt.Fprintf(stdout, "ticket incomplete: %s\n", ruta)
-	for _, h := range r.Hallazgos {
-		fmt.Fprintf(stdout, "  %s\n", h)
+	avisos := r.Avisos
+	if avisoCfg != "" {
+		avisos = append([]ticket.Hallazgo{{Seccion: "Models per role", Problema: avisoCfg}}, avisos...)
 	}
-	fmt.Fprintf(stdout, "%d problem(s); the template is templates/ticket.md\n", len(r.Hallazgos))
-	return 1
+	if repo != "" {
+		for _, p := range ticket.Rutas(string(raw)) {
+			donde := p
+			if !filepath.IsAbs(p) {
+				donde = filepath.Join(repo, p)
+			}
+			if _, err := os.Stat(donde); err != nil {
+				avisos = append(avisos, ticket.Hallazgo{Seccion: "Grounding", Problema: fmt.Sprintf("`%s` is cited in the Acceptance criterion or the Flow but does not exist in %s", p, repo)})
+			}
+		}
+	}
+	for _, a := range avisos {
+		fmt.Fprintf(stdout, "warning: %s\n", a)
+	}
+	if !r.Completo() {
+		fmt.Fprintf(stdout, "ticket incomplete: %s\n", ruta)
+		for _, h := range r.Hallazgos {
+			fmt.Fprintf(stdout, "  %s\n", h)
+		}
+		fmt.Fprintf(stdout, "%d problem(s); the template is templates/ticket.md\n", len(r.Hallazgos))
+		return 1
+	}
+	aprobador := ""
+	if errOwner == nil {
+		aprobador = " · approver " + owner
+	}
+	if ready && !r.Listo() {
+		fmt.Fprintf(stdout, "ticket not ready: %s · status %s · revision %s%s\n", ruta, r.Estado, r.Revision, aprobador)
+		fmt.Fprintln(stdout, "  Status: --ready needs status approved, by the Owner, on this revision; a draft is not handed off")
+		return 1
+	}
+	estado := "complete"
+	if ready {
+		estado = "ready"
+	}
+	fmt.Fprintf(stdout, "ticket %s: %s · status %s · ceremony %s · revision %s%s\n", estado, ruta, r.Estado, r.Ceremonia, r.Revision, aprobador)
+	return 0
 }
 
 // runCapacidades compares each external skill's SKILL.md with the digest recorded in capacidades.json.

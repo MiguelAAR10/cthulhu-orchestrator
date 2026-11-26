@@ -6,6 +6,8 @@
 package ticket
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"slices"
@@ -26,11 +28,17 @@ type Resultado struct {
 	Hallazgos []Hallazgo
 	Estado    string // draft | approved, when readable
 	Ceremonia string // answer | fix | slice | project, when readable
-	Avisos    []Hallazgo
+	Revision  string // sha256 of the ticket without its Status section: what an approval binds to
+	// Avisos never fail the check: model suggestions, and paths a repo does not have.
+	Avisos []Hallazgo
 }
 
-// Completo says the ticket has every section, filled in.
+// Completo says the ticket has every section its ceremony needs, filled in, with no contradiction.
 func (r Resultado) Completo() bool { return len(r.Hallazgos) == 0 }
+
+// Listo says the ticket may be handed off: complete, approved by the Owner, and the approval is
+// current (a stale or invented approval is already a Hallazgo).
+func (r Resultado) Listo() bool { return r.Completo() && r.Estado == "approved" }
 
 // Modelos says whether a model name may take a role. desconocido is true when the name is not a
 // model at all (so the check keeps looking at the next word); err says why a known one cannot.
@@ -99,7 +107,9 @@ func Nombres() []string {
 // Ticket is a parsed ticket: the content lines of each section of the format it has.
 type Ticket struct {
 	cuerpos map[string][]string
+	veces   map[string]int // how many `## ` headings name each section
 	modelos Modelos
+	owner   string
 	res     *Resultado
 }
 
@@ -143,7 +153,7 @@ func cual(titulo string) string {
 // outside the format and anything inside fenced code blocks are not sections.
 func Parse(texto string) *Ticket {
 	texto = comentario.ReplaceAllString(strings.ReplaceAll(texto, "\r\n", "\n"), "")
-	t := &Ticket{cuerpos: map[string][]string{}}
+	t := &Ticket{cuerpos: map[string][]string{}, veces: map[string]int{}}
 	actual, enCodigo := "", false
 	for _, l := range strings.Split(texto, "\n") {
 		if cerca.MatchString(l) {
@@ -151,6 +161,9 @@ func Parse(texto string) *Ticket {
 		}
 		if m := h2.FindStringSubmatch(l); m != nil && !enCodigo && !strings.HasPrefix(l, "###") {
 			actual = cual(m[1])
+			if actual != "" {
+				t.veces[actual]++
+			}
 			if _, ok := t.cuerpos[actual]; !ok && actual != "" {
 				t.cuerpos[actual] = []string{}
 			}
@@ -191,21 +204,68 @@ func vacio(s string) bool {
 
 // Opciones are what the check needs from outside the ticket.
 type Opciones struct {
-	Modelos Modelos
-	Owner   string
+	Modelos Modelos // nil: model names are not checked against a catalog
+	Owner   string  // the only one who may approve; "" means nobody can
 }
 
-// Revision is not implemented yet (S0 red).
-func Revision(string) string { return "" }
+// Revision is what an approval binds to: the sha256, in hex, of the ticket without its approval block.
+// The approval block is every `## Status` section, from its heading to the next `## ` heading outside
+// fenced code; it holds the status word, `Approved by:` and `Approved revision:`. Line endings count
+// as LF, trailing spaces and tabs and trailing blank lines do not count. Any other edit changes it.
+func Revision(texto string) string {
+	var keep []string
+	enStatus, enCodigo := false, false
+	for _, l := range strings.Split(strings.ReplaceAll(texto, "\r\n", "\n"), "\n") {
+		if cerca.MatchString(l) {
+			enCodigo = !enCodigo
+		}
+		if m := h2.FindStringSubmatch(l); m != nil && !enCodigo && !strings.HasPrefix(l, "###") {
+			enStatus = cual(m[1]) == "Status"
+		}
+		if !enStatus {
+			keep = append(keep, strings.TrimRight(l, " \t"))
+		}
+	}
+	for len(keep) > 0 && keep[len(keep)-1] == "" {
+		keep = keep[:len(keep)-1]
+	}
+	sum := sha256.Sum256([]byte(strings.Join(keep, "\n")))
+	return hex.EncodeToString(sum[:])
+}
 
-// Rutas is not implemented yet (S0 red).
-func Rutas(string) []string { return nil }
+var (
+	codigoRe   = regexp.MustCompile("`([^`\n]+)`")
+	sufijoLin  = regexp.MustCompile(`:[0-9]+(?:[-:][0-9]+)?$`)
+	archivoExt = regexp.MustCompile(`^[\w.-]*\w\.[a-z0-9]{1,5}$`)
+)
 
-// Check runs every rule on texto. o.Modelos may be nil: then model names are not checked against a catalog.
+// Rutas are the paths cited in backticks in the Acceptance criterion and then the Flow, each once and
+// without a `:line` suffix: a span with a slash or a file extension, no spaces, no URL, no placeholder.
+func Rutas(texto string) []string {
+	t := Parse(texto)
+	var out []string
+	for _, sec := range []string{"Acceptance criterion", "Flow"} {
+		for _, m := range codigoRe.FindAllStringSubmatch(strings.Join(contenido(t.cuerpos[sec]), "\n"), -1) {
+			p := sufijoLin.ReplaceAllString(strings.TrimSpace(m[1]), "")
+			switch {
+			case p == "", strings.ContainsAny(p, " \t<>*?$"), strings.Contains(p, "://"), strings.HasPrefix(p, "-"):
+				continue
+			case !strings.Contains(p, "/") && !archivoExt.MatchString(p):
+				continue
+			}
+			if p = strings.TrimPrefix(p, "./"); !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// Check runs every rule on texto.
 func Check(texto string, o Opciones) Resultado {
 	t := Parse(texto)
-	t.modelos = o.Modelos
-	var r Resultado
+	t.modelos, t.owner = o.Modelos, o.Owner
+	r := Resultado{Revision: Revision(texto)}
 	t.res = &r
 	cer := t.ceremonia()
 	if cer == "answer" {
@@ -230,6 +290,8 @@ func Check(texto string, o Opciones) Resultado {
 				motivo = " (the slice lists Risk: " + strings.Join(riesgos, ", ") + ")"
 			}
 			r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, "missing (add a `## " + s.nombre + "` section)" + motivo})
+		case len(c) == 0 && s.nombre == "Models per role":
+			r.Avisos = append(r.Avisos, Hallazgo{s.nombre, "empty; models are a suggestion: fill it or delete the section"})
 		case len(c) == 0:
 			r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, "empty"})
 		case s.validar != nil:
@@ -237,8 +299,30 @@ func Check(texto string, o Opciones) Resultado {
 				r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, p})
 			}
 		}
+		if n := t.veces[s.nombre]; n > 1 {
+			r.Hallazgos = append(r.Hallazgos, Hallazgo{s.nombre, fmt.Sprintf("duplicate: %d `## %s` sections; keep one", n, s.nombre)})
+		}
 	}
+	r.Hallazgos = append(r.Hallazgos, t.contradicciones(cer, riesgos)...)
 	return r
+}
+
+// contradicciones are claims the ticket disproves on its own: a fix must meet fix criterion 5 (no
+// risk flag) and never lands on greenfield, which is always a project.
+func (t *Ticket) contradicciones(cer string, riesgos []string) []Hallazgo {
+	if cer != "fix" {
+		return nil
+	}
+	var hs []Hallazgo
+	if len(riesgos) > 0 {
+		hs = append(hs, Hallazgo{"Ceremony", "a fix with Risk: " + strings.Join(riesgos, ", ") + " fails fix criterion 5: it is a slice (with an ADR)"})
+	}
+	if c := contenido(t.cuerpos["Greenfield or brownfield"]); len(c) > 0 {
+		if w, _ := palabra(c, []string{"greenfield", "brownfield"}); w == "greenfield" {
+			hs = append(hs, Hallazgo{"Greenfield or brownfield", "a fix on greenfield: greenfield is always a project"})
+		}
+	}
+	return hs
 }
 
 // campos reads "Name: value" lines (also "- **Name:** value" and "### Name" subheadings) for the
@@ -407,20 +491,17 @@ func validarCeremonia(c []string, t *Ticket) []string {
 	return nil
 }
 
-// validarC4: a project ceremony (greenfield, from scratch) does not skip services and stack.
+// validarC4: a project ceremony (greenfield, from scratch) names its services and stack, each in its
+// own `Services:` and `Stack:` line with a real value; a placeholder, TODO or TBD is not one.
 func validarC4(c []string, t *Ticket) []string {
-	cc := contenido(t.cuerpos["Ceremony"])
-	if len(cc) == 0 {
+	if t.ceremonia() != "project" {
 		return nil
 	}
-	if cer, _ := palabra(cc, Ceremonias); cer != "project" {
-		return nil
-	}
-	texto := " " + normalizar(strings.Join(c, " ")) + " "
+	f := campos(c, "services", "stack")
 	var ps []string
-	for _, w := range []string{"services", "stack"} {
-		if !strings.Contains(texto, " "+w+" ") {
-			ps = append(ps, "a project ceremony needs a `"+strings.ToUpper(w[:1])+w[1:]+":` line (architecture, services and stack)")
+	for _, w := range []string{"Services", "Stack"} {
+		if f[strings.ToLower(w)] == "" {
+			ps = append(ps, "a project ceremony needs a `"+w+":` line with a real value, not a placeholder (architecture, services and stack)")
 		}
 	}
 	return ps
@@ -439,8 +520,16 @@ var (
 	motivo        = regexp.MustCompile(`\s+[·—–-]\s+|[(,;:]`)
 )
 
-// validarModelos: each role names one model the catalog offers for it, or says none.
+// validarModelos: each role names one model the catalog offers for it, or says none. Models are a
+// suggestion: every problem here is a warning (Avisos), never a reason to fail the ticket.
 func validarModelos(c []string, t *Ticket) []string {
+	for _, p := range problemasModelos(c, t) {
+		t.res.Avisos = append(t.res.Avisos, Hallazgo{"Models per role", p})
+	}
+	return nil
+}
+
+func problemasModelos(c []string, t *Ticket) []string {
 	vistos := map[string]string{}
 	for _, l := range c {
 		if m := rolLinea.FindStringSubmatch(l); m != nil {
@@ -484,9 +573,13 @@ func validarModelos(c []string, t *Ticket) []string {
 	return ps
 }
 
-var fecha = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
+var (
+	fecha    = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
+	sha256Re = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
+)
 
-// validarEstado: draft or approved; approved needs who approved it and when.
+// validarEstado: draft or approved. approved needs who approved it (the configured Owner, nobody
+// else), when, and the revision approved, which must still be the ticket's revision.
 func validarEstado(c []string, t *Ticket) []string {
 	w, p := palabra(c, []string{"draft", "approved"})
 	if w == "" {
@@ -496,7 +589,20 @@ func validarEstado(c []string, t *Ticket) []string {
 	if w != "approved" {
 		return nil
 	}
-	linea := campos(c, "approved by", "approved", "approval")
+	ps := validarAprobador(c, t)
+	rev := sha256Re.FindString(campos(c, "approved revision")["approved revision"])
+	switch {
+	case rev == "":
+		ps = append(ps, "approved without `Approved revision: <sha256>`: copy the revision `orq ticket check` printed for the draft the Owner approved")
+	case rev != t.res.Revision:
+		ps = append(ps, fmt.Sprintf("approval stale: the ticket changed after it was approved (approved %s…, now %s…); set it back to draft and ask the Owner again", rev[:12], t.res.Revision[:12]))
+	}
+	return ps
+}
+
+// validarAprobador: `Approved by: <Owner>, <YYYY-MM-DD>`, the Owner being the one configured.
+func validarAprobador(c []string, t *Ticket) []string {
+	linea := campos(c, "approved by", "approved", "approval", "approved revision")
 	a := linea["approved by"]
 	for _, n := range []string{"approved", "approval"} {
 		if a == "" {
@@ -513,8 +619,15 @@ func validarEstado(c []string, t *Ticket) []string {
 	if _, err := time.Parse("2006-01-02", m[1]); err != nil {
 		return []string{fmt.Sprintf("approval line %q: %s is not a real date", a, m[1])}
 	}
-	if !hayAlnum.MatchString(strings.Replace(a, m[1], "", 1)) {
+	quien := strings.TrimSpace(a[:strings.Index(a, m[1])])
+	quien = strings.TrimSpace(strings.TrimSuffix(strings.TrimRight(quien, " ,;:·—–-"), " on"))
+	switch {
+	case !hayAlnum.MatchString(quien):
 		return []string{fmt.Sprintf("approval line %q does not say who approved", a)}
+	case t.owner == "":
+		return []string{fmt.Sprintf("approved by %q, but no Owner is configured (owner in the config)", quien)}
+	case !strings.EqualFold(quien, t.owner):
+		return []string{fmt.Sprintf("approved by %q: only the Owner (%s) approves a ticket", quien, t.owner)}
 	}
 	return nil
 }
