@@ -256,10 +256,28 @@ func listar(fs []string) string {
 	return strings.Join(fs[:len(fs)-1], ", ") + " y " + fs[len(fs)-1]
 }
 
-// The Owner's texts (Spanish, at most two sentences, one action).
+// EstadoOrquestador is where the Orchestrator is when the Owner must act: his action has to be one
+// he can do in that state (Atena's condition 5).
+type EstadoOrquestador int
+
 const (
-	accionOrquestador     = "Abre Herdr y dile al Orquestador «retoma»."
-	TextoOrquestadorCaido = "El Orquestador se detuvo. Abre Herdr y escríbele «retoma»."
+	OrquestadorVivo      EstadoOrquestador = iota // its pane holds an agent: it can be talked to
+	OrquestadorSinAgente                          // its pane is there, with no agent
+	OrquestadorSinPanel                           // its pane is gone, or there is no record named orquestador
+)
+
+// The Owner's texts (Spanish, at most two sentences, one action sequence). An Orchestrator that is
+// not running takes 2 or 3 steps to bring back (open a pane, start Claude, «retoma»): a one-step
+// relaunch is not built here. "10 minutos" is Umbral.
+const (
+	accionOrquestador = "Abre Herdr y dile al Orquestador «retoma»."
+	accionSinAgente   = "Abre su pestaña en Herdr, escribe «claude» y después «retoma»."
+	accionSinPanel    = "Abre una pestaña nueva en Herdr dentro de la carpeta de Cthulhu, escribe «claude» y después «retoma»."
+
+	TextoOrquestadorAtascado  = "El Orquestador lleva más de 10 minutos sin avanzar. Abre Herdr y escríbele «retoma» en su pestaña."
+	TextoOrquestadorBloqueado = "El Orquestador espera tu respuesta desde hace más de 10 minutos. Abre Herdr y contesta lo que pregunta en su pestaña."
+	TextoOrquestadorSinAgente = "El Orquestador se cerró. " + accionSinAgente
+	TextoOrquestadorSinPanel  = "El Orquestador se cerró junto con su pestaña. " + accionSinPanel
 )
 
 // TextoArranque: sessions cut by a shutdown. The balloon, and after "Cthulhu: " the terminal line.
@@ -270,12 +288,33 @@ func TextoArranque(frases []string) string {
 	return fmt.Sprintf("Se cortaron %d trabajos por el apagado: %s. %s", len(frases), listar(frases), accionOrquestador)
 }
 
-// TextoSinOrquestador: sessions stopped while the Orchestrator could not be told.
-func TextoSinOrquestador(frases []string) string {
-	if len(frases) == 1 {
-		return fmt.Sprintf("Se detuvo 1 trabajo: %s. %s", frases[0], accionOrquestador)
+// TextoSinOrquestador: sessions stopped while the Orchestrator could not be told. The action is
+// the step that brings the Orchestrator back, in the state it is in.
+func TextoSinOrquestador(frases []string, orq EstadoOrquestador) string {
+	detuvo := "Se detuvo 1 trabajo: " + frases[0]
+	if len(frases) > 1 {
+		detuvo = fmt.Sprintf("Se detuvieron %d trabajos: %s", len(frases), listar(frases))
 	}
-	return fmt.Sprintf("Se detuvieron %d trabajos: %s. %s", len(frases), listar(frases), accionOrquestador)
+	switch orq {
+	case OrquestadorSinAgente:
+		return detuvo + "; el Orquestador también se cerró. " + accionSinAgente
+	case OrquestadorSinPanel:
+		return detuvo + "; el Orquestador también se cerró junto con su pestaña. " + accionSinPanel
+	}
+	return detuvo + ". " + accionOrquestador
+}
+
+// TextoOrquestador: the Orchestrator itself found dead, blocked or stalled by the watch.
+func TextoOrquestador(tipo string, orq EstadoOrquestador) string {
+	switch {
+	case tipo == TipoAtasco:
+		return TextoOrquestadorAtascado
+	case tipo == TipoBloqueo:
+		return TextoOrquestadorBloqueado
+	case orq == OrquestadorSinAgente:
+		return TextoOrquestadorSinAgente
+	}
+	return TextoOrquestadorSinPanel
 }
 
 // legible: Leer could parse the record (Registrar never writes one without a pane).
@@ -651,29 +690,37 @@ func (e Entorno) guardarTodos(rs []Registro) error {
 }
 
 // entregar gives the pass's notice to whoever it belongs to (Owner's decision, 02/12):
-//   - the Orchestrator itself is dead, blocked or stalled: the Owner, in his words; the other
-//     findings wait in the Orchestrator's pending file;
-//   - no record named orquestador, its pane gone or without an agent: the Owner;
+//   - the Orchestrator itself is dead, blocked or stalled: the Owner, with the action for that
+//     state; the other findings wait in the Orchestrator's pending file;
+//   - no record named orquestador, its pane gone or without an agent: the Owner, with the step that
+//     brings the Orchestrator back;
 //   - the Orchestrator is blocked: Herdr refuses a prompt, so the pending file only (its own block,
 //     past Umbral, is the Owner's);
 //   - otherwise a prompt in the Orchestrator's pane; if it fails, the Owner.
 func (e Entorno) entregar(vs []Vista, hs []Hallazgo, linea string) (string, error) {
-	var otros []string
-	for _, h := range hs {
-		if h.Registro.Nombre == NombreOrquestador {
-			return DestinoOwner, e.Avisar(TextoOrquestadorCaido)
-		}
-		otros = append(otros, frase(h.Registro))
-	}
 	var orq *Vista
 	for i := range vs {
 		if vs[i].Registro.Nombre == NombreOrquestador {
 			orq = &vs[i]
 		}
 	}
+	estado := OrquestadorVivo
 	switch {
-	case orq == nil || orq.Panel == nil || orq.Panel.Agente == "" || e.AvisarOrquestador == nil:
-		return DestinoOwner, e.Avisar(TextoSinOrquestador(otros))
+	case orq == nil || orq.Panel == nil:
+		estado = OrquestadorSinPanel
+	case orq.Panel.Agente == "":
+		estado = OrquestadorSinAgente
+	}
+	var otros []string
+	for _, h := range hs {
+		if h.Registro.Nombre == NombreOrquestador {
+			return DestinoOwner, e.Avisar(TextoOrquestador(h.Tipo, estado))
+		}
+		otros = append(otros, frase(h.Registro))
+	}
+	switch {
+	case estado != OrquestadorVivo || e.AvisarOrquestador == nil:
+		return DestinoOwner, e.Avisar(TextoSinOrquestador(otros, estado))
 	case orq.Panel.Estado == "blocked":
 		return DestinoArchivo, nil
 	}
@@ -681,7 +728,7 @@ func (e Entorno) entregar(vs []Vista, hs []Hallazgo, linea string) (string, erro
 	if err == nil {
 		return DestinoOrquestador, nil
 	}
-	if errO := e.Avisar(TextoSinOrquestador(otros)); errO != nil {
+	if errO := e.Avisar(TextoSinOrquestador(otros, estado)); errO != nil {
 		return DestinoOwner, fmt.Errorf("prompt to the Orchestrator: %v; Owner: %w", err, errO)
 	}
 	return DestinoOwner, nil

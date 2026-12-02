@@ -152,7 +152,7 @@ const usage = `orq ` + Version + ` · harness de orquestador-2
   orq modelos [--json]           suscripciones y modelos disponibles y el modelo sugerido por rol (plan, build,
                                  scout, review) con su motivo; sugerencia configurable, nada se bloquea; lo lee /cthulhu
   orq metricas [--desde AAAA-MM-DD] [--json]   aceptados, intentos, sin progreso, cuarentena, por ruta (fix|slice)
-  orq vida registrar NOMBRE --panel ID --proposito "..." [--cwd DIR] [--transcripts DIR]
+  orq vida registrar NOMBRE --panel ID --proposito "..." --para-owner "..." [--cwd DIR] [--transcripts DIR]
                                  señal de vida: anota una sesión que debe seguir viva (al lanzarla); el panel
                                  debe existir en herdr; cwd sale del panel y el transcript de cwd y CLAUDE_CONFIG_DIR
   orq vida cerrar NOMBRE         la sesión se cerró a propósito: deja de revisarse

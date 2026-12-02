@@ -14,7 +14,7 @@ import (
 	"orq/internal/vida"
 )
 
-const usoVida = "uso: orq vida registrar NOMBRE --panel ID --proposito \"...\" [--para-owner \"lo que hace para el Owner\"] [--cwd DIR] [--transcripts DIR] | cerrar NOMBRE | ver | arranque [--forzar] | vigilar [--cada 5m]"
+const usoVida = "uso: orq vida registrar NOMBRE --panel ID --proposito \"...\" --para-owner \"lo que hace para el Owner\" [--cwd DIR] [--transcripts DIR] | cerrar NOMBRE | ver | arranque [--forzar] | vigilar [--cada 5m]"
 
 func runVida(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -74,10 +74,16 @@ func vidaRegistrar(e vida.Entorno, args []string, stdout, stderr io.Writer) int 
 	fs.SetOutput(stderr)
 	panel := fs.String("panel", "", "the session's Herdr pane id (required)")
 	proposito := fs.String("proposito", "", "what the session is for (required)")
-	paraOwner := fs.String("para-owner", "", "what the session does for the Owner, a short Spanish phrase his notices name it by (default: the purpose)")
+	paraOwner := fs.String("para-owner", "", "what the session does for the Owner, a short Spanish phrase his notices name it by (required)")
 	cwd := fs.String("cwd", "", "the session's directory (default: the pane's cwd in Herdr)")
 	transcripts := fs.String("transcripts", "", "its Claude transcript directory (default: from cwd and CLAUDE_CONFIG_DIR)")
 	if fs.Parse(args[1:]) != nil || fs.NArg() != 0 || *panel == "" || *proposito == "" {
+		fmt.Fprintln(stderr, usoVida)
+		return 1
+	}
+	// Without it the Owner's notices would name the session by its technical purpose.
+	if *paraOwner == "" {
+		fmt.Fprintln(stderr, "orq vida: --para-owner is required: what the session does for the Owner, in Spanish (e.g. --para-owner \"la verificación automática\")")
 		fmt.Fprintln(stderr, usoVida)
 		return 1
 	}
