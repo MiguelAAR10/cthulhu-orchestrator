@@ -176,7 +176,7 @@ func vidaVigilar(e vida.Entorno, cada time.Duration, stdout, stderr io.Writer) i
 	pasada := func() int {
 		st, err := vida.Vigilar(e)
 		for _, h := range st {
-			fmt.Fprintf(stdout, "%s stall: %s (pane %s): %s\n", e.Ahora().Format(time.DateTime), h.Registro.Nombre, h.Registro.Panel, h.Motivo)
+			fmt.Fprintf(stdout, "%s %s: %s (pane %s): %s\n", e.Ahora().Format(time.DateTime), h.Tipo, h.Registro.Nombre, h.Registro.Panel, h.Motivo)
 		}
 		if err != nil {
 			fmt.Fprintf(stderr, "%s orq vida: %v\n", e.Ahora().Format(time.DateTime), err)
@@ -199,10 +199,10 @@ func vidaVigilar(e vida.Entorno, cada time.Duration, stdout, stderr io.Writer) i
 	}
 	defer f.Close()
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		fmt.Fprintln(stdout, "a stall watcher is already running on this machine")
+		fmt.Fprintln(stdout, "a watcher is already running on this machine")
 		return 0
 	}
-	fmt.Fprintf(stdout, "%s watching for stalls every %s (pid %d)\n", e.Ahora().Format(time.DateTime), cada, os.Getpid())
+	fmt.Fprintf(stdout, "%s watching for deaths, blocks and stalls every %s (pid %d)\n", e.Ahora().Format(time.DateTime), cada, os.Getpid())
 	for {
 		pasada()
 		time.Sleep(cada)

@@ -9,6 +9,8 @@
 #   orq vida arranque         runs once per boot (the boot id is stamped), so the first shell after a
 #                             reboot is the one that checks and notifies;
 #   orq vida vigilar --cada 5m  one watcher per machine (a lock); the others exit at once.
+# Before that, in the shell itself, it prints vida-pendiente.txt if there is one: the line the last
+# boot check left while sessions it named are neither recorded again nor closed.
 # User-level only: no sudo, no systemd, nothing outside $HOME.
 set -euo pipefail
 
@@ -23,7 +25,9 @@ bloque() {
 	cat <<EOF
 $INICIO
 # Liveness signal: once per boot, tell the Owner which recorded sessions did not come back;
-# then watch for stalls every 5 min. Uninstall: harness/tools/vida-gancho.sh desinstalar
+# then watch for deaths, blocks and stalls every 5 min. While the last boot check names sessions that
+# did not come back, print its one line (no fork; nothing when none). Uninstall: harness/tools/vida-gancho.sh desinstalar
+if [[ -s "$ESTADO/vida-pendiente.txt" ]]; then print -r -- "\$(<"$ESTADO/vida-pendiente.txt")"; fi
 if [[ -x "$BIN" ]]; then
   mkdir -p "$ESTADO"
   env -u ORQ_NOMBRE -u ORQ_ROL setsid -f sh -c '"\$0" vida arranque; exec "\$0" vida vigilar --cada 5m' "$BIN" >>"$ESTADO/vida-gancho.log" 2>&1 </dev/null
@@ -67,7 +71,7 @@ ver)
 	echo "this boot: $(cat /proc/sys/kernel/random/boot_id); last checked: $(cat "$ESTADO/vida-arranque.id" 2>/dev/null || echo never)"
 	;;
 *)
-	sed -n '2,13p' "$0"
+	sed -n '2,15p' "$0"
 	exit 1
 	;;
 esac
