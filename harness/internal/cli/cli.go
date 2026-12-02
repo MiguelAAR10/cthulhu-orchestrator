@@ -533,8 +533,12 @@ func permitidoAWorker(args []string) bool {
 	en := func(xs ...string) bool { return slices.Contains(xs, sub) }
 	switch args[0] {
 	case "gate", "watch", "status", "check", "fase", "contexto", "doctor", "version", "metricas", "sandbox", "alinear", "pendientes",
-		"ticket", "modelos": // ticket check and modelos only read; ticket canvas writes only its -o page
+		"modelos":
 		return true
+	case "ticket":
+		// ticket check only reads; ticket canvas only on stdout, where the gate sees a redirect's target.
+		// With -o it would write a path the gate does not see as a write (the exam, settings, state).
+		return sub != "canvas" || !slices.Contains(args[2:], "-o")
 	case "skill", "--skill":
 		// Only a role's guide (skill <rol>): eval, notas and comparar spend money or touch shared notes.
 		return len(args) == 2 && !strings.HasPrefix(sub, "-") && !slices.Contains([]string{"eval", "notas", "comparar"}, sub)
