@@ -9,7 +9,7 @@ var comandos = map[string][]string{
 	"update":     nil,                   // orq2 only; under orq it stays an unknown command
 	"pendientes": nil, "despachar": nil, // orq2 only; under orq they stay unknown commands
 	"modelos":  nil,
-	"ticket":   {"check"},
+	"ticket":   {"check", "canvas"},
 	"historia": {"abrir", "pausar", "reanudar"},
 	"config":   {"ver"},
 	"skills":   {"fijar", "verificar"},
