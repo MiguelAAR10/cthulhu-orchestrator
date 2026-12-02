@@ -212,6 +212,10 @@ type Config struct {
 	Carpetas map[string]Carpeta `json:"carpetas,omitempty"`
 	Skills   Skills             `json:"skills"`
 	Alertas  Alertas            `json:"alertas"`
+	// Modelos is the catalog of subscriptions and models with a role suggestion (orq2 only; see Modelos).
+	Modelos Modelos `json:"modelos"`
+	// Owner is who may approve a ticket (orq2 only).
+	Owner string `json:"owner,omitempty"`
 
 	origen   map[string]string // clave con puntos → de dónde salió
 	archivos []Archivo
@@ -257,7 +261,49 @@ func Defecto() Config {
 		},
 		Recursos: Recursos{RAMPorAgenteGB: 1.5, ReservaRAMGB: 2, CPUPorAgente: 1, ReservaCPUs: 1, CargaMax: 1.5},
 		Alertas:  Alertas{SinProgresoMin: 30},
+		Modelos:  modelosDefecto(),
+		Owner:    OwnerDefecto,
 	}
+}
+
+// OwnerDefecto is the Owner when no file names one.
+const OwnerDefecto = "Miguel"
+
+// Owner is who may approve a ticket, from the user and project layers (the project wins).
+func Owner(root string) (string, error) {
+	rutas := []string{RutaUsuario()}
+	if root != "" {
+		rutas = append(rutas, RutaProyecto(root))
+	}
+	return OwnerDe(rutas...)
+}
+
+// OwnerDe reads only the owner field of each file, in order: a ticket check that needs the Owner does
+// not fail because another block of the config (the models catalog, say) is wrong.
+func OwnerDe(rutas ...string) (string, error) {
+	owner := OwnerDefecto
+	for _, ruta := range rutas {
+		raw, err := os.ReadFile(ruta)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("config: no se pudo leer %s: %w", ruta, err)
+		}
+		var capa struct {
+			Owner *string `json:"owner"`
+		}
+		if err := json.Unmarshal(raw, &capa); err != nil {
+			return "", fmt.Errorf("config: %s: %w", ruta, err)
+		}
+		if capa.Owner == nil {
+			continue
+		}
+		if owner = strings.TrimSpace(*capa.Owner); owner == "" {
+			return "", fmt.Errorf("config: %s: owner vacío; es quien aprueba un ticket", ruta)
+		}
+	}
+	return owner, nil
 }
 
 // RutaUsuario respeta ORQ_CONFIG (pruebas) y usa ~/.config/orq/config.json por defecto.
@@ -280,7 +326,7 @@ func Cargar(root string) (Config, error) {
 	return CargarDe(rutas...)
 }
 
-// esquemaOrq es el esquema de Config como lo leía orq 1.0.0: sin carpetas, que DisallowUnknownFields
+// esquemaOrq es el esquema de Config como lo leía orq 1.0.0: sin carpetas, modelos ni owner, que DisallowUnknownFields
 // rechaza. El tipo local se llama Config para que los errores de JSON digan lo mismo que 1.0.0.
 func esquemaOrq() any {
 	type Config struct {
@@ -317,7 +363,7 @@ func CargarDe(rutas ...string) (Config, error) {
 		// Primero contra el esquema: un campo desconocido es un error, no se ignora.
 		var esquema any = &Config{}
 		if !identidad.EsOrq2() {
-			esquema = esquemaOrq() // carpetas es solo de orq2: bajo orq se rechaza como en 1.0.0
+			esquema = esquemaOrq() // carpetas, modelos y owner son solo de orq2: bajo orq se rechazan como en 1.0.0
 		}
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
@@ -502,6 +548,12 @@ func (c Config) validar() error {
 	if c.Alertas.SinProgresoMin <= 0 {
 		return fmt.Errorf("alertas.sin_progreso_min debe ser mayor que 0, no %d", c.Alertas.SinProgresoMin)
 	}
+	if err := c.Modelos.validar(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(c.Owner) == "" {
+		return errors.New("owner vacío: es quien aprueba un ticket")
+	}
 	if m := c.Skills.Minimo; m != nil && (*m < 0 || *m > 1) {
 		return fmt.Errorf("skills.minimo debe estar entre 0 y 1, no %v", *m)
 	}
@@ -623,11 +675,16 @@ func Cuenta(env map[string]string) string {
 // Linea es un valor efectivo y su origen, para `orq config ver`.
 type Linea struct{ Clave, Valor, Origen string }
 
-// Lineas devuelve cada valor efectivo, ordenado por clave.
+// Lineas devuelve cada valor efectivo, ordenado por clave. The models catalog is left out: `orq modelos`
+// shows it, and `config ver` stays as in 1.0.0.
 func (c Config) Lineas() []Linea {
 	m, err := generico(c)
 	if err != nil {
 		return nil
+	}
+	delete(m, "modelos")
+	if !identidad.EsOrq2() {
+		delete(m, "owner") // orq2 only: config ver under orq stays as in 1.0.0
 	}
 	var out []Linea
 	var andar func(m map[string]any, prefijo string)

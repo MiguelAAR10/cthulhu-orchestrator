@@ -18,7 +18,8 @@ func TestNingunModeloFueraDeConfig(t *testing.T) {
 			return err
 		}
 		if d.IsDir() {
-			if d.Name() == "config" {
+			// testdata holds sample tickets and fixtures: inputs to tests, like _test.go files.
+			if d.Name() == "config" || d.Name() == "testdata" {
 				return filepath.SkipDir
 			}
 			return nil

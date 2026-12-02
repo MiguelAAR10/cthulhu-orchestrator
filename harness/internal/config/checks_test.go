@@ -8,8 +8,15 @@ import (
 	"testing"
 )
 
+// Nothing orq launches uses Codex. Since 2026-11-24 the models catalog lists it, but only for one
+// key decision (solo_decision_clave), never as a role's or a worker's agent.
 func TestDefectoSinCodex(t *testing.T) {
-	raw, err := json.Marshal(Defecto())
+	d := Defecto()
+	if !d.Modelos.Suscripciones["codex"].SoloDecisionClave {
+		t.Fatalf("catalog codex = %+v", d.Modelos.Suscripciones["codex"])
+	}
+	d.Modelos = Modelos{}
+	raw, err := json.Marshal(d)
 	if err != nil {
 		t.Fatal(err)
 	}

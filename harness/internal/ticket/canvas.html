@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Canvas · {{.Titulo}}</title>
+<style>
+/* Canvas generado por orq ticket canvas: proyección del ticket, nunca se edita a mano. */
+:root{
+  --paper:#f2f1ed; --pen:#121212; --soft:#5d5b55; --rule:#121212; --tint:#e4e2dc;
+  --alert:#c1121f; --ok:#2f6b3a; --wait:#9a6a00; --new:#1d4e89; --shadow:#121212;
+  --f-mono:ui-monospace,"SFMono-Regular","Cascadia Mono","DejaVu Sans Mono",Menlo,Consolas,monospace;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root{
+  --paper:#0a0a09; --pen:#e9e7e1; --soft:#a6a39b; --rule:#e9e7e1; --tint:#1b1a18;
+  --alert:#ff4d5a; --ok:#6cc27a; --wait:#e0b040; --new:#7fb2ee; --shadow:#e9e7e1; color-scheme:dark}}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--pen);font-family:var(--f-body);font-size:15px;line-height:1.55;margin:0;padding:0 16px 48px}
+.wrap{max-width:900px;margin:0 auto;display:grid;gap:36px;padding-top:24px}
+h1,h2,h3{font-family:var(--f-mono);font-weight:700;margin:0;text-wrap:balance}
+h1{font-size:clamp(24px,4.5vw,36px);line-height:1.15;overflow-wrap:anywhere}
+h2{font-size:18px;border-bottom:3px solid var(--rule);padding-bottom:6px;margin-bottom:12px}
+h3{font-size:15px;margin:14px 0 6px}
+p{margin:0 0 10px;max-width:72ch}
+section{min-width:0}
+section>p:last-child{margin-bottom:0}
+code{font-family:var(--f-mono);font-size:.88em;background:var(--tint);padding:1px 5px;overflow-wrap:anywhere}
+pre{background:var(--tint);padding:10px 12px;overflow-x:auto;margin:0 0 10px}
+pre code{padding:0;background:none}
+header{display:grid;gap:12px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:6px 8px}
+.pill{display:inline-block;font-family:var(--f-mono);font-size:12px;padding:1px 7px;border:2px solid currentColor;line-height:1.5;overflow-wrap:anywhere}
+.pill b{font-weight:500;color:var(--soft);margin-right:4px}
+.pill.ok{color:var(--ok)} .pill.red{color:var(--alert)} .pill.wait{color:var(--wait)}
+.toca{border:3px solid var(--alert);box-shadow:6px 6px 0 var(--shadow);padding:16px 18px;display:grid;gap:10px}
+.toca.ready{border-color:var(--ok)}
+.toca h2{border:0;padding:0;margin:0;color:var(--alert)}
+.toca.ready h2{color:var(--ok)}
+.toca p{margin:0}
+.toca ol{margin:0;padding-left:20px;display:grid;gap:6px}
+.suelto{display:grid;gap:6px}
+.suelto pre{margin:0;border-left:5px solid var(--alert);white-space:pre-wrap;overflow-wrap:anywhere}
+.suelto .n{display:inline-block;min-width:3ch;margin-right:12px;color:var(--soft);user-select:none}
+.toca .det{display:block;font-family:var(--f-mono);font-size:12px;color:var(--soft);overflow-wrap:anywhere}
+.aprob{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:4px 14px}
+.aprob dt{font-family:var(--f-mono);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);padding-top:2px}
+.aprob dd{margin:0;overflow-wrap:anywhere}
+.valor{border-left:5px solid var(--rule);padding:6px 0 6px 16px;font-size:18px;line-height:1.5;max-width:66ch}
+.gwt{background:none;color:var(--new);font-family:var(--f-mono);font-weight:700;font-size:.92em;text-transform:uppercase;letter-spacing:.03em}
+#acceptance-criterion .cuerpo{border:3px solid var(--new);padding:12px 16px;font-size:16px}
+.dce{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:8px 16px}
+.dce dt{padding-top:2px}
+.dce dd{margin:0;overflow-wrap:anywhere}
+#acceptance-criterion .cuerpo p:last-child{margin-bottom:0}
+ul,ol{margin:0 0 10px;padding-left:22px;display:grid;gap:6px;max-width:74ch}
+.cuerpo>:last-child{margin-bottom:0}
+.tbl{overflow-x:auto;border:2px solid var(--rule);margin:0 0 10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--tint)}
+th{font-family:var(--f-mono);font-size:12px;text-transform:uppercase;letter-spacing:.06em;background:var(--tint)}
+tr:last-child td{border-bottom:0}
+td.dec{font-family:var(--f-mono);font-weight:700}
+td.chosen,td.elegida{color:var(--ok)} td.rejected,td.descartada{color:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px}
+.cell{border:2px solid var(--rule);padding:12px 14px;display:grid;gap:6px;align-content:start;min-width:0}
+.cell .k{font-family:var(--f-mono);font-size:12px;color:var(--soft);text-transform:uppercase;letter-spacing:.06em}
+.cell .v{font-family:var(--f-mono);font-size:16px;font-weight:700;overflow-wrap:anywhere}
+.adr{border:3px solid var(--rule);box-shadow:6px 6px 0 var(--shadow);padding:14px 16px}
+.adr dl{margin:0;display:grid;grid-template-columns:140px 1fr;gap:8px 14px}
+.adr dt{font-family:var(--f-mono);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);padding-top:2px}
+.adr dd{margin:0;overflow-wrap:anywhere}
+details{border:2px solid var(--rule);padding:10px 14px}
+details summary{font-family:var(--f-mono);font-weight:700;cursor:pointer}
+details[open] summary{margin-bottom:8px}
+details h3:first-of-type{margin-top:6px}
+footer{font-family:var(--f-mono);font-size:12px;color:var(--soft);border-top:2px solid var(--rule);padding-top:10px;display:grid;gap:4px;overflow-wrap:anywhere}
+@media (max-width:620px){
+  .adr dl,.aprob,.dce{grid-template-columns:1fr}
+  .adr dt,.aprob dt{padding-top:6px}
+  .tbl{border:0;overflow:visible}
+  .tbl table,.tbl tbody{display:block}
+  .tbl tr:first-child:has(th){display:none}
+  .tbl tr{display:block;border:2px solid var(--rule);margin-bottom:10px;padding:6px 10px}
+  .tbl td{display:block;position:relative;border:0;padding:4px 0 4px 96px;min-height:30px;overflow-wrap:anywhere}
+  .tbl td::before{content:attr(data-label);position:absolute;left:0;top:7px;width:88px;font-family:var(--f-mono);font-size:10.5px;line-height:1.3;text-transform:uppercase;color:var(--soft);overflow-wrap:anywhere}
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<section class="toca {{.Toca.Clase}}" id="te-toca" aria-label="Lo que te toca">
+<h2>{{.Toca.Titulo}}</h2>
+<p>{{.Toca.Texto}}</p>
+{{- if .Toca.SinUbicar}}
+<div class="suelto">
+<p><strong>Este ticket tiene texto que esta página no supo ubicar.</strong> Tu aprobación también lo cubre; aquí está tal como está escrito, con su número de línea:</p>
+<pre><code>{{range .Toca.SinUbicar}}<span class="n">{{.N}}</span>{{.Texto}}
+{{end}}</code></pre>
+</div>
+{{- end}}
+{{- if eq .Toca.Clase "draft"}}
+{{- if .Toca.Incompleto}}
+<p><strong>Preguntas abiertas</strong> (el ticket aún no está completo; /cthulhu te las hará una por una):</p>
+<ol>
+{{- range .Toca.Preguntas}}
+<li>{{.Seccion}}<span class="det">{{.Detalle}}</span></li>
+{{- end}}
+</ol>
+{{- else if not .Toca.SinUbicar}}
+<p>Al ticket no le falta nada: <code>orq ticket check</code> pasa. Revisión <code>{{.Toca.RevActual}}</code>.</p>
+{{- end}}
+{{- else}}
+<dl class="aprob">
+<dt>Aprobó</dt><dd>{{.Toca.Aprobador}}</dd>
+<dt>Fecha</dt><dd>{{.Toca.Fecha}}</dd>
+<dt>Revisión</dt><dd><code>{{.Toca.RevAprob}}</code>{{if ne .Toca.RevAprob .Toca.RevActual}} · ahora <code>{{.Toca.RevActual}}</code>{{end}}</dd>
+<dt>--ready</dt><dd>{{if .Toca.Ready}}<span class="pill ok">pasó</span>{{else}}<span class="pill red">falló</span>{{end}}</dd>
+</dl>
+{{- if not .Toca.Ready}}
+<ol>
+{{- range .Toca.Preguntas}}
+<li>{{.Seccion}}<span class="det">{{.Detalle}}</span></li>
+{{- end}}
+</ol>
+{{- end}}
+{{- end}}
+</section>
+
+<header>
+<div class="eyebrow">Canvas del ticket · {{.Ruta}}</div>
+<h1>{{.Titulo}}</h1>
+{{- if .Chips}}
+<div class="chips">{{range .Chips}}<span class="pill"><b>{{.K}}</b>{{.V}}</span> {{end}}</div>
+{{- end}}
+{{- if .Valor}}
+<div class="eyebrow">Para qué sirve</div>
+<div class="valor" id="type-and-value">{{.Valor}}</div>
+{{- end}}
+</header>
+
+{{- range .Secciones}}
+
+<section id="{{.ID}}">
+<h2>{{.Titulo}}</h2>
+<div class="cuerpo">{{.Cuerpo}}</div>
+</section>
+{{- end}}
+{{- if or .ADR .ADRCrudo}}
+
+<section id="adr">
+<h2>Decisión registrada</h2>
+<div class="adr">
+{{- if .ADR}}
+<dl>
+{{- range .ADR}}
+<dt>{{.K}}</dt><dd>{{.V}}</dd>
+{{- end}}
+</dl>
+{{- else}}
+{{.ADRCrudo}}
+{{- end}}
+</div>
+</section>
+{{- end}}
+{{- if .Detalle}}
+
+<section id="detalle">
+<details>
+<summary>Detalle técnico (también entra en tu aprobación)</summary>
+{{- range .Detalle}}
+<h3>{{.Titulo}}</h3>
+<div class="cuerpo">{{.Cuerpo}}</div>
+{{- end}}
+</details>
+</section>
+{{- end}}
+
+<footer>
+<span>Generado de <code>{{.Ruta}}</code> · revisión <code>{{.Revision}}</code> · {{.Generado}}</span>
+<span>Esta página es una proyección del ticket, no la fuente: si el ticket cambia, vuelve a generarla con <code>orq ticket canvas</code>.</span>
+</footer>
+</main>
+</body>
+</html>

@@ -144,6 +144,13 @@ const usage = `orq ` + Version + ` · harness de orquestador-2
   orq slice estado               fase, intento, escritor, recibo y sobrantes
                                  Con varios slices abiertos (hasta 4), cada comando lleva --slice NN
   orq sandbox selftest | exec [--rw DIR]... [--ro DIR]... [--red] [--cwd DIR] -- CMD ARGS...   caja bubblewrap
+  orq ticket check TICKET.md     ¿el ticket trae cada sección del formato del Owner? exit 0 completo, 1 nombra
+                                 cada sección que su ceremonia pide y falta, o que está vacía; 2 entrada ilegible
+                                 (plantilla: templates/ticket.md)
+  orq ticket check --capacidades ARCHIVO.json   skills externas que usa /cthulhu: avisa si su SKILL.md cambió
+                                 desde que se registró (exit 0; 2 si el archivo es ilegible)
+  orq modelos [--json]           suscripciones y modelos disponibles y el modelo sugerido por rol (plan, build,
+                                 scout, review) con su motivo; sugerencia configurable, nada se bloquea; lo lee /cthulhu
   orq metricas [--desde AAAA-MM-DD] [--json]   aceptados, intentos, sin progreso, cuarentena, por ruta (fix|slice)
   orq version
 `
@@ -227,6 +234,10 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		return runSandbox(args[1:], stdin, stdout, stderr)
 	case "skill", "--skill":
 		return runSkill(args[1:], stdout, stderr)
+	case "ticket":
+		return runTicket(args[1:], stdout, stderr)
+	case "modelos":
+		return runModelos(args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, versionLine(debug.ReadBuildInfo()))
 		return 0
@@ -521,8 +532,13 @@ func permitidoAWorker(args []string) bool {
 	}
 	en := func(xs ...string) bool { return slices.Contains(xs, sub) }
 	switch args[0] {
-	case "gate", "watch", "status", "check", "fase", "contexto", "doctor", "version", "metricas", "sandbox", "alinear", "pendientes":
+	case "gate", "watch", "status", "check", "fase", "contexto", "doctor", "version", "metricas", "sandbox", "alinear", "pendientes",
+		"modelos":
 		return true
+	case "ticket":
+		// ticket check only reads; ticket canvas only on stdout, where the gate sees a redirect's target.
+		// With -o it would write a path the gate does not see as a write (the exam, settings, state).
+		return sub != "canvas" || !slices.Contains(args[2:], "-o")
 	case "skill", "--skill":
 		// Only a role's guide (skill <rol>): eval, notas and comparar spend money or touch shared notes.
 		return len(args) == 2 && !strings.HasPrefix(sub, "-") && !slices.Contains([]string{"eval", "notas", "comparar"}, sub)
