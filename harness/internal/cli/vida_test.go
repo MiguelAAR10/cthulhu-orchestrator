@@ -40,7 +40,7 @@ func conVidaFalsa(t *testing.T) (*herdrVida, *[]string, string) {
 func TestVidaRegistrarVerCerrar(t *testing.T) {
 	t.Setenv("ORQ_ROL", "")
 	conVidaFalsa(t)
-	out, errs, code := run(t, "vida", "registrar", "builder-vida", "--panel", "w1:p1", "--proposito", "liveness signal")
+	out, errs, code := run(t, "vida", "registrar", "builder-vida", "--panel", "w1:p1", "--proposito", "liveness signal", "--para-owner", "la señal de vida")
 	if code != 0 {
 		t.Fatalf("code %d: %s", code, errs)
 	}
@@ -67,7 +67,7 @@ func TestVidaRegistrarVerCerrar(t *testing.T) {
 func TestVidaRegistrarPanelInexistente(t *testing.T) {
 	t.Setenv("ORQ_ROL", "")
 	_, _, raiz := conVidaFalsa(t)
-	if _, errs, code := run(t, "vida", "registrar", "x", "--panel", "w1:p404", "--proposito", "p"); code == 0 || !strings.Contains(errs, "w1:p404") {
+	if _, errs, code := run(t, "vida", "registrar", "x", "--panel", "w1:p404", "--proposito", "p", "--para-owner", "la prueba"); code == 0 || !strings.Contains(errs, "w1:p404") {
 		t.Fatalf("code %d %q", code, errs)
 	}
 	if fs, _ := os.ReadDir(filepath.Join(raiz, "vivos")); len(fs) != 0 {
@@ -79,7 +79,7 @@ func TestVidaRegistrarPanelInexistente(t *testing.T) {
 func TestVidaArranqueExit3(t *testing.T) {
 	t.Setenv("ORQ_ROL", "")
 	h, avisos, raiz := conVidaFalsa(t)
-	if _, errs, code := run(t, "vida", "registrar", "b1", "--panel", "w1:p1", "--proposito", "p", "--transcripts", t.TempDir()); code != 0 {
+	if _, errs, code := run(t, "vida", "registrar", "b1", "--panel", "w1:p1", "--proposito", "p", "--para-owner", "la prueba", "--transcripts", t.TempDir()); code != 0 {
 		t.Fatal(errs)
 	}
 	h.paneles = nil
@@ -99,7 +99,7 @@ func TestVidaWorkerSoloLee(t *testing.T) {
 	t.Setenv("ORQ_ROL", "worker-back-s02")
 	conVidaFalsa(t)
 	for _, a := range [][]string{
-		{"vida", "registrar", "x", "--panel", "w1:p1", "--proposito", "p"},
+		{"vida", "registrar", "x", "--panel", "w1:p1", "--proposito", "p", "--para-owner", "la prueba"},
 		{"vida", "cerrar", "x"}, {"vida", "arranque"}, {"vida", "vigilar"},
 	} {
 		if _, errs, code := run(t, a...); code == 0 || !strings.Contains(errs, "worker") {
@@ -133,5 +133,32 @@ func TestVidaRegistrarParaOwner(t *testing.T) {
 	}
 	if _, errs, code := run(t, "vida", "registrar", "b2", "--panel", "w1:p1", "--proposito", "p", "--para-owner", "el panel w1:p1"); code == 0 || !strings.Contains(errs, "Owner") {
 		t.Fatalf("a phrase with a pane id was accepted: %d %q", code, errs)
+	}
+}
+
+// --para-owner is required: a forgotten phrase would put the technical purpose in the Owner's
+// notice. Without it nothing is recorded, and the usage shows it as required.
+func TestVidaRegistrarExigeParaOwner(t *testing.T) {
+	t.Setenv("ORQ_ROL", "")
+	_, _, raiz := conVidaFalsa(t)
+	for _, a := range [][]string{
+		{"vida", "registrar", "b1", "--panel", "w1:p1", "--proposito", "p"},
+		{"vida", "registrar", "b1", "--panel", "w1:p1", "--proposito", "p", "--para-owner", ""},
+	} {
+		_, errs, code := run(t, a...)
+		if code == 0 || !strings.Contains(errs, "--para-owner") {
+			t.Errorf("%v: code %d %q", a, code, errs)
+		}
+	}
+	if fs, _ := os.ReadDir(filepath.Join(raiz, "vivos")); len(fs) != 0 {
+		t.Fatal("a record was written without the phrase for the Owner")
+	}
+	_, errs, _ := run(t, "vida", "registrar")
+	if strings.Contains(errs, "[--para-owner") {
+		t.Errorf("vida usage shows --para-owner as optional: %q", errs)
+	}
+	_, errs, _ = run(t)
+	if strings.Contains(errs, "[--para-owner") || !strings.Contains(errs, "--para-owner") {
+		t.Errorf("orq usage does not show --para-owner as required: %q", errs)
 	}
 }
