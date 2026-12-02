@@ -49,8 +49,9 @@ var (
 	invisibleTest  = regexp.MustCompile(`[\x00-\x08\x0B-\x1F\x7F-\x9F\p{Cf}\p{Co}\x{FE00}-\x{FE0D}\x{E0100}-\x{E01EF}]`)
 	comentarioTest = regexp.MustCompile(`(?s)<!--.*?-->`)
 	// marcado is a line of markup the page draws rather than shows: a table separator, a fence, a rule.
-	marcado  = regexp.MustCompile("^\\s*(?:\\|?\\s*:?-{2,}:?\\s*(?:\\|\\s*:?-{2,}:?\\s*)*\\|?|```+|~~~+|(?:[-*_]\\s*){3,})\\s*$")
-	espacios = regexp.MustCompile(`\s+`)
+	marcado = regexp.MustCompile("^\\s*(?:\\|?\\s*:?-{2,}:?\\s*(?:\\|\\s*:?-{2,}:?\\s*)*\\|?|```+|~~~+|(?:[-*_]\\s*){3,})\\s*$")
+	// sinFormaTest is what a comparison as written leaves out: spaces and the Markdown the page draws.
+	sinFormaTest = regexp.MustCompile("[\\s|`*_]+")
 )
 
 // nombreFormato is how many of a heading's words name a section of the format (0: none), after an
@@ -128,7 +129,7 @@ func comentadas(body string) map[int]bool {
 	return out
 }
 
-func colapsar(s string) string { return strings.TrimSpace(espacios.ReplaceAllString(s, " ")) }
+func comoEscritoTest(s string) string { return sinFormaTest.ReplaceAllString(s, "") }
 
 // fichasDeLinea are the words of a raw line the page must show: the name of a format heading is shown
 // as its label (what follows the name is text like any other), and a list marker, a field label
@@ -198,7 +199,7 @@ func sinMostrar(t *testing.T, body string) (perdidas, enCaja []string, page stri
 	}
 	toca, resto := tocaYResto(t, page)
 	visibles := fichas(html.UnescapeString(etiquetaHTML.ReplaceAllString(resto, " ")))
-	texto := colapsar(html.UnescapeString(etiquetaHTML.ReplaceAllString(resto, "")))
+	texto := comoEscritoTest(html.UnescapeString(etiquetaHTML.ReplaceAllString(resto, "")))
 	lineas, coment := fueraDeStatus(body), comentadas(body)
 	for n := 1; n <= strings.Count(body, "\n")+1; n++ {
 		l, ok := lineas[n]
@@ -218,7 +219,7 @@ func sinMostrar(t *testing.T, body string) (perdidas, enCaja []string, page stri
 			}
 		case len(fichas(l)) > 0, marcado.MatchString(l):
 			continue // only a heading's name, a label, a marker or an id; or markup the page draws
-		case strings.Contains(texto, colapsar(marcaLinea.ReplaceAllString(l, ""))):
+		case strings.Contains(texto, comoEscritoTest(marcaLinea.ReplaceAllString(l, ""))):
 			continue
 		}
 		perdidas = append(perdidas, l)

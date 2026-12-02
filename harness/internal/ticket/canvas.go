@@ -106,6 +106,7 @@ type (
 	bloque struct {
 		ID, Titulo string
 		Cuerpo     template.HTML
+		sec        string // the section of the format it shows
 	}
 	campo     struct{ K, V string }
 	campoHTML struct {
@@ -208,7 +209,7 @@ func Canvas(texto string, r Resultado, ruta string, ahora time.Time) ([]byte, er
 		default:
 			h = bloques(c, false)
 		}
-		d.Secciones = append(d.Secciones, bloque{idDe(sec), Etiqueta(sec), h})
+		d.Secciones = append(d.Secciones, bloque{idDe(sec), Etiqueta(sec), h, sec})
 	}
 	// What the Owner can do, how he tries it and what stays out come first: that is what he decides on.
 	for _, sec := range []string{"Functional requirements", "Acceptance criterion", "Out of scope", "Non-functional requirements", "Flow"} {
@@ -240,19 +241,25 @@ func Canvas(texto string, r Resultado, ruta string, ahora time.Time) ([]byte, er
 			continue
 		}
 		if c, ok := t.cuerpos[sec]; ok && len(contenido(c)) > 0 {
-			d.Detalle = append(d.Detalle, bloque{idDe(sec), Etiqueta(sec), bloques(c, false)})
+			d.Detalle = append(d.Detalle, bloque{idDe(sec), Etiqueta(sec), bloques(c, false), sec})
 		}
 	}
-	// What the page shows of the ticket; the rest of what the approval covers goes in Te toca, as written.
-	mostrado := []string{template.HTMLEscapeString(d.Titulo), string(d.Valor), string(d.ADRCrudo)}
-	for _, c := range d.Chips {
-		mostrado = append(mostrado, template.HTMLEscapeString(c.V))
+	// What the page shows of each section of the ticket; the rest of what the approval covers goes in
+	// Te toca, as written. The size and product chips repeat the Ceremony and Greenfield sections,
+	// shown below: they place no line.
+	mostrado := map[string][]string{
+		seccionTitulo:    {template.HTMLEscapeString(d.Titulo)},
+		"Type and value": {string(d.Valor)},
+		"ADR":            {string(d.ADRCrudo)},
+	}
+	for _, k := range []string{"type", "class"} {
+		mostrado["Type and value"] = append(mostrado["Type and value"], template.HTMLEscapeString(enEspanol(strings.TrimSpace(tv[k]))))
 	}
 	for _, s := range append(slices.Clone(d.Secciones), d.Detalle...) {
-		mostrado = append(mostrado, string(s.Cuerpo))
+		mostrado[s.sec] = append(mostrado[s.sec], string(s.Cuerpo))
 	}
 	for _, c := range d.ADR {
-		mostrado = append(mostrado, string(c.V))
+		mostrado["ADR"] = append(mostrado["ADR"], string(c.V))
 	}
 	for _, l := range sinUbicar(texto, mostrado) {
 		d.Toca.SinUbicar = append(d.Toca.SinUbicar, sueltaHTML{l.N, template.HTML(template.HTMLEscapeString(l.Texto))})
