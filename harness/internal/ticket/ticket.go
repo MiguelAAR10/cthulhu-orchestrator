@@ -30,6 +30,7 @@ type Resultado struct {
 	Estado    string // draft | approved, when readable
 	Ceremonia string // answer | fix | slice | project, when readable
 	Revision  string // sha256 of the ticket without its Status section: what an approval binds to
+	Idioma    string // es | en from the ticket's Language field; "" when it names none or a wrong one
 	// Avisos never fail the check: model suggestions, and paths a repo does not have.
 	Avisos []Hallazgo
 }
@@ -335,6 +336,9 @@ func Check(texto string, o Opciones) Resultado {
 	}
 	r.Hallazgos = append(r.Hallazgos, t.contradicciones(cer, riesgos)...)
 	r.Hallazgos = append(r.Hallazgos, comentarios(texto)...)
+	if r.Idioma != "" {
+		r.Avisos = append(r.Avisos, t.otroIdioma(r.Idioma)...)
+	}
 	return r
 }
 
@@ -454,8 +458,8 @@ func palabra(c []string, validas []string) (string, string) {
 	return "", fmt.Sprintf("%q is not one of %s", strings.TrimSpace(c[0]), strings.Join(validas, "|"))
 }
 
-func validarTipo(c []string, _ *Ticket) []string {
-	f := campos(c, "type", "value")
+func validarTipo(c []string, t *Ticket) []string {
+	f := campos(c, "type", "value", "language")
 	var ps []string
 	switch tipo := strings.ToLower(strings.Trim(f["type"], "*`_ ")); {
 	case tipo == "":
@@ -466,7 +470,53 @@ func validarTipo(c []string, _ *Ticket) []string {
 	if f["value"] == "" {
 		ps = append(ps, "missing `Value:` (who gains what, measurable)")
 	}
+	switch idioma := strings.ToLower(strings.Trim(f["language"], "*`_ ")); {
+	case slices.Contains(Idiomas, idioma):
+		t.res.Idioma = idioma
+	case idioma == "":
+		t.res.Avisos = append(t.res.Avisos, Hallazgo{"Language", "Type and value has no `Language: es|en` line; the page shows Spanish labels. A new ticket writes the Owner's language, `idioma` in `orq config ver`"})
+	default:
+		ps = append(ps, fmt.Sprintf("language %q is not es|en: the language the Owner-facing sections are written in", f["language"]))
+	}
 	return ps
+}
+
+// Idiomas are the languages a ticket may be written in: the Owner-facing sections (the value, what
+// the Owner can do, how he tries it, what stays out) are in it, the technical ones in English.
+var Idiomas = []string{"es", "en"}
+
+// paraOwner are the sections the Owner reads in his language.
+var paraOwner = []string{"Type and value", "Functional requirements", "Acceptance criterion", "Out of scope"}
+
+// stopwords of each language, a few words that are frequent in one and absent from the other.
+var stopwords = map[string][]string{
+	"es": strings.Fields("el la los las que de del en un una por para con se y su sus es al lo como pero más este esta cuando dado entonces sin hay ve"),
+	"en": strings.Fields("the and of to in is for with that when then given it on an as by from this are be or which can its"),
+}
+
+// otroIdioma is a warning when a section the Owner reads looks like the other language: more of its
+// stopwords than of the declared one, outside backticks. A heuristic, so it never fails the ticket.
+func (t *Ticket) otroIdioma(idioma string) []Hallazgo {
+	otro := map[string]string{"es": "en", "en": "es"}[idioma]
+	var hs []Hallazgo
+	for _, sec := range paraOwner {
+		texto := strings.Join(contenido(t.cuerpos[sec]), " ")
+		if sec == "Type and value" {
+			texto = campos(contenido(t.cuerpos[sec]), "class", "type", "language", "value")["value"]
+		}
+		n := map[string]int{}
+		for _, w := range strings.Fields(strings.ToLower(codigoRe.ReplaceAllString(texto, " "))) {
+			for _, l := range []string{idioma, otro} {
+				if slices.Contains(stopwords[l], strings.Trim(w, `.,;:()"«»“”'¿?¡!`)) {
+					n[l]++
+				}
+			}
+		}
+		if n[otro] >= 3 && n[otro] > n[idioma] {
+			hs = append(hs, Hallazgo{sec, fmt.Sprintf("reads like %s (%d %s stopwords, %d %s) but Language is %s: write it in %s, once, with values in backticks", otro, n[otro], otro, n[idioma], idioma, idioma, idioma)})
+		}
+	}
+	return hs
 }
 
 // EstadosADR are the statuses an ADR may have.

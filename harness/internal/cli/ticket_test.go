@@ -127,6 +127,7 @@ const fixMinimo = `# Ticket 03 · ticket check names the template
 
 ## Type and value
 Type: fix
+Language: en
 Value: the Owner sees which file to copy when a ticket fails, instead of searching the repo.
 
 ## Acceptance criterion

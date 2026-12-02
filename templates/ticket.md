@@ -3,6 +3,7 @@
 ## Type and value
 Class: <idea|change|complaint|demo: what the Owner's message was>
 Type: <fix|feature: what the work is>
+Language: <es|en: the Owner's language, `idioma` in orq config ver>
 Value: <who gains what, measurable: "the Owner sees X in one command instead of Y">
 
 ## Functional requirements

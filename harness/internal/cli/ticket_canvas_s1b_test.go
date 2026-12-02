@@ -36,7 +36,7 @@ var enEspanolTest = map[string][]string{
 var (
 	palabraTest  = regexp.MustCompile(`[\p{L}\p{N}]+|\p{S}`)
 	marcaLinea   = regexp.MustCompile(`^\s*(?:[-*+>]|[0-9]{1,3}[.)])\s+`)
-	rotuloCampo  = regexp.MustCompile(`(?i)^\s*(?:[-*+]\s+)?[*_]{0,2}(?:type|value|class|status|context|decision|consequences|services|stack)[*_]{0,2}\s*:`)
+	rotuloCampo  = regexp.MustCompile(`(?i)^\s*(?:[-*+]\s+)?[*_]{0,2}(?:type|value|class|language|status|context|decision|consequences|services|stack)[*_]{0,2}\s*:`)
 	rotuloSub    = regexp.MustCompile(`(?i)^\s*###+\s+(?:status|context|decision|consequences)\s*$`)
 	idReq        = regexp.MustCompile(`(?i)^\s*n?frs?[0-9]{1,3}\b`)
 	cabecera2    = regexp.MustCompile(`^##\s+(.+?)\s*#*\s*$`)

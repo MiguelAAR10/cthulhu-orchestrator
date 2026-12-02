@@ -1,6 +1,8 @@
 # Ceremonies · what each one needs, and the ticket layout
 
-Read on demand by `SKILL.md`. The sections each ceremony needs are decided in code (`orq ticket check`); this page repeats them so you know what to cover. **Owner** = the Owner's answer decides it (asked directly in a clear fix, through `grill-with-docs` otherwise, one frontier item per message; without it, through these phases). **Draft** = you write it in English from the answers and the scouts' facts, with `path:line`, without asking. A section the ceremony does not need may be left out; one that is present must be filled.
+Read on demand by `SKILL.md`. The sections each ceremony needs are decided in code (`orq ticket check`); this page repeats them so you know what to cover. **Owner** = the Owner's answer decides it (asked directly in a clear fix, through `grill-with-docs` otherwise, one frontier item per message; without it, through these phases). **Draft** = you write it from the answers and the scouts' facts, with `path:line`, without asking.
+
+**Languages.** Before writing a new ticket, read `idioma` (es or en) in `orq config ver` and write it as `Language: es` (or `en`) under Type and value. The Owner-facing sections are written once, in that language: the `Value:` sentence, Functional requirements, Acceptance criterion and Out of scope. The technical sections stay in English: Non-functional requirements, Implementation criteria, Flow, C4, Trade-offs, ADR, Ceremony, Greenfield or brownfield, Models per role, and the `Class:` and `Type:` words. Never a second translation of a section. Values, identifiers, commands and paths stay in backticks, as written. The page takes its labels from the ticket's `Language:`, never from the config, and the check only validates `es` or `en`: an existing ticket keeps its language when the config changes (changing the line is an edit, so its approval goes stale). A section the ceremony does not need may be left out; one that is present must be filled.
 
 On resume, `orq ticket check tickets/NN.md` lists the sections still missing or empty: cover the first of them in the order below. A section with content is answered and never asked again.
 
@@ -31,7 +33,7 @@ Written by /cthulhu, one answer at a time; the file is the truth, not the conver
 
 | Section | Needed by | What goes there |
 |---|---|---|
-| Type and value | fix, slice, project | `Class:` what the Owner's message was; `Type:` fix or feature; `Value:` who gains what, measurable |
+| Type and value | fix, slice, project | `Class:` what the Owner's message was; `Type:` fix or feature; `Language:` es or en, the Owner's `idioma`; `Value:` who gains what, measurable, in that language |
 | Functional requirements | slice, project · optional in a fix | `- FR1: …` what the product must do, and how it is checked |
 | Non-functional requirements | slice, project · optional in a fix | `- NFR1 (attribute): …` with a measurable target |
 | Implementation criteria | slice, project · optional in a fix | asynchrony, parallelism, state on file, red test first, what to reuse |
@@ -54,6 +56,7 @@ The layout is `templates/ticket.md` of the harness, verbatim.
 ## Type and value
 Class: <idea|change|complaint|demo: what the Owner's message was>
 Type: <fix|feature: what the work is>
+Language: <es|en: the Owner's language, `idioma` in orq config ver>
 Value: <who gains what, measurable: "the Owner sees X in one command instead of Y">
 
 ## Functional requirements
