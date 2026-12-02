@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # verificar-entrega.sh WORKTREE [--atena] [--base REF] [--ticket PATH]
 #
-# The deterministic part of the Examiner: verifies a delivery's HEAD the same way every time.
+# The Orchestrator's mechanical checks of a delivery's HEAD, the same way every time, with the regression
+# corpus. Not the independent examiner of O3 and S2: the builder can read the corpus.
 #   1. go vet and go test -count=1 ./... in a clean clone of HEAD          -> tests.txt
 #   2. builds orq from that commit
 #   3. runs the regression corpus (harness/testdata/corpus next to this script) -> corpus.txt
 #   4. renders the canvas of the example ticket at 1280 and 390 px          -> canvas-1280.png, canvas-390.png
-#   5. writes the receipt                                                    -> recibo.md
+#   5. writes the receipt, naming the corpus tree it ran and the corpus rows the delivery changed -> recibo.md
 # Everything goes to ~/cthulhu-evidence/verificaciones/<date>-<branch>-<short sha>/.
 # --atena also copies the receipt to the channel and, only if everything passed, pings Atena.
 # Exit 0 everything passed · 1 something failed (the receipt says what) · 2 a wrong call.
@@ -116,8 +117,14 @@ n_fallidos=0
 orq="$tmp/bin/orq"
 casos=0 bien=0 mal=0
 corpus_rev=$(git -C "$corpus" log -1 --format='%h %cs' -- . 2>/dev/null)
+# The revision of the corpus that runs here: its git tree hash at its repository's HEAD. Uncommitted
+# changes in that folder mean the hash does not name what ran, and the receipt says so.
+corpus_arbol=$(git -C "$corpus" rev-parse HEAD:./ 2>/dev/null) || corpus_arbol=""
+corpus_head=$(git -C "$corpus" rev-parse --short=7 HEAD 2>/dev/null)
+corpus_sucio=""
+[ -z "$corpus_arbol" ] || corpus_sucio=$(git -C "$corpus" status --porcelain --untracked-files=normal -- . 2>&1)
 {
-	echo "# corpus $corpus${corpus_rev:+ (last changed $corpus_rev)}"
+	echo "# corpus $corpus${corpus_arbol:+, tree $corpus_arbol}${corpus_rev:+ (last changed $corpus_rev)}${corpus_sucio:+, with uncommitted changes}"
 	echo "# binary built from $rama @ $sha"
 } > "$out/corpus.txt"
 cabecera=0
@@ -164,6 +171,30 @@ done < "$corpus/corpus.tsv"
 echo "$casos case(s): $bien passed, $mal failed" >> "$out/corpus.txt"
 corpus_rc=0
 [ $mal -eq 0 ] && [ $casos -gt 0 ] || corpus_rc=1
+
+# The delivery's own copy of the corpus, which TestCorpus runs inside go test, and what the delivery
+# changed in it against its base: a weakened expectation there must be visible in the receipt.
+cdir=harness/testdata/corpus
+entrega_arbol=$(git -C "$wt" rev-parse "$sha:$cdir" 2>/dev/null) || entrega_arbol=""
+git -C "$wt" diff --no-renames --name-status "$base...$sha" -- "$cdir" > "$tmp/cambios.txt" 2>&1
+cambios_rc=$?
+git -C "$wt" diff --no-color -U0 "$base...$sha" -- "$cdir/corpus.tsv" > "$tmp/filas.txt" 2>&1
+filas_rc=$?
+cambios_archivos="" cambios_filas=""
+if [ $cambios_rc -eq 0 ] && [ $filas_rc -eq 0 ]; then
+	cambios_archivos=$(sed 's/\t/ /' "$tmp/cambios.txt")
+	cambios_filas=$(grep -E '^[-+]' "$tmp/filas.txt" | grep -vE '^(\+\+\+|---) ')
+	{
+		echo "# corpus files and corpus.tsv rows changed by $rama @ $sha against $base (git diff $base...HEAD -- $cdir)"
+		echo "## files"
+		printf '%s\n' "${cambios_archivos:-(none)}"
+		echo "## rows"
+		printf '%s\n' "${cambios_filas:-(none)}"
+	} > "$out/corpus-cambios.txt"
+fi
+n_archivos=0 n_filas=0
+[ -z "$cambios_archivos" ] || n_archivos=$(printf '%s\n' "$cambios_archivos" | wc -l)
+[ -z "$cambios_filas" ] || n_filas=$(printf '%s\n' "$cambios_filas" | wc -l)
 
 # 4. The canvas of the example ticket, rendered at 1280 and 390 px by headless Chromium.
 render_rc=0 render_nota=""
@@ -241,6 +272,40 @@ $(git -C "$wt" log -5 --format='- `%h` %s' "$sha")"
 	echo "| go build ./cmd/orq | $(marca $build) | go build: exit $build |"
 	echo "| Corpus | $(marca $corpus_rc) | $casos case(s): $bien passed, $mal failed |"
 	echo "| Canvas renders | $(marca $render_rc) | \`$ticket\` at 1280 and 390 px${render_nota:+: $render_nota} |"
+	echo
+	echo "## Regression corpus"
+	echo "A regression corpus, not the independent examiner of O3 and S2: the builder can read it."
+	if [ -n "$corpus_arbol" ]; then
+		echo "- Ran by this script: \`$corpus\`, tree \`$corpus_arbol\` (its repository at \`$corpus_head\`${corpus_rev:+; last changed $corpus_rev})."
+		[ -z "$corpus_sucio" ] || echo "  **Uncommitted changes in that folder: the tree hash does not name what ran.**"
+	else
+		echo "- Ran by this script: \`$corpus\`, **not in a git repository: no revision to name.**"
+	fi
+	if [ -z "$entrega_arbol" ]; then
+		echo "- The delivery's own copy, run by \`TestCorpus\` inside go test: **no \`$cdir\` at $corto.**"
+	elif [ "$entrega_arbol" = "$corpus_arbol" ]; then
+		echo "- The delivery's own copy, run by \`TestCorpus\` inside go test: tree \`$entrega_arbol\` at $corto, the same tree as the corpus this script ran."
+	else
+		echo "- The delivery's own copy, run by \`TestCorpus\` inside go test: tree \`$entrega_arbol\` at $corto, **a different tree from the corpus this script ran.**"
+	fi
+	echo
+	echo "Changed by the delivery (\`git diff $base...HEAD -- $cdir\`):"
+	if [ $cambios_rc -ne 0 ] || [ $filas_rc -ne 0 ]; then
+		echo "**not listed: the diff against \`$base\` failed** ($(head -c 200 "$tmp/cambios.txt" "$tmp/filas.txt" 2>/dev/null | tr '\n' ' '))"
+	elif [ $n_archivos -eq 0 ]; then
+		echo "The delivery changed nothing in the corpus."
+	else
+		echo "$n_archivos file(s); $n_filas row line(s) of corpus.tsv added (+) or removed (-). All of them in \`corpus-cambios.txt\`."
+		printf '%s\n' "$cambios_archivos" | head -40 | sed 's/^\(.*\)$/- `\1`/'
+		[ $n_archivos -le 40 ] || echo "- ... and $((n_archivos - 40)) more"
+		if [ $n_filas -gt 0 ]; then
+			echo
+			echo '```diff'
+			printf '%s\n' "$cambios_filas" | head -60
+			[ $n_filas -le 60 ] || echo "# ... and $((n_filas - 60)) more"
+			echo '```'
+		fi
+	fi
 	if [ -n "$fallidos" ]; then
 		echo
 		echo "## Failed tests"
@@ -255,6 +320,7 @@ $(git -C "$wt" log -5 --format='- `%h` %s' "$sha")"
 	echo "## Files"
 	echo "- \`tests.txt\`: go vet, go test and go build output, with each exit code"
 	echo "- \`corpus.txt\`: one line per case"
+	[ -f "$out/corpus-cambios.txt" ] && echo "- \`corpus-cambios.txt\`: every corpus file and corpus.tsv row the delivery changed"
 	[ -f "$out/canvas.html" ] && echo "- \`canvas.html\`: the page of \`$ticket\`"
 	[ -s "$out/canvas-1280.png" ] && echo "- \`canvas-1280.png\`, \`canvas-390.png\`: the renders (look at them: a render is not a design review)"
 	echo
