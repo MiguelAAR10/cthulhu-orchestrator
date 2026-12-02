@@ -119,3 +119,19 @@ func TestVidaEnElUso(t *testing.T) {
 		}
 	}
 }
+
+// --para-owner is the phrase the Owner reads for the session; one that breaks his rules is refused.
+func TestVidaRegistrarParaOwner(t *testing.T) {
+	t.Setenv("ORQ_ROL", "")
+	_, _, raiz := conVidaFalsa(t)
+	if _, errs, code := run(t, "vida", "registrar", "b1", "--panel", "w1:p1", "--proposito", "p", "--para-owner", "la verificación automática"); code != 0 {
+		t.Fatal(errs)
+	}
+	raw, err := os.ReadFile(filepath.Join(raiz, "vivos", "b1.json"))
+	if err != nil || !strings.Contains(string(raw), `"para_owner": "la verificación automática"`) {
+		t.Fatalf("phrase not recorded: %s %v", raw, err)
+	}
+	if _, errs, code := run(t, "vida", "registrar", "b2", "--panel", "w1:p1", "--proposito", "p", "--para-owner", "el panel w1:p1"); code == 0 || !strings.Contains(errs, "Owner") {
+		t.Fatalf("a phrase with a pane id was accepted: %d %q", code, errs)
+	}
+}

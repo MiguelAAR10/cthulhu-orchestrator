@@ -3,8 +3,10 @@ package vida
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +29,9 @@ type mundo struct {
 	t      *testing.T
 	ahora  time.Time
 	herdr  *herdrFalso
-	avisos []string
+	avisos []string // the Owner's desktop notifications
+	orq    []string // prompts to the Orchestrator's pane: "PANE TEXT"
+	orqErr error    // herdr agent prompt fails
 	e      Entorno
 }
 
@@ -36,9 +40,16 @@ var t0 = time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
 func nuevoMundo(t *testing.T) *mundo {
 	m := &mundo{t: t, ahora: t0, herdr: &herdrFalso{}}
 	m.e = Entorno{
-		Raiz:       t.TempDir(),
-		Herdr:      m.herdr,
-		Avisar:     func(texto string) error { m.avisos = append(m.avisos, texto); return nil },
+		Raiz:   t.TempDir(),
+		Herdr:  m.herdr,
+		Avisar: func(texto string) error { m.avisos = append(m.avisos, texto); return nil },
+		AvisarOrquestador: func(panel, texto string) error {
+			if m.orqErr != nil {
+				return m.orqErr
+			}
+			m.orq = append(m.orq, panel+" "+texto)
+			return nil
+		},
 		Ahora:      func() time.Time { return m.ahora },
 		Arranque:   t0.Add(-24 * time.Hour),
 		ArranqueID: "boot-1",
@@ -74,6 +85,44 @@ func (m *mundo) registrar(nombre, panel, transcripts string) {
 	if err := Registrar(m.e, Registro{Nombre: nombre, Panel: panel, Cwd: "/w/" + nombre, Proposito: "build " + nombre, Transcripts: transcripts}); err != nil {
 		m.t.Fatalf("registrar %s: %v", nombre, err)
 	}
+}
+
+// registrarPara records a session with the phrase the Owner reads for it.
+func (m *mundo) registrarPara(nombre, panel, transcripts, paraOwner string) {
+	m.t.Helper()
+	if err := Registrar(m.e, Registro{Nombre: nombre, Panel: panel, Cwd: "/w/" + nombre, Proposito: "build " + nombre, ParaOwner: paraOwner, Transcripts: transcripts}); err != nil {
+		m.t.Fatalf("registrar %s: %v", nombre, err)
+	}
+}
+
+// conOrquestador records the Orchestrator (the record named orquestador) on pane w1:p0, idle and
+// writing: the watch's notices go to it.
+func (m *mundo) conOrquestador() {
+	m.t.Helper()
+	m.registrarPara("orquestador", "w1:p0", m.transcript("orquestador", m.ahora), "el Orquestador")
+	m.panel("w1:p0", "idle")
+}
+
+// estado changes what Herdr says of one pane.
+func (m *mundo) estado(id, estado string) {
+	for i := range m.herdr.paneles {
+		if m.herdr.paneles[i].ID == id {
+			m.herdr.paneles[i].Estado = estado
+			return
+		}
+	}
+	m.panel(id, estado)
+}
+
+// quitar closes a pane in Herdr.
+func (m *mundo) quitar(id string) {
+	ps := m.herdr.paneles[:0]
+	for _, p := range m.herdr.paneles {
+		if p.ID != id {
+			ps = append(ps, p)
+		}
+	}
+	m.herdr.paneles = ps
 }
 
 func (m *mundo) panel(id, estado string) {
@@ -385,26 +434,27 @@ func TestDirTranscriptsPorDefecto(t *testing.T) {
 }
 
 // A session that dies while the machine stays up (its pane closed, or its agent gone from the pane)
-// is reported by the watch, once, with the same notification; a live one is not.
+// is reported by the watch, once, to the Orchestrator; a live one is not.
 func TestVigilarSesionCaidaSeAvisaUnaVez(t *testing.T) {
 	m := nuevoMundo(t)
+	m.conOrquestador()
 	m.registrar("cerrado", "w1:p1", m.transcript("a", t0))
 	m.registrar("sin-agente", "w1:p2", m.transcript("b", t0))
 	m.registrar("vivo", "w1:p3", m.transcript("c", t0))
-	m.herdr.paneles = []terminal.PanelEstado{{ID: "w1:p2", Estado: "unknown"}}
+	m.herdr.paneles = append(m.herdr.paneles, terminal.PanelEstado{ID: "w1:p2", Estado: "unknown"})
 	m.panel("w1:p3", "idle")
 	m.ahora = t0.Add(time.Minute)
 	st, err := Vigilar(m.e)
-	if err != nil || len(st) != 2 || len(m.avisos) != 1 {
-		t.Fatalf("want one notification naming two dead sessions: %+v %q %v", st, m.avisos, err)
+	if err != nil || len(st) != 2 || len(m.orq) != 1 || len(m.avisos) != 0 {
+		t.Fatalf("want one prompt to the Orchestrator naming two dead sessions, nothing to the Owner: %+v orq %q owner %q %v", st, m.orq, m.avisos, err)
 	}
-	for _, w := range []string{"cerrado", "sin-agente", "w1:p1", "w1:p2"} {
-		if !strings.Contains(m.avisos[0], w) {
-			t.Errorf("notification %q lacks %q", m.avisos[0], w)
+	for _, w := range []string{"w1:p0 [vida] ", "cerrado", "sin-agente", "w1:p1", "w1:p2"} {
+		if !strings.Contains(m.orq[0], w) {
+			t.Errorf("prompt %q lacks %q", m.orq[0], w)
 		}
 	}
-	if strings.Contains(m.avisos[0], "vivo") {
-		t.Errorf("a live session was reported: %q", m.avisos[0])
+	if strings.Contains(m.orq[0], "vivo") {
+		t.Errorf("a live session was reported: %q", m.orq[0])
 	}
 	rep := leerReporte(t, filepath.Join(m.e.Raiz, ReporteAtascos))
 	for _, w := range []string{"cerrado", "is gone", "sin-agente", "no agent"} {
@@ -413,19 +463,24 @@ func TestVigilarSesionCaidaSeAvisaUnaVez(t *testing.T) {
 		}
 	}
 	m.ahora = t0.Add(6 * time.Minute)
-	if st, err := Vigilar(m.e); err != nil || len(st) != 0 || len(m.avisos) != 1 {
-		t.Fatalf("the same death was notified again: %+v %q %v", st, m.avisos, err)
+	if st, err := Vigilar(m.e); err != nil || len(st) != 0 || len(m.orq) != 1 {
+		t.Fatalf("the same death was notified again: %+v %q %v", st, m.orq, err)
 	}
 	// Its agent comes back in the pane, then dies again: that is a new death.
+	m.quitar("w1:p2")
 	m.panel("w1:p2", "idle")
 	m.ahora = t0.Add(11 * time.Minute)
-	if st, _ := Vigilar(m.e); len(st) != 0 || len(m.avisos) != 1 {
-		t.Fatalf("a session alive again was reported: %+v %q", st, m.avisos)
+	if st, _ := Vigilar(m.e); len(st) != 0 || len(m.orq) != 1 {
+		t.Fatalf("a session alive again was reported: %+v %q", st, m.orq)
 	}
-	m.herdr.paneles = []terminal.PanelEstado{{ID: "w1:p2", Estado: "unknown"}, {ID: "w1:p3", Agente: "claude", Estado: "idle"}}
+	m.quitar("w1:p2")
+	m.herdr.paneles = append(m.herdr.paneles, terminal.PanelEstado{ID: "w1:p2", Estado: "unknown"})
 	m.ahora = t0.Add(16 * time.Minute)
-	if st, _ := Vigilar(m.e); len(st) != 1 || len(m.avisos) != 2 || !strings.Contains(m.avisos[1], "sin-agente") {
-		t.Fatalf("a second death was not notified: %+v %q", st, m.avisos)
+	if st, _ := Vigilar(m.e); len(st) != 1 || len(m.orq) != 2 || !strings.Contains(m.orq[1], "sin-agente") {
+		t.Fatalf("a second death was not notified: %+v %q", st, m.orq)
+	}
+	if len(m.avisos) != 0 {
+		t.Fatalf("the Owner got what the Orchestrator handles: %q", m.avisos)
 	}
 }
 
@@ -457,35 +512,34 @@ func TestVigilarNoRepiteLoQueAvisoElArranque(t *testing.T) {
 
 // A blocked session (waiting on a prompt nobody sees) is notified once, after the same 10 minutes
 // as a stall: blocked continuously for more than 10 minutes. Never at once: a short block is
-// normal. A new block after it clears is notified again.
+// normal. A new block after it clears is notified again. It goes to the Orchestrator.
 func TestVigilarBloqueadoSeAvisaUnaVezTrasElUmbral(t *testing.T) {
 	m := nuevoMundo(t)
+	m.conOrquestador()
 	m.registrar("espera", "w1:p1", m.transcript("e", t0.Add(-3*time.Hour)))
 	m.panel("w1:p1", "blocked")
 	pasada := func(min int, quiere int) {
 		t.Helper()
 		m.ahora = t0.Add(time.Duration(min) * time.Minute)
-		if _, err := Vigilar(m.e); err != nil || len(m.avisos) != quiere {
-			t.Fatalf("minute %d: want %d notifications, got %q (%v)", min, quiere, m.avisos, err)
+		if _, err := Vigilar(m.e); err != nil || len(m.orq) != quiere || len(m.avisos) != 0 {
+			t.Fatalf("minute %d: want %d prompts to the Orchestrator and none to the Owner, got %q / %q (%v)", min, quiere, m.orq, m.avisos, err)
 		}
 	}
 	pasada(0, 0)  // first seen blocked: never at once, however old the transcript
 	pasada(5, 0)  // short block
 	pasada(10, 0) // exactly 10: not more than 10
 	pasada(11, 1) // blocked continuously for more than 10 minutes
-	if !strings.Contains(m.avisos[0], "espera") || !strings.Contains(m.avisos[0], "bloquead") {
-		t.Fatalf("notification %q does not say which session is blocked", m.avisos[0])
+	if !strings.Contains(m.orq[0], "espera") || !strings.Contains(m.orq[0], "blocked") {
+		t.Fatalf("prompt %q does not say which session is blocked", m.orq[0])
 	}
 	if rep := leerReporte(t, filepath.Join(m.e.Raiz, ReporteAtascos)); !strings.Contains(rep, "blocked") {
 		t.Fatalf("watch report does not say blocked:\n%s", rep)
 	}
 	pasada(16, 1) // the same block: once
 	pasada(40, 1)
-	m.herdr.paneles = nil
-	m.panel("w1:p1", "idle")
+	m.estado("w1:p1", "idle")
 	pasada(41, 1) // cleared
-	m.herdr.paneles = nil
-	m.panel("w1:p1", "blocked")
+	m.estado("w1:p1", "blocked")
 	pasada(45, 1) // a new block starts its own clock
 	pasada(55, 1)
 	pasada(56, 2) // and is notified again
@@ -527,8 +581,8 @@ func pendiente(t *testing.T, m *mundo) string {
 // when none is left, the file is gone, so the terminal prints nothing.
 func TestPendienteArranqueCicloDeVida(t *testing.T) {
 	m := nuevoMundo(t)
-	m.registrar("atena", "w1:p1", m.transcript("a", t0))
-	m.registrar("s2", "w1:p2", m.transcript("b", t0))
+	m.registrarPara("atena", "w1:p1", m.transcript("a", t0), "tu conversación con Atena sobre el ticket")
+	m.registrarPara("s2", "w1:p2", m.transcript("b", t0), "la verificación automática")
 	trO := m.transcript("o", t0)
 	m.registrar("orquestador", "w1:p3", trO)
 	if p := pendiente(t, m); p != "" {
@@ -542,7 +596,7 @@ func TestPendienteArranqueCicloDeVida(t *testing.T) {
 	if err != nil || len(inf.NoVolvieron) != 2 {
 		t.Fatalf("%+v %v", inf, err)
 	}
-	want := "Cthulhu: no volvieron 2 sesiones (atena, s2). Detalle: " + inf.Reporte + "\n"
+	want := "Cthulhu: Se cortaron 2 trabajos por el apagado: tu conversación con Atena sobre el ticket y la verificación automática. Abre Herdr y dile al Orquestador «retoma».\n"
 	if p := pendiente(t, m); p != want {
 		t.Fatalf("pending line\n got %q\nwant %q", p, want)
 	}
@@ -552,12 +606,12 @@ func TestPendienteArranqueCicloDeVida(t *testing.T) {
 	}
 	// atena is relaunched and recorded again: only s2 is left.
 	m.panel("w1:p9", "working")
-	m.registrar("atena", "w1:p9", m.transcript("a2", m.ahora))
-	if p, w := pendiente(t, m), "Cthulhu: no volvió 1 sesión (s2). Detalle: "+inf.Reporte+"\n"; p != w {
+	m.registrarPara("atena", "w1:p9", m.transcript("a2", m.ahora), "tu conversación con Atena sobre el ticket")
+	if p, w := pendiente(t, m), "Cthulhu: Se cortó 1 trabajo por el apagado: la verificación automática. Abre Herdr y dile al Orquestador «retoma».\n"; p != w {
 		t.Fatalf("after recording atena again\n got %q\nwant %q", p, w)
 	}
 	// Closing a session that was not pending does not change the line.
-	if err := Cerrar(m.e, "orquestador"); err != nil || !strings.Contains(pendiente(t, m), "(s2)") {
+	if err := Cerrar(m.e, "orquestador"); err != nil || !strings.Contains(pendiente(t, m), "la verificación automática") {
 		t.Fatalf("closing a session that came back changed the line: %q %v", pendiente(t, m), err)
 	}
 	// s2 is closed on purpose: nothing pending, no file.
@@ -581,14 +635,14 @@ func TestPendienteArranqueCicloDeVida(t *testing.T) {
 func TestPendienteSigueAlUltimoArranque(t *testing.T) {
 	m := nuevoMundo(t)
 	tr := m.transcript("a", t0)
-	m.registrar("a", "w1:p1", tr)
+	m.registrarPara("a", "w1:p1", tr, "el informe de ventas")
 	m.ahora = t0.Add(time.Hour)
 	m.e.Arranque, m.e.ArranqueID = t0.Add(30*time.Minute), "boot-2"
 	m.e.Avisar = func(string) error { return errors.New("powershell.exe: not found") }
 	if _, err := RevisarArranque(m.e, false); err == nil {
 		t.Fatal("a failed notification is not an error")
 	}
-	if p := pendiente(t, m); !strings.Contains(p, "no volvió 1 sesión (a)") {
+	if p := pendiente(t, m); !strings.Contains(p, "Se cortó 1 trabajo por el apagado: el informe de ventas.") {
 		t.Fatalf("a failed notification left no pending line: %q", p)
 	}
 	m.e.Avisar = func(texto string) error { m.avisos = append(m.avisos, texto); return nil }
@@ -602,5 +656,275 @@ func TestPendienteSigueAlUltimoArranque(t *testing.T) {
 	}
 	if p := pendiente(t, m); p != "" {
 		t.Fatalf("a boot where everything came back left the old line: %q", p)
+	}
+}
+
+// --- Owner's decision of 02/12: only what is his reaches him; the rest goes to the Orchestrator.
+
+const orqCaido = "El Orquestador se detuvo. Abre Herdr y escríbele «retoma»."
+
+func pendientesOrq(t *testing.T, m *mundo) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(m.e.Raiz, "vida-orq-pendientes.md"))
+	if err != nil {
+		t.Fatalf("no pending file for the Orchestrator: %v", err)
+	}
+	return string(raw)
+}
+
+// A stall goes to the Orchestrator's pane (taken from the record named orquestador) as one
+// "[vida] ..." prompt, and to its pending file as well; never to the Owner's notifier.
+func TestRutaAtascoAlOrquestador(t *testing.T) {
+	m := nuevoMundo(t)
+	m.conOrquestador()
+	m.registrarPara("builder-s2", "w1:p1", m.transcript("b", t0), "la verificación automática")
+	m.panel("w1:p1", "working")
+	m.ahora = t0.Add(15 * time.Minute)
+	m.escribir(m.transcriptDe("orquestador"), m.ahora) // the Orchestrator itself is writing
+	st, err := Vigilar(m.e)
+	if err != nil || len(st) != 1 || len(m.orq) != 1 || len(m.avisos) != 0 {
+		t.Fatalf("stall: want one prompt to the Orchestrator and nothing to the Owner: %+v %q %q %v", st, m.orq, m.avisos, err)
+	}
+	if !strings.HasPrefix(m.orq[0], "w1:p0 [vida] ") || !strings.Contains(m.orq[0], "builder-s2") || strings.Contains(m.orq[0], "\n") {
+		t.Fatalf("prompt: %q", m.orq[0])
+	}
+	if p := pendientesOrq(t, m); !strings.Contains(p, "builder-s2") || !strings.Contains(p, "[vida]") {
+		t.Fatalf("the notice is not in the Orchestrator's pending file:\n%s", p)
+	}
+	// Re-recording the Orchestrator on another pane moves where notices go.
+	m.panel("w1:p7", "idle")
+	m.registrarPara("orquestador", "w1:p7", m.transcriptDe("orquestador"), "el Orquestador")
+	m.registrarPara("builder-s3", "w1:p8", m.transcript("c", m.ahora), "la prueba de la página")
+	m.ahora = m.ahora.Add(time.Minute)
+	if _, err := Vigilar(m.e); err != nil || len(m.orq) != 2 || !strings.HasPrefix(m.orq[1], "w1:p7 [vida] ") {
+		t.Fatalf("the Orchestrator's pane is not taken from its record: %q %v", m.orq, err)
+	}
+}
+
+// transcriptDe is the transcript directory a test session was recorded with.
+func (m *mundo) transcriptDe(nombre string) string {
+	m.t.Helper()
+	regs, _ := Leer(m.e)
+	for _, r := range regs {
+		if r.Nombre == nombre {
+			return r.Transcripts
+		}
+	}
+	m.t.Fatalf("no record %s", nombre)
+	return ""
+}
+
+// The Orchestrator's own death, block or stall goes to the Owner, once, in his words; the other
+// findings of that pass wait in the Orchestrator's pending file.
+func TestRutaOrquestadorCaidoVaAlOwner(t *testing.T) {
+	for _, caso := range []string{"gone", "no agent", "stalled", "blocked"} {
+		t.Run(caso, func(t *testing.T) {
+			m := nuevoMundo(t)
+			m.conOrquestador()
+			m.registrarPara("builder-s2", "w1:p1", m.transcript("b", t0), "la verificación automática")
+			m.panel("w1:p1", "idle")
+			switch caso {
+			case "gone":
+				m.quitar("w1:p0")
+			case "no agent":
+				m.quitar("w1:p0")
+				m.herdr.paneles = append(m.herdr.paneles, terminal.PanelEstado{ID: "w1:p0", Estado: "unknown"})
+			case "stalled":
+				m.estado("w1:p0", "working")
+			case "blocked":
+				m.estado("w1:p0", "blocked")
+				if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 0 {
+					t.Fatalf("a short block of the Orchestrator reached the Owner: %q %v", m.avisos, err)
+				}
+			}
+			m.quitar("w1:p1") // and a builder dies in the same pass
+			m.ahora = t0.Add(12 * time.Minute)
+			if _, err := Vigilar(m.e); err != nil {
+				t.Fatal(err)
+			}
+			if len(m.avisos) != 1 || m.avisos[0] != orqCaido {
+				t.Fatalf("Orchestrator %s: Owner got %q, want %q", caso, m.avisos, orqCaido)
+			}
+			if len(m.orq) != 0 {
+				t.Fatalf("a prompt was sent to a stopped Orchestrator: %q", m.orq)
+			}
+			if p := pendientesOrq(t, m); !strings.Contains(p, "builder-s2") {
+				t.Fatalf("the builder's death is lost:\n%s", p)
+			}
+			m.ahora = t0.Add(18 * time.Minute)
+			if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 1 {
+				t.Fatalf("the Owner was told twice: %q %v", m.avisos, err)
+			}
+		})
+	}
+}
+
+// The Orchestrator is blocked (Herdr refuses a prompt to a blocked agent): a notice for it is not
+// lost, it waits in its pending file, and the Owner is not told. Its own block, once longer than
+// 10 minutes, is the Owner's.
+func TestRutaOrquestadorBloqueadoNoPierdeAvisos(t *testing.T) {
+	m := nuevoMundo(t)
+	m.conOrquestador()
+	m.estado("w1:p0", "blocked")
+	m.registrarPara("builder-s2", "w1:p1", m.transcript("b", t0), "la verificación automática")
+	m.panel("w1:p1", "idle")
+	m.ahora = t0.Add(time.Minute)
+	if _, err := Vigilar(m.e); err != nil {
+		t.Fatal(err)
+	}
+	m.quitar("w1:p1")
+	m.ahora = t0.Add(2 * time.Minute)
+	st, err := Vigilar(m.e)
+	if err != nil || len(st) != 1 || len(m.orq) != 0 || len(m.avisos) != 0 {
+		t.Fatalf("want the notice kept for the Orchestrator only: %+v %q %q %v", st, m.orq, m.avisos, err)
+	}
+	if p := pendientesOrq(t, m); !strings.Contains(p, "builder-s2") {
+		t.Fatalf("notice lost:\n%s", p)
+	}
+	m.ahora = t0.Add(5 * time.Minute)
+	if st, _ := Vigilar(m.e); len(st) != 0 {
+		t.Fatalf("the kept notice was given twice: %+v", st)
+	}
+	m.ahora = t0.Add(12 * time.Minute)
+	if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 1 || m.avisos[0] != orqCaido {
+		t.Fatalf("the Orchestrator blocked for more than 10 min did not reach the Owner: %q %v", m.avisos, err)
+	}
+}
+
+// When the Orchestrator cannot be reached (no record named orquestador, or the prompt fails), the
+// notice goes to the Owner, in his words, with one action.
+func TestRutaSinOrquestadorVaAlOwner(t *testing.T) {
+	t.Run("no record", func(t *testing.T) {
+		m := nuevoMundo(t)
+		m.registrarPara("builder-s2", "w1:p1", m.transcript("b", t0), "la verificación automática")
+		m.registrarPara("builder-s3", "w1:p2", m.transcript("c", t0), "la prueba de la página")
+		m.ahora = t0.Add(time.Minute)
+		if _, err := Vigilar(m.e); err != nil {
+			t.Fatal(err)
+		}
+		want := "Se detuvieron 2 trabajos: la verificación automática y la prueba de la página. Abre Herdr y dile al Orquestador «retoma»."
+		if len(m.avisos) != 1 || m.avisos[0] != want {
+			t.Fatalf("Owner got %q, want %q", m.avisos, want)
+		}
+	})
+	t.Run("prompt fails", func(t *testing.T) {
+		m := nuevoMundo(t)
+		m.conOrquestador()
+		m.orqErr = errors.New("herdr: agent_blocked")
+		m.registrarPara("builder-s2", "w1:p1", m.transcript("b", t0), "la verificación automática")
+		m.ahora = t0.Add(time.Minute)
+		if _, err := Vigilar(m.e); err != nil {
+			t.Fatal(err)
+		}
+		want := "Se detuvo 1 trabajo: la verificación automática. Abre Herdr y dile al Orquestador «retoma»."
+		if len(m.avisos) != 1 || m.avisos[0] != want {
+			t.Fatalf("Owner got %q, want %q", m.avisos, want)
+		}
+		m.ahora = t0.Add(6 * time.Minute)
+		if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 1 {
+			t.Fatalf("told twice: %q %v", m.avisos, err)
+		}
+	})
+}
+
+// Atena's rules for every Owner-facing string: no pane id, no path, no command flag, no record
+// name, at most two sentences, exactly one action. Every template, rendered with realistic data
+// through the real paths: boot balloon and terminal line (1 and several), Orchestrator stopped,
+// Orchestrator unreachable (1 and several).
+func TestTextosOwnerCumplenLasReglas(t *testing.T) {
+	var textos []string
+	nombres := []string{"atena-s1", "verificar-s2", "builder-front", "orquestador"}
+	sesiones := func(m *mundo, n int) {
+		frases := []string{"tu conversación con Atena sobre el ticket", "la verificación automática", "la página de inicio que se está construyendo"}
+		for i := 0; i < n; i++ {
+			m.registrarPara(nombres[i], fmt.Sprintf("w47:p6%c", 'A'+i), m.transcript(nombres[i], t0), frases[i])
+		}
+	}
+	for _, n := range []int{1, 3} {
+		m := nuevoMundo(t)
+		sesiones(m, n)
+		m.ahora = t0.Add(time.Hour)
+		m.e.Arranque, m.e.ArranqueID = t0.Add(30*time.Minute), "boot-2"
+		if _, err := RevisarArranque(m.e, false); err != nil {
+			t.Fatal(err)
+		}
+		textos = append(textos, m.avisos...)
+		textos = append(textos, strings.TrimSuffix(pendiente(t, m), "\n"))
+	}
+	for _, n := range []int{1, 3} { // Orchestrator unreachable
+		m := nuevoMundo(t)
+		sesiones(m, n)
+		m.ahora = t0.Add(time.Minute)
+		if _, err := Vigilar(m.e); err != nil {
+			t.Fatal(err)
+		}
+		textos = append(textos, m.avisos...)
+	}
+	{ // Orchestrator stopped
+		m := nuevoMundo(t)
+		m.registrarPara("orquestador", "w47:p9", m.transcript("o", t0), "el Orquestador")
+		m.ahora = t0.Add(time.Minute)
+		if _, err := Vigilar(m.e); err != nil {
+			t.Fatal(err)
+		}
+		textos = append(textos, m.avisos...)
+	}
+	if len(textos) != 7 {
+		t.Fatalf("want 7 rendered Owner texts, got %d: %q", len(textos), textos)
+	}
+	panel, flag := regexp.MustCompile(`w\d+:p`), regexp.MustCompile(`--`)
+	fin := regexp.MustCompile(`[.!?…](\s|$)`)
+	for _, x := range textos {
+		t.Logf("Owner text: %s", x)
+		if panel.MatchString(x) || strings.Contains(x, "/") || flag.MatchString(x) {
+			t.Errorf("pane id, path or flag in an Owner text: %q", x)
+		}
+		for _, n := range nombres {
+			if strings.Contains(x, n) {
+				t.Errorf("record name %q in an Owner text: %q", n, x)
+			}
+		}
+		for _, w := range []string{"registrad", "Detalle", "panel", "sesiones"} {
+			if strings.Contains(x, w) {
+				t.Errorf("%q in an Owner text: %q", w, x)
+			}
+		}
+		if n := len(fin.FindAllString(x, -1)); n > 2 || n == 0 {
+			t.Errorf("%d sentences (at most 2): %q", n, x)
+		}
+		if strings.Count(x, "Abre Herdr") != 1 {
+			t.Errorf("not exactly one action: %q", x)
+		}
+	}
+}
+
+// The phrase for the Owner is checked when recorded: no pane id, no path, no flag, one phrase.
+// Without one, the purpose stands in; a purpose that breaks the rules is replaced by a plain phrase.
+func TestParaOwner(t *testing.T) {
+	m := nuevoMundo(t)
+	for _, mala := range []string{"el panel w47:p6C", "el repo /home/x", "corre --forzar", "Dos frases. Aquí", "¿qué?", strings.Repeat("a", 121)} {
+		if err := Registrar(m.e, Registro{Nombre: "x", Panel: "w1:p1", Transcripts: "/x", ParaOwner: mala}); err == nil {
+			t.Errorf("phrase for the Owner %q accepted", mala)
+		}
+	}
+	m.registrarPara("con-frase", "w1:p1", m.transcript("a", t0), "la verificación automática")
+	if err := Registrar(m.e, Registro{Nombre: "sin-frase", Panel: "w1:p2", Proposito: "el resumen del día", Transcripts: m.transcript("b", t0)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Registrar(m.e, Registro{Nombre: "proposito-tecnico", Panel: "w1:p3", Proposito: "run /tmp/x --forzar", Transcripts: m.transcript("c", t0)}); err != nil {
+		t.Fatal(err)
+	}
+	m.ahora = t0.Add(time.Hour)
+	m.e.Arranque, m.e.ArranqueID = t0.Add(30*time.Minute), "boot-2"
+	if _, err := RevisarArranque(m.e, false); err != nil {
+		t.Fatal(err)
+	}
+	want := "Se cortaron 3 trabajos por el apagado: la verificación automática, un trabajo sin descripción y el resumen del día. Abre Herdr y dile al Orquestador «retoma»."
+	if len(m.avisos) != 1 || m.avisos[0] != want {
+		t.Fatalf("got %q\nwant %q", m.avisos, want)
+	}
+	regs, _ := Leer(m.e)
+	if regs[0].ParaOwner != "la verificación automática" {
+		t.Fatalf("phrase not kept in the record: %+v", regs[0])
 	}
 }
