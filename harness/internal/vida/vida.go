@@ -93,7 +93,18 @@ type Registro struct {
 	BloqueoAvisado bool      `json:"block_notified,omitempty"`
 	// NoVolvio is the boot id of the last boot check that reported it missing: it is pending.
 	NoVolvio string `json:"missing_at_boot,omitempty"`
+	// NoVolvioComo is how it was missing (FaltaSinPanel, FaltaSinAgente, FaltaCallado, FaltaHerdr):
+	// for the Orchestrator, it picks the Owner's action at boot.
+	NoVolvioComo string `json:"missing_how,omitempty"`
 }
+
+// How a session was missing at boot.
+const (
+	FaltaHerdr     = "herdr unreadable"
+	FaltaSinPanel  = "pane gone"
+	FaltaSinAgente = "no agent"
+	FaltaCallado   = "agent silent" // its pane holds an agent that has not written since the boot
+)
 
 // Herdr is the only thing vida asks the multiplexer: its panes, with agent and status.
 type Herdr interface {
@@ -194,7 +205,7 @@ func Registrar(e Entorno, r Registro) error {
 		r.Lanzado = ahora
 	}
 	// A session recorded again starts clean: no notice given, not pending.
-	r.Visto, r.AtascoAvisado, r.CaidaAvisada, r.BloqueadoDesde, r.BloqueoAvisado, r.NoVolvio = ahora, time.Time{}, time.Time{}, time.Time{}, false, ""
+	r.Visto, r.AtascoAvisado, r.CaidaAvisada, r.BloqueadoDesde, r.BloqueoAvisado, r.NoVolvio, r.NoVolvioComo = ahora, time.Time{}, time.Time{}, time.Time{}, false, "", ""
 	soltar, err := e.bloquear()
 	if err != nil {
 		return err
@@ -281,11 +292,72 @@ const (
 )
 
 // TextoArranque: sessions cut by a shutdown. The balloon, and after "Cthulhu: " the terminal line.
-func TextoArranque(frases []string) string {
-	if len(frases) == 1 {
-		return fmt.Sprintf("Se cortó 1 trabajo por el apagado: %s. %s", frases[0], accionOrquestador)
+// The action is keyed on whether the Orchestrator came back: back, the Owner tells it «retoma»;
+// not back, the step that brings it back. frases leaves the Orchestrator out when it is not back
+// (the second clause names it); empty, it is the only one cut.
+func TextoArranque(frases []string, orq EstadoOrquestador) string {
+	corte := ""
+	switch len(frases) {
+	case 0:
+	case 1:
+		corte = "Se cortó 1 trabajo por el apagado: " + frases[0]
+	default:
+		corte = fmt.Sprintf("Se cortaron %d trabajos por el apagado: %s", len(frases), listar(frases))
 	}
-	return fmt.Sprintf("Se cortaron %d trabajos por el apagado: %s. %s", len(frases), listar(frases), accionOrquestador)
+	switch {
+	case orq == OrquestadorVivo:
+		return corte + ". " + accionOrquestador
+	case corte == "" && orq == OrquestadorSinAgente:
+		return "El Orquestador se cortó por el apagado. " + accionSinAgente
+	case corte == "":
+		return "El Orquestador se cortó por el apagado junto con su pestaña. " + accionSinPanel
+	case orq == OrquestadorSinAgente:
+		return corte + "; el Orquestador también se cortó. " + accionSinAgente
+	}
+	return corte + "; el Orquestador también se cortó junto con su pestaña. " + accionSinPanel
+}
+
+// estadoArranque is where the last boot check left the Orchestrator: back (or recorded again since),
+// its pane with no agent, or its pane gone. No record, or an unreadable one, reads as pane gone. An
+// agent in its pane that has not written since the boot can still be talked to.
+func estadoArranque(regs []Registro) EstadoOrquestador {
+	for _, r := range regs {
+		if r.Nombre != NombreOrquestador {
+			continue
+		}
+		switch {
+		case !legible(r):
+			return OrquestadorSinPanel
+		case r.NoVolvio == "", r.NoVolvioComo == FaltaCallado:
+			return OrquestadorVivo
+		case r.NoVolvioComo == FaltaSinAgente:
+			return OrquestadorSinAgente
+		}
+		return OrquestadorSinPanel
+	}
+	return OrquestadorSinPanel
+}
+
+// textoArranque is the Owner's boot text for the records as the last boot check left them: those it
+// reported and any unreadable one. "" when none is pending.
+func textoArranque(regs []Registro) string {
+	orq := estadoArranque(regs)
+	var fs []string
+	pendientes := 0
+	for _, r := range regs {
+		if r.NoVolvio == "" && legible(r) {
+			continue
+		}
+		pendientes++
+		if r.Nombre == NombreOrquestador && orq != OrquestadorVivo {
+			continue // named by the action's clause
+		}
+		fs = append(fs, frase(r))
+	}
+	if pendientes == 0 {
+		return ""
+	}
+	return TextoArranque(fs, orq)
 }
 
 // TextoSinOrquestador: sessions stopped while the Orchestrator could not be told. The action is
@@ -335,19 +407,14 @@ func (e Entorno) escribirPendiente(crear bool) error {
 	if err != nil {
 		return err
 	}
-	var fs []string
-	for _, r := range regs {
-		if r.NoVolvio != "" || !legible(r) {
-			fs = append(fs, frase(r))
-		}
-	}
-	if len(fs) == 0 {
+	texto := textoArranque(regs)
+	if texto == "" {
 		if err := os.Remove(ruta); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		return nil
 	}
-	return escribirAtomico(ruta, []byte("Cthulhu: "+TextoArranque(fs)+"\n"))
+	return escribirAtomico(ruta, []byte("Cthulhu: "+texto+"\n"))
 }
 
 // Leer returns the records, by name. An unreadable record is kept with an empty pane, so the
@@ -431,25 +498,25 @@ func hora(t time.Time) string {
 	return t.Local().Format("2006-01-02 15:04:05")
 }
 
-// noVolvio says why a recorded session is not alive after this boot ("" if it came back): its pane
-// must exist with an agent, and its transcript must have been written after both its record's
-// last-seen time and the boot.
-func noVolvio(e Entorno, v Vista, errH error) string {
+// noVolvio says why a recorded session is not alive after this boot ("" if it came back), and how
+// it is missing (a Falta value): its pane must exist with an agent, and its transcript must have
+// been written after both its record's last-seen time and the boot.
+func noVolvio(e Entorno, v Vista, errH error) (string, string) {
 	ref := v.Registro.Visto
 	if e.Arranque.After(ref) {
 		ref = e.Arranque
 	}
 	switch {
 	case errH != nil:
-		return "Herdr could not be read: " + errH.Error()
+		return "Herdr could not be read: " + errH.Error(), FaltaHerdr
 	case v.Panel == nil:
-		return "pane " + v.Registro.Panel + " is gone"
+		return "pane " + v.Registro.Panel + " is gone", FaltaSinPanel
 	case v.Panel.Agente == "":
-		return "pane " + v.Registro.Panel + " has no agent"
+		return "pane " + v.Registro.Panel + " has no agent", FaltaSinAgente
 	case !v.Ultima.After(ref):
-		return fmt.Sprintf("transcript not written since %s (last write %s)", hora(ref), hora(v.Ultima))
+		return fmt.Sprintf("transcript not written since %s (last write %s)", hora(ref), hora(v.Ultima)), FaltaCallado
 	}
-	return ""
+	return "", ""
 }
 
 // RevisarArranque compares the records with reality, once per boot (forzar runs it again). When
@@ -473,41 +540,40 @@ func RevisarArranque(e Entorno, forzar bool) (Informe, error) {
 		return inf, err
 	}
 	inf.Registrados, inf.HerdrErr = len(vs), errH
+	// Each record says whether this report names it, and how (pending until recorded again or
+	// closed); the Owner's text is made from the records so marked, as the terminal line is.
 	var volvieron []Vista
-	for _, v := range vs {
-		if m := noVolvio(e, v, errH); m != "" {
-			inf.NoVolvieron = append(inf.NoVolvieron, Hallazgo{Registro: v.Registro, Motivo: m})
+	regs := make([]Registro, len(vs))
+	for i, v := range vs {
+		r := v.Registro
+		m, como := noVolvio(e, v, errH)
+		if m != "" {
+			inf.NoVolvieron = append(inf.NoVolvieron, Hallazgo{Registro: r, Motivo: m})
 		} else {
 			volvieron = append(volvieron, v)
 		}
-	}
-	if n := len(inf.NoVolvieron); n > 0 {
-		fs := make([]string, n)
-		for i, h := range inf.NoVolvieron {
-			fs[i] = frase(h.Registro)
+		if legible(r) {
+			r.NoVolvio, r.NoVolvioComo = "", ""
+			if m != "" {
+				r.NoVolvio, r.NoVolvioComo = e.ArranqueID, como
+			}
 		}
-		inf.AvisoErr = e.Avisar(TextoArranque(fs))
+		regs[i] = r
+	}
+	if len(inf.NoVolvieron) > 0 {
+		inf.AvisoErr = e.Avisar(textoArranque(regs))
 	}
 	if err := escribirAtomico(inf.Reporte, []byte(reporteArranque(e, inf, volvieron))); err != nil {
 		return inf, err
 	}
-	// Each record says whether this report names it (pending until recorded again or closed) and,
-	// once the Owner was told, that its death was notified, so the watch does not repeat it.
-	falta := map[string]bool{}
-	for _, h := range inf.NoVolvieron {
-		falta[h.Registro.Nombre] = true
-	}
-	for _, v := range vs {
-		r := v.Registro
+	// Once the Owner was told, each missing record notes its death was notified, so the watch does
+	// not repeat it.
+	for _, r := range regs {
 		if !legible(r) {
 			continue
 		}
-		r.NoVolvio = ""
-		if falta[r.Nombre] {
-			r.NoVolvio = e.ArranqueID
-			if inf.AvisoErr == nil && r.CaidaAvisada.IsZero() {
-				r.CaidaAvisada = e.Ahora()
-			}
+		if r.NoVolvio != "" && inf.AvisoErr == nil && r.CaidaAvisada.IsZero() {
+			r.CaidaAvisada = e.Ahora()
 		}
 		if err := e.guardar(r); err != nil {
 			return inf, err
