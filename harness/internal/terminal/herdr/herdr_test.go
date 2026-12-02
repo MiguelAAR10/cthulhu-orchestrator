@@ -115,3 +115,28 @@ func TestTiempoVencidoEsDesconocido(t *testing.T) {
 		t.Fatalf("%v %v", v, err)
 	}
 }
+
+// Paneles reads `herdr pane list`: id, agent, agent status and cwd of every pane, nothing else.
+func TestPanelesLeePaneList(t *testing.T) {
+	g := &guion{resp: func(a []string) ([]byte, error) {
+		if strings.Join(a, " ") != "pane list" {
+			return nil, errors.New("inesperado")
+		}
+		return []byte(`{"id":"cli:pane:list","result":{"panes":[` +
+			`{"agent":"claude","agent_status":"working","cwd":"/w/a","pane_id":"w47:p6R","tab_id":"w47:t6J"},` +
+			`{"agent_status":"unknown","cwd":"/w/b","pane_id":"w47:p3B"}]}}`), nil
+	}}
+	ps, err := g.driver(nil).Paneles(context.Background())
+	want := []terminal.PanelEstado{{ID: "w47:p6R", Agente: "claude", Estado: "working", Cwd: "/w/a"}, {ID: "w47:p3B", Estado: "unknown", Cwd: "/w/b"}}
+	if err != nil || !slices.Equal(ps, want) {
+		t.Fatalf("%+v %v", ps, err)
+	}
+	g.resp = func([]string) ([]byte, error) { return nil, errors.New("herdr pane list: connection refused") }
+	if _, err := g.driver(nil).Paneles(context.Background()); err == nil {
+		t.Fatal("an unreachable herdr reads as zero panes without an error")
+	}
+	g.resp = func([]string) ([]byte, error) { return []byte(`no json`), nil }
+	if _, err := g.driver(nil).Paneles(context.Background()); err == nil {
+		t.Fatal("an unreadable answer reads as zero panes without an error")
+	}
+}
