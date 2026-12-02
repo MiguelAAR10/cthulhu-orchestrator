@@ -138,3 +138,81 @@ func TestVerificarEntregaLlamadaErronea(t *testing.T) {
 		}
 	}
 }
+
+// TestVerificarEntregaNombraElCorpus: the receipt names the corpus it ran by its git tree hash, says
+// whether the delivery's own copy (the one TestCorpus runs inside go test) is the same tree, and lists
+// every corpus file and corpus.tsv row the delivery changed against its base (Atena, condition 3).
+func TestVerificarEntregaNombraElCorpus(t *testing.T) {
+	for _, h := range []string{"bash", "git", "go"} {
+		if _, err := exec.LookPath(h); err != nil {
+			t.Skipf("%s not on PATH", h)
+		}
+	}
+	wt, _ := worktreeFalso(t)
+	git := []string{"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
+	gitOK := func(args ...string) string {
+		t.Helper()
+		out, code := ejecutar(t, wt, git, "git", args...)
+		if code != 0 {
+			t.Fatalf("git %v: %s", args, out)
+		}
+		return strings.TrimSpace(out)
+	}
+	dir := filepath.Join(wt, "harness/testdata/corpus")
+	escribir(t, filepath.Join(dir, "x.md"), "# a ticket\n")
+	escribir(t, filepath.Join(dir, "corpus.tsv"), "file\tcheck\tready\tcanvas_flag\tmust_show\nx.md\t0\t0\tno\t-\n")
+	gitOK("add", ".")
+	gitOK("commit", "-q", "-m", "the base corpus")
+	gitOK("branch", "fake/base")
+	// The delivery weakens x.md's expectation and adds a case.
+	escribir(t, filepath.Join(dir, "y.md"), "# another ticket\n")
+	escribir(t, filepath.Join(dir, "corpus.tsv"), "file\tcheck\tready\tcanvas_flag\tmust_show\nx.md\t1\t1\tno\t-\ny.md\t0\t0\tno\t-\n")
+	gitOK("add", ".")
+	gitOK("commit", "-q", "-m", "the delivery changes the corpus")
+	arbol := gitOK("rev-parse", "HEAD:harness/testdata/corpus")
+
+	script := filepath.Join(repoRaiz(t), "scripts/verificar-entrega.sh")
+	recibo := func(base string) string {
+		t.Helper()
+		salida := filepath.Join(t.TempDir(), "verificaciones")
+		env := []string{"VERIFICAR_SALIDA=" + salida, "VERIFICAR_CORPUS=" + dir}
+		out, code := ejecutar(t, t.TempDir(), env, "bash", script, wt, "--base", base)
+		if code != 1 {
+			t.Fatalf("--base %s: exit %d, want 1 (the fake orq fails)\n%s", base, code, out)
+		}
+		rs, _ := filepath.Glob(filepath.Join(salida, "*", "recibo.md"))
+		if len(rs) != 1 {
+			t.Fatalf("--base %s: want one recibo.md, got %v\n%s", base, rs, out)
+		}
+		b, err := os.ReadFile(rs[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	r := recibo("fake/base")
+	for _, want := range []string{
+		"tree `" + arbol + "`",
+		"same tree as the corpus this script ran",
+		"git diff fake/base...HEAD -- harness/testdata/corpus",
+		"M harness/testdata/corpus/corpus.tsv",
+		"A harness/testdata/corpus/y.md",
+		"-x.md\t0\t0\tno\t-",
+		"+x.md\t1\t1\tno\t-",
+		"+y.md\t0\t0\tno\t-",
+	} {
+		if !strings.Contains(r, want) {
+			t.Errorf("receipt with --base fake/base lacks %q:\n%s", want, r)
+		}
+	}
+
+	// Against its own branch the delivery changed nothing in the corpus, and the receipt says so.
+	r = recibo("fake/rama")
+	if !strings.Contains(r, "tree `"+arbol+"`") || !strings.Contains(r, "The delivery changed nothing in the corpus") {
+		t.Errorf("receipt with --base fake/rama lacks the tree or \"changed nothing\":\n%s", r)
+	}
+	if strings.Contains(r, "+x.md") || strings.Contains(r, "A harness/testdata/corpus/y.md") {
+		t.Errorf("receipt with --base fake/rama lists changes:\n%s", r)
+	}
+}
