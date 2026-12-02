@@ -39,38 +39,40 @@ func enPagina(t *testing.T, html string, quien string, xs ...string) {
 	}
 }
 
-// A slice draft renders every section a slice shows, "Te toca" first, the Given/When/Then highlighted.
+// A slice draft renders every section a slice shows, under plain Spanish labels, never the format's
+// jargon (FR, NFR, C4, ADR, Trade-offs). "Te toca" comes first, then the value, then what the Owner
+// can do, how he tries it and what stays out; the Given/When/Then becomes Dado/Cuando/Entonces.
 func TestCanvasSliceRendersEverySection(t *testing.T) {
 	html, out, code := canvasDe(t, ejemploTicket(t))
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	enPagina(t, html, "slice",
-		"<!DOCTYPE html>", `lang="es"`,
+	orden := []string{
 		"Te toca: aprobar o pedir cambios",
 		"orq status lists the tickets waiting for the Owner", // the title
-		// Type and value
-		"Valor", "so no approved idea sits unnoticed for a day",
-		// Acceptance criterion, Given/When/Then highlighted
-		"Criterio de aceptación", "03 marked", `class="gwt"`,
-		// FR, NFR, Flow
-		"Requisitos funcionales", "FR1", "FR3",
-		"Requisitos no funcionales", "NFR1 (performance)", "NFR2 (no Herdr)",
-		"Flujo", "The Owner runs", "approved ones are counted",
-		// Trade-offs, as a table
-		"Trade-offs", "<table", "Keep an index in .orq", "a second truth that drifts",
-		// Out of scope
-		"Fuera de alcance", "Approving from the status command",
-		// ADR
-		"ADR", "accepted", "reuses the ticket check; no index",
-		"past about 1,000 tickets an index may be needed",
-	)
-	if n := strings.Count(html, `class="gwt"`); n < 3 {
-		t.Errorf("Given/When/Then: %d highlighted words, want 3", n)
+		"Para qué sirve", "so no approved idea sits unnoticed for a day", // Type and value
+		"Qué vas a poder hacer", "prints one line per", "folder prints", // Functional requirements
+		"Cómo lo pruebas", ">Dado<", "tickets 01 (approved)", ">Cuando<", "the Owner runs", ">Entonces<", "03 marked", // Acceptance criterion
+		"Qué queda fuera", "Approving from the status command", // Out of scope
+		"Qué tan bien debe funcionar", "100 tickets add under 50 ms", "works in a plain Claude Code terminal", // NFR
+		"Paso a paso", "The Owner runs", "approved ones are counted", // Flow
+		"Opciones que se pesaron", "<table", "A favor", "En contra", "Keep an index in .orq", "a second truth that drifts", "elegida", "descartada", // Trade-offs
+		"Decisión registrada", "aceptada", "reuses the ticket check; no index", "past about 1,000 tickets an index may be needed", // ADR
 	}
-	toca, valor := strings.Index(html, "Te toca"), strings.Index(html, "so no approved idea")
-	if toca < 0 || valor < 0 || toca > valor {
-		t.Errorf("\"Te toca\" must come before the value (at %d, value at %d)", toca, valor)
+	enPagina(t, html, "slice", append([]string{"<!DOCTYPE html>", `lang="es"`}, orden...)...)
+	cuerpo := html[strings.Index(html, "<body"):]
+	for i := 1; i < len(orden); i++ {
+		if a, b := strings.Index(cuerpo, orden[i-1]), strings.Index(cuerpo, orden[i]); a >= 0 && b >= 0 && a > b {
+			t.Errorf("%q must come before %q", orden[i-1], orden[i])
+		}
+	}
+	for _, jerga := range []string{">FR1", "FR1:", "NFR1", "Requisitos funcionales", "Requisitos no funcionales", ">Trade-offs<", ">ADR", ">Option<", ">Against<"} {
+		if strings.Contains(cuerpo, jerga) {
+			t.Errorf("the page shows the format's jargon %q", jerga)
+		}
+	}
+	if n := strings.Count(html, `class="gwt"`); n < 3 {
+		t.Errorf("Dado/Cuando/Entonces: %d marked, want 3", n)
 	}
 	if strings.Contains(html, `id="c4"`) {
 		t.Error("a slice shows no C4 section of its own; C4 is for a project")
@@ -86,7 +88,7 @@ func TestCanvasDraftListsOpenQuestions(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	enPagina(t, html, "incomplete draft", "Te toca: aprobar o pedir cambios", "Preguntas abiertas", "Flujo")
+	enPagina(t, html, "incomplete draft", "Te toca: aprobar o pedir cambios", "Preguntas abiertas", "Paso a paso")
 }
 
 // A fix gets no canvas: exit 1, a clear message, no file.
@@ -111,7 +113,7 @@ func TestCanvasProjectShowsC4(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	enPagina(t, html, "project", `id="c4"`, "Servicios", "status-api, ticket-reader", "Stack", "Go 1.23, SQLite",
+	enPagina(t, html, "project", `id="c4"`, "Piezas y tecnología", "Servicios", "status-api, ticket-reader", "Tecnología", "Go 1.23, SQLite",
 		"Owner → orq CLI → project files.")
 }
 
