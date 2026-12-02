@@ -216,6 +216,9 @@ type Config struct {
 	Modelos Modelos `json:"modelos"`
 	// Owner is who may approve a ticket (orq2 only).
 	Owner string `json:"owner,omitempty"`
+	// Idioma is the Owner's language, es or en: what /cthulhu writes into a new ticket (orq2 only).
+	// A ticket says its own language; the page and the check read the ticket, never this key.
+	Idioma string `json:"idioma,omitempty"`
 
 	origen   map[string]string // clave con puntos → de dónde salió
 	archivos []Archivo
@@ -263,7 +266,54 @@ func Defecto() Config {
 		Alertas:  Alertas{SinProgresoMin: 30},
 		Modelos:  modelosDefecto(),
 		Owner:    OwnerDefecto,
+		Idioma:   IdiomaDefecto,
 	}
+}
+
+// Idiomas are the Owner's languages a ticket may be written in.
+var Idiomas = []string{"es", "en"}
+
+// IdiomaDefecto is the Owner's language when no file names one.
+const IdiomaDefecto = "es"
+
+// Idioma is the Owner's language, from the user and project layers (the project wins).
+func Idioma(root string) (string, error) {
+	rutas := []string{RutaUsuario()}
+	if root != "" {
+		rutas = append(rutas, RutaProyecto(root))
+	}
+	return IdiomaDe(rutas...)
+}
+
+// IdiomaDe reads only the idioma field of each file, in order, as OwnerDe reads owner.
+func IdiomaDe(rutas ...string) (string, error) {
+	idioma := IdiomaDefecto
+	for _, ruta := range rutas {
+		raw, err := os.ReadFile(ruta)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("config: no se pudo leer %s: %w", ruta, err)
+		}
+		var capa struct {
+			Idioma *string `json:"idioma"`
+		}
+		if err := json.Unmarshal(raw, &capa); err != nil {
+			return "", fmt.Errorf("config: %s: %w", ruta, err)
+		}
+		if capa.Idioma == nil {
+			continue
+		}
+		if idioma = *capa.Idioma; !slices.Contains(Idiomas, idioma) {
+			return "", fmt.Errorf("config: %s: %s", ruta, errIdioma(idioma))
+		}
+	}
+	return idioma, nil
+}
+
+func errIdioma(v string) string {
+	return fmt.Sprintf("idioma %q no es es ni en; es el idioma del Owner, el que /cthulhu escribe en un ticket nuevo", v)
 }
 
 // OwnerDefecto is the Owner when no file names one.
@@ -326,7 +376,7 @@ func Cargar(root string) (Config, error) {
 	return CargarDe(rutas...)
 }
 
-// esquemaOrq es el esquema de Config como lo leía orq 1.0.0: sin carpetas, modelos ni owner, que DisallowUnknownFields
+// esquemaOrq es el esquema de Config como lo leía orq 1.0.0: sin carpetas, modelos, owner ni idioma, que DisallowUnknownFields
 // rechaza. El tipo local se llama Config para que los errores de JSON digan lo mismo que 1.0.0.
 func esquemaOrq() any {
 	type Config struct {
@@ -363,7 +413,7 @@ func CargarDe(rutas ...string) (Config, error) {
 		// Primero contra el esquema: un campo desconocido es un error, no se ignora.
 		var esquema any = &Config{}
 		if !identidad.EsOrq2() {
-			esquema = esquemaOrq() // carpetas, modelos y owner son solo de orq2: bajo orq se rechazan como en 1.0.0
+			esquema = esquemaOrq() // carpetas, modelos, owner e idioma son solo de orq2: bajo orq se rechazan como en 1.0.0
 		}
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
@@ -554,6 +604,9 @@ func (c Config) validar() error {
 	if strings.TrimSpace(c.Owner) == "" {
 		return errors.New("owner vacío: es quien aprueba un ticket")
 	}
+	if !slices.Contains(Idiomas, c.Idioma) {
+		return errors.New(errIdioma(c.Idioma))
+	}
 	if m := c.Skills.Minimo; m != nil && (*m < 0 || *m > 1) {
 		return fmt.Errorf("skills.minimo debe estar entre 0 y 1, no %v", *m)
 	}
@@ -685,6 +738,7 @@ func (c Config) Lineas() []Linea {
 	delete(m, "modelos")
 	if !identidad.EsOrq2() {
 		delete(m, "owner") // orq2 only: config ver under orq stays as in 1.0.0
+		delete(m, "idioma")
 	}
 	var out []Linea
 	var andar func(m map[string]any, prefijo string)

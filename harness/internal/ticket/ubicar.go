@@ -27,7 +27,7 @@ const seccionTitulo = "#"
 const seccionTicket = "Ticket"
 
 // rotulos are the field labels the page shows as its own labels or chips, never as ticket text.
-var rotulos = []string{"type", "value", "class", "status", "context", "decision", "consequences", "services", "stack"}
+var rotulos = []string{"type", "value", "class", "language", "status", "context", "decision", "consequences", "services", "stack"}
 
 var (
 	// a word: letters and digits, or one symbol outside ASCII (an emoji, a circled letter, an arrow),
@@ -122,14 +122,15 @@ func masAllaDelNombre(titulo, sec string) []string {
 
 // flujo is the words the page shows of one section, in order; a place accounts for one line only.
 type flujo struct {
-	ws    []string
-	usado []bool
+	ws       []string
+	usado    []bool
+	palabras map[string]string // the format's words as the page shows them, in its language
 }
 
 // nuevoFlujo reads the HTML fragments that carry ticket text, without the page's own labels. A
 // fragment ends with an empty word, so no line is matched across two of them.
-func nuevoFlujo(fragmentos []string) *flujo {
-	f := &flujo{}
+func nuevoFlujo(fragmentos []string, palabras map[string]string) *flujo {
+	f := &flujo{palabras: palabras}
 	for _, h := range fragmentos {
 		h = etiquetaTag.ReplaceAllString(rotuloPagina.ReplaceAllString(h, " "), " ")
 		f.ws = append(append(f.ws, palabrasDe(html.UnescapeString(h))...), "")
@@ -160,7 +161,7 @@ func (f *flujo) tomar(ws []string) bool {
 				j++
 				continue
 			}
-			es, ok := palabras[w]
+			es, ok := f.palabras[w]
 			if !ok {
 				j = -1
 				break
@@ -225,13 +226,13 @@ func seccionesDe(ls []string) (sec []string, coment []bool, limpia []string) {
 // they are on the page as written; a comment or an invisible character never, as the page renders
 // neither. Each comes with the neighbouring lines that carry no letter or digit (a `<!--`, a `-->`, a
 // fence), so the text reads as written, and invisible characters are written as ⟨U+XXXX⟩.
-func sinUbicar(texto string, mostrado map[string][]string) []Suelta {
+func sinUbicar(texto string, mostrado map[string][]string, palabras map[string]string) []Suelta {
 	ls := lineas(texto)
 	st := enStatus(ls)
 	sec, coment, limpia := seccionesDe(ls)
 	flujos, planos := map[string]*flujo{}, map[string]string{}
 	for k, fs := range mostrado {
-		flujos[k], planos[k] = nuevoFlujo(fs), plano(fs)
+		flujos[k], planos[k] = nuevoFlujo(fs, palabras), plano(fs)
 	}
 	suelta := make([]bool, len(ls))
 	palabrasL := make([][]string, len(ls))

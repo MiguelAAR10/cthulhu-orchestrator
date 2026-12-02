@@ -23,6 +23,12 @@ func ejemploTicketES(t *testing.T) string {
 	return string(raw)
 }
 
+// ejemploTicketEN is the example written before S1e, in English, with its Language field.
+func ejemploTicketEN(t *testing.T) string {
+	t.Helper()
+	return cambiar(t, ejemploTicket(t), "Type: feature\n", "Type: feature\nLanguage: en\n")
+}
+
 // conIdioma points the user config at a file that sets idioma (and nothing else).
 func conIdioma(t *testing.T, idioma string) {
 	t.Helper()
@@ -59,7 +65,7 @@ func TestS1eLabelsFollowTheTicket(t *testing.T) {
 	sinEtiquetas(t, page, "es", etiquetasEN)
 	enPagina(t, page, "es", "<b>idioma</b>es")
 
-	page, out, code = canvasDe(t, ejemploTicket(t))
+	page, out, code = canvasDe(t, ejemploTicketEN(t))
 	if code != 0 {
 		t.Fatalf("en: canvas exit %d\n%s", code, out)
 	}
@@ -77,7 +83,7 @@ func TestS1eConfigNeverBreaksATicket(t *testing.T) {
 		labels, otras  []string
 	}{
 		{"en", "es", ejemploTicketES(t), etiquetasES, etiquetasEN},
-		{"es", "en", ejemploTicket(t), etiquetasEN, etiquetasES},
+		{"es", "en", ejemploTicketEN(t), etiquetasEN, etiquetasES},
 	} {
 		conIdioma(t, c.config)
 		quien := "config " + c.config + ", ticket " + c.ticket
@@ -119,7 +125,7 @@ func TestS1eUnknownLanguageFails(t *testing.T) {
 func TestS1eMissingLanguageWarns(t *testing.T) {
 	body := cambiar(t, ejemploTicketES(t), "Language: es\n", "")
 	out, code := checkTicket(t, body)
-	if code != 0 || !strings.Contains(out, "warning: Type and value:") || !strings.Contains(out, "Language") {
+	if code != 0 || !strings.Contains(out, "warning: Language:") || !strings.Contains(out, "`Language: es|en`") {
 		t.Errorf("missing Language: exit %d, want 0 and a warning\n%s", code, out)
 	}
 	aprobado := aprobar(t, body, "Miguel")
@@ -157,7 +163,7 @@ func TestS1eLanguageIsCoveredByTheRevision(t *testing.T) {
 // A clean ticket raises no flag on the page, in either language: the Language line is placed (the
 // chip), nothing goes to Te toca, and every line the revision covers is on the page.
 func TestS1eCleanTicketFlagsNothingInEitherLanguage(t *testing.T) {
-	for nombre, body := range map[string]string{"es": ejemploTicketES(t), "en": ejemploTicket(t)} {
+	for nombre, body := range map[string]string{"es": ejemploTicketES(t), "en": ejemploTicketEN(t)} {
 		for estado, b := range map[string]string{"draft": body, "approved": aprobar(t, body, "Miguel")} {
 			perdidas, enCaja, page := sinMostrar(t, b)
 			toca, _ := tocaYResto(t, page)
@@ -170,7 +176,7 @@ func TestS1eCleanTicketFlagsNothingInEitherLanguage(t *testing.T) {
 
 // Hidden text is flagged in English too, as written and escaped; same ticket and time, same bytes.
 func TestS1eEnglishPageEscapesFlagsAndIsDeterministic(t *testing.T) {
-	body := cambiar(t, ejemploTicket(t), "## Out of scope\n", "## Out of scope\n<!-- <script>alert(1)</script> -->\n")
+	body := cambiar(t, ejemploTicketEN(t), "## Out of scope\n", "## Out of scope\n<!-- <script>alert(1)</script> -->\n")
 	page, _, _ := canvasDe(t, body)
 	toca, resto := tocaYResto(t, page)
 	if strings.Contains(page, "<script>") || !strings.Contains(toca, "&lt;script&gt;") {
@@ -179,9 +185,11 @@ func TestS1eEnglishPageEscapesFlagsAndIsDeterministic(t *testing.T) {
 	if !strings.Contains(toca, "could not place") || strings.Contains(resto, "<script") {
 		t.Errorf("en: Te toca does not flag the text in English")
 	}
-	a, _, _ := canvasDe(t, ejemploTicket(t))
-	b, _, _ := canvasDe(t, ejemploTicket(t))
-	if a == "" || a != b {
+	t.Setenv("SOURCE_DATE_EPOCH", epochCanvas)
+	ruta := escribirTicket(t, ejemploTicketEN(t))
+	a, _, _ := run(t, "ticket", "canvas", ruta)
+	b, _, _ := run(t, "ticket", "canvas", ruta)
+	if !strings.Contains(a, `<html lang="en">`) || a != b {
 		t.Error("en: the same ticket at the same time gives different bytes")
 	}
 }
@@ -195,7 +203,7 @@ func TestS1eLanguageHeuristicWarnsOnly(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "warning: Acceptance criterion:") || !strings.Contains(out, "warning: Functional requirements:") {
 		t.Errorf("Spanish sections under en: exit %d, want 0 and warnings\n%s", code, out)
 	}
-	for nombre, b := range map[string]string{"es": ejemploTicketES(t), "en": ejemploTicket(t)} {
+	for nombre, b := range map[string]string{"es": ejemploTicketES(t), "en": ejemploTicketEN(t)} {
 		if out, code := checkTicket(t, b); code != 0 || strings.Contains(out, "reads like") {
 			t.Errorf("%s example: exit %d, a false language warning\n%s", nombre, code, out)
 		}

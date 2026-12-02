@@ -2,7 +2,6 @@
 
 ## Type and value
 Type: feature
-Language: en
 Value: the Owner sees in one command which tickets wait for their "aprobado", so no approved idea sits unnoticed for a day (today the Owner asks the agent, which reads every file by hand).
 
 ## Functional requirements
