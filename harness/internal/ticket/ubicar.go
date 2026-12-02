@@ -39,18 +39,40 @@ func palabrasDe(s string) []string {
 	return out
 }
 
-// palabrasDeLinea are the words of a raw line the page must show. A heading of the format is shown as
-// its Spanish label; a list marker, a field label (Type:, Context:, ### Decision) and a requirement id
-// (FR1) are replaced by the page's own labels.
+// palabrasDeLinea are the words of a raw line the page must show. The name of a format heading is
+// shown as its Spanish label, never what follows the name; a list marker, a field label (Type:,
+// Context:, ### Decision) and a requirement id (FR1) are replaced by the page's own labels.
 func palabrasDeLinea(l string) []string {
-	if m := h2.FindStringSubmatch(l); m != nil && !strings.HasPrefix(l, "###") && cual(m[1]) != "" {
-		return nil
+	if m := h2.FindStringSubmatch(l); m != nil && !strings.HasPrefix(l, "###") {
+		if sec := cual(m[1]); sec != "" {
+			return masAllaDelNombre(m[1], sec)
+		}
 	}
 	l = vineta.ReplaceAllString(l, "")
 	if _, v, ok := etiqueta(l, rotulos); ok {
 		l = v
 	}
 	return palabrasDe(idSolo.ReplaceAllString(strings.TrimSpace(l), ""))
+}
+
+// masAllaDelNombre are the words of a heading of section sec after its name: `## Flow`, `## 3. Flow`
+// and `## Acceptance criteria` give none, `## Flow HIDDEN…` gives the rest. cual reads a heading
+// normalized to ASCII, so the words are read again as written, in any script: a heading whose words do
+// not start with one of the section's names gives them all.
+func masAllaDelNombre(titulo, sec string) []string {
+	ws := palabrasDe(numeracion.ReplaceAllString(strings.TrimSpace(titulo), ""))
+	largo := 0
+	for _, s := range Secciones {
+		if s.nombre != sec {
+			continue
+		}
+		for _, a := range s.alias {
+			if aw := palabrasDe(a); len(aw) > largo && len(ws) >= len(aw) && slices.Equal(ws[:len(aw)], aw) {
+				largo = len(aw)
+			}
+		}
+	}
+	return ws[largo:]
 }
 
 // flujo is the words the page shows of the ticket, in order; a place accounts for one line only.
@@ -102,17 +124,23 @@ func (f *flujo) tomar(ws []string) bool {
 	return false
 }
 
-// sinUbicar are the raw lines outside Status that carry a letter or a digit and whose words are not
-// on the page, side by side, in what fragmentos show of the ticket; each comes with the neighbouring
-// lines that carry none (a `<!--`, a `-->`, a fence), so the text reads as written. Longer lines are
-// placed first, so a short line does not take the place of a long one.
+// sinUbicar are the raw lines outside Status, and the Status headings themselves, that carry a letter
+// or a digit and whose words are not on the page, side by side, in what fragmentos show of the ticket;
+// each comes with the neighbouring lines that carry none (a `<!--`, a `-->`, a fence), so the text
+// reads as written. Longer lines are placed first, so a short line does not take the place of a long
+// one.
 func sinUbicar(texto string, fragmentos []string) []Suelta {
 	ls := lineas(texto)
 	st := enStatus(ls)
 	palabrasL := make([][]string, len(ls))
 	var orden []int
+	enCodigo := false
 	for i, l := range ls {
-		if !st[i] && hayAlnum.MatchString(l) {
+		if cerca.MatchString(l) {
+			enCodigo = !enCodigo
+		}
+		cabecera := !enCodigo && h2.MatchString(l) && !strings.HasPrefix(l, "###")
+		if (!st[i] || cabecera) && hayAlnum.MatchString(l) {
 			palabrasL[i] = palabrasDeLinea(l)
 			if len(palabrasL[i]) > 0 {
 				orden = append(orden, i)
