@@ -77,3 +77,26 @@ func TestSkillCthulhuPlantillaIgual(t *testing.T) {
 		t.Fatal("ceremonias.md does not carry templates/ticket.md verbatim")
 	}
 }
+
+// S1e: the ticket is written in the Owner's language, split by section, read from the config before
+// writing; never "The ticket: English", never two translations of one sentence.
+func TestSkillCthulhuIdioma(t *testing.T) {
+	skill := leerFuente(t, "../../../skills/cthulhu/SKILL.md")
+	cer := leerFuente(t, "../../../skills/cthulhu/ceremonias.md")
+	if strings.Contains(skill, "**The ticket: English**") {
+		t.Error("SKILL.md still writes the whole ticket in English")
+	}
+	for _, w := range []string{"`orq config ver`", "idioma", "Language:", "Owner-facing", "never translate", "backticks"} {
+		if !strings.Contains(skill, w) {
+			t.Errorf("SKILL.md lacks %q", w)
+		}
+	}
+	for _, w := range []string{"Language:", "idioma", "in English"} {
+		if !strings.Contains(cer, w) {
+			t.Errorf("ceremonias.md lacks %q", w)
+		}
+	}
+	if !strings.Contains(leerFuente(t, "../../../templates/ticket.md"), "\nLanguage: <es|en") {
+		t.Error("templates/ticket.md has no Language field in Type and value")
+	}
+}
