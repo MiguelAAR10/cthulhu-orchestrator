@@ -49,14 +49,14 @@ func TestCanvasSliceRendersEverySection(t *testing.T) {
 	}
 	orden := []string{
 		"Te toca: aprobar o pedir cambios",
-		"orq status lists the tickets waiting for the Owner", // the title
+		"orq status lists the tickets waiting for the Owner",             // the title
 		"Para qué sirve", "so no approved idea sits unnoticed for a day", // Type and value
 		"Qué vas a poder hacer", "prints one line per", "folder prints", // Functional requirements
 		"Cómo lo pruebas", ">Dado<", "tickets 01 (approved)", ">Cuando<", "the Owner runs", ">Entonces<", "03 marked", // Acceptance criterion
 		"Qué queda fuera", "Approving from the status command", // Out of scope
 		"Qué tan bien debe funcionar", "100 tickets add under 50 ms", "works in a plain Claude Code terminal", // NFR
 		"Paso a paso", "The Owner runs", "approved ones are counted", // Flow
-		"Opciones que se pesaron", "<table", "A favor", "En contra", "Keep an index in .orq", "a second truth that drifts", "elegida", "descartada", // Trade-offs
+		"Opciones que se pesaron", "<table", "A favor", "En contra", "elegida", "Keep an index in .orq", "a second truth that drifts", "descartada", // Trade-offs
 		"Decisión registrada", "aceptada", "reuses the ticket check; no index", "past about 1,000 tickets an index may be needed", // ADR
 	}
 	enPagina(t, html, "slice", append([]string{"<!DOCTYPE html>", `lang="es"`}, orden...)...)

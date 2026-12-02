@@ -48,6 +48,9 @@ header{display:grid;gap:12px}
 .valor{border-left:5px solid var(--rule);padding:6px 0 6px 16px;font-size:18px;line-height:1.5;max-width:66ch}
 .gwt{background:none;color:var(--new);font-family:var(--f-mono);font-weight:700;font-size:.92em;text-transform:uppercase;letter-spacing:.03em}
 #acceptance-criterion .cuerpo{border:3px solid var(--new);padding:12px 16px;font-size:16px}
+.dce{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:8px 16px}
+.dce dt{padding-top:2px}
+.dce dd{margin:0;overflow-wrap:anywhere}
 #acceptance-criterion .cuerpo p:last-child{margin-bottom:0}
 ul,ol{margin:0 0 10px;padding-left:22px;display:grid;gap:6px;max-width:74ch}
 .cuerpo>:last-child{margin-bottom:0}
@@ -72,7 +75,7 @@ details[open] summary{margin-bottom:8px}
 details h3:first-of-type{margin-top:6px}
 footer{font-family:var(--f-mono);font-size:12px;color:var(--soft);border-top:2px solid var(--rule);padding-top:10px;display:grid;gap:4px;overflow-wrap:anywhere}
 @media (max-width:620px){
-  .adr dl,.aprob{grid-template-columns:1fr}
+  .adr dl,.aprob,.dce{grid-template-columns:1fr}
   .adr dt,.aprob dt{padding-top:6px}
   .tbl{border:0;overflow:visible}
   .tbl table,.tbl tbody{display:block}
@@ -98,7 +101,7 @@ footer{font-family:var(--f-mono);font-size:12px;color:var(--soft);border-top:2px
 {{- end}}
 </ol>
 {{- else}}
-<p>El ticket está completo para su ceremonia: <code>orq ticket check</code> pasa. Revisión <code>{{.Toca.RevActual}}</code>.</p>
+<p>Al ticket no le falta nada: <code>orq ticket check</code> pasa. Revisión <code>{{.Toca.RevActual}}</code>.</p>
 {{- end}}
 {{- else}}
 <dl class="aprob">
@@ -124,7 +127,7 @@ footer{font-family:var(--f-mono);font-size:12px;color:var(--soft);border-top:2px
 <div class="chips">{{range .Chips}}<span class="pill"><b>{{.K}}</b>{{.V}}</span> {{end}}</div>
 {{- end}}
 {{- if .Valor}}
-<div class="eyebrow">Valor</div>
+<div class="eyebrow">Para qué sirve</div>
 <div class="valor" id="type-and-value">{{.Valor}}</div>
 {{- end}}
 </header>
@@ -139,7 +142,7 @@ footer{font-family:var(--f-mono);font-size:12px;color:var(--soft);border-top:2px
 {{- if or .ADR .ADRCrudo}}
 
 <section id="adr">
-<h2>ADR · la decisión</h2>
+<h2>Decisión registrada</h2>
 <div class="adr">
 {{- if .ADR}}
 <dl>

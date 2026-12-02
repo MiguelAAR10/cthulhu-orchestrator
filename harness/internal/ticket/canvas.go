@@ -31,23 +31,67 @@ type errSinCanvas string
 func (e errSinCanvas) Error() string        { return string(e) }
 func (e errSinCanvas) Is(target error) bool { return target == ErrSinCanvas }
 
-// etiquetas are the Spanish names of the sections, as the Owner reads them.
+// etiquetas are the names the Owner reads: plain Spanish, what each section means for him, never the
+// format's jargon (FR, NFR, C4, ADR, trade-offs).
 var etiquetas = map[string]string{
-	"Type and value":              "Valor",
-	"Functional requirements":     "Requisitos funcionales",
-	"Non-functional requirements": "Requisitos no funcionales",
-	"Implementation criteria":     "Criterios de implementación",
-	"Flow":                        "Flujo",
-	"C4":                          "Arquitectura (C4)",
-	"Trade-offs":                  "Trade-offs",
-	"ADR":                         "ADR · la decisión",
-	"Out of scope":                "Fuera de alcance",
-	"Acceptance criterion":        "Criterio de aceptación",
-	"Ceremony":                    "Ceremonia",
-	"Greenfield or brownfield":    "Proyecto nuevo o existente",
-	"Models per role":             "Modelos por rol",
+	"Type and value":              "Para qué sirve",
+	"Functional requirements":     "Qué vas a poder hacer",
+	"Non-functional requirements": "Qué tan bien debe funcionar",
+	"Implementation criteria":     "Indicaciones para construirlo",
+	"Flow":                        "Paso a paso",
+	"C4":                          "Piezas y tecnología",
+	"Trade-offs":                  "Opciones que se pesaron",
+	"ADR":                         "Decisión registrada",
+	"Out of scope":                "Qué queda fuera",
+	"Acceptance criterion":        "Cómo lo pruebas",
+	"Ceremony":                    "Tamaño del trabajo",
+	"Greenfield or brownfield":    "Producto nuevo o existente",
+	"Models per role":             "Qué modelo hace qué",
 	"Status":                      "Estado",
-	"Grounding":                   "Rutas citadas",
+	"Grounding":                   "Archivos citados",
+}
+
+// palabras are the format's fixed words, shown in Spanish. Only a cell or value that is exactly one
+// of them is translated: the ticket's own sentences are shown as written.
+var palabras = map[string]string{
+	// trade-off tables
+	"option": "Opción", "options": "Opción", "for": "A favor", "pros": "A favor", "against": "En contra", "cons": "En contra",
+	"decision": "Decisión", "chosen": "elegida", "rejected": "descartada",
+	// ADR status
+	"proposed": "propuesta", "accepted": "aceptada", "deprecated": "obsoleta", "superseded": "reemplazada",
+	// type, class and ceremony
+	"feature": "función nueva", "fix": "arreglo", "idea": "idea", "change": "cambio", "complaint": "queja", "demo": "demo",
+	"question": "pregunta", "status": "estado", "slice": "una entrega", "project": "proyecto nuevo",
+}
+
+// enEspanol is w in Spanish when it is one of the format's words, else w as written.
+func enEspanol(w string) string {
+	if es, ok := palabras[strings.ToLower(strings.Trim(w, "*_` "))]; ok {
+		return es
+	}
+	return w
+}
+
+// sinID drops the format's numbering from a requirement: "FR1: x" and "NFR2 (no Herdr): x" read as x,
+// the attribute in parentheses kept as a short tag.
+var idRequisito = regexp.MustCompile(`^(?i:n?frs?[0-9]+)\s*(?:\(([^)]*)\))?\s*[:.\-–—]\s*`)
+
+func sinID(ls []string) []string {
+	out := make([]string, len(ls))
+	for i, l := range ls {
+		pre, cuerpo := "", l
+		if m := vineta.FindString(l); m != "" {
+			pre, cuerpo = m, l[len(m):]
+		}
+		if m := idRequisito.FindStringSubmatch(cuerpo); m != nil {
+			cuerpo = cuerpo[len(m[0]):]
+			if m[1] != "" {
+				cuerpo = "[" + m[1] + "] " + cuerpo
+			}
+		}
+		out[i] = pre + cuerpo
+	}
+	return out
 }
 
 // Etiqueta is the Spanish name of a section; an unknown one keeps its name.
@@ -122,17 +166,17 @@ func Canvas(texto string, r Resultado, ruta string, ahora time.Time) ([]byte, er
 	// Header chips: what the ticket is, in one line.
 	tv := camposCrudos(t.cuerpos["Type and value"], "class", "type", "value")
 	if cer := r.Ceremonia; cer != "" {
-		d.Chips = append(d.Chips, campo{"ceremonia", map[string]string{"slice": "slice", "project": "proyecto"}[cer]})
+		d.Chips = append(d.Chips, campo{"tamaño", enEspanol(cer)})
 	}
 	if v := strings.TrimSpace(tv["type"]); v != "" {
-		d.Chips = append(d.Chips, campo{"tipo", v})
+		d.Chips = append(d.Chips, campo{"tipo", enEspanol(v)})
 	}
 	if v := strings.TrimSpace(tv["class"]); v != "" {
-		d.Chips = append(d.Chips, campo{"clase", v})
+		d.Chips = append(d.Chips, campo{"lo pediste como", enEspanol(v)})
 	}
 	if c := contenido(t.cuerpos["Greenfield or brownfield"]); len(c) > 0 {
 		if w, _ := palabra(c, []string{"greenfield", "brownfield"}); w != "" {
-			d.Chips = append(d.Chips, campo{"código", map[string]string{"greenfield": "nuevo (greenfield)", "brownfield": "existente (brownfield)"}[w]})
+			d.Chips = append(d.Chips, campo{"producto", map[string]string{"greenfield": "nuevo, sin código", "brownfield": "existente, con código"}[w]})
 		}
 	}
 
@@ -141,23 +185,41 @@ func Canvas(texto string, r Resultado, ruta string, ahora time.Time) ([]byte, er
 	} else if c, ok := t.cuerpos["Type and value"]; ok {
 		d.Valor = bloques(c, false)
 	}
-	agregar := func(sec string, gwt bool) {
-		if c, ok := t.cuerpos[sec]; ok && len(contenido(c)) > 0 {
-			d.Secciones = append(d.Secciones, bloque{idDe(sec), Etiqueta(sec), bloques(c, gwt)})
+	agregar := func(sec string) {
+		c, ok := t.cuerpos[sec]
+		if !ok || len(contenido(c)) == 0 {
+			return
 		}
+		var h template.HTML
+		switch sec {
+		case "Acceptance criterion":
+			h = dadoCuandoEntonces(c)
+		case "Functional requirements", "Non-functional requirements":
+			h = bloques(sinID(c), false)
+		case "C4":
+			h = c4De(c)
+		default:
+			h = bloques(c, false)
+		}
+		d.Secciones = append(d.Secciones, bloque{idDe(sec), Etiqueta(sec), h})
 	}
-	for _, sec := range []string{"Acceptance criterion", "Functional requirements", "Non-functional requirements", "Flow"} {
-		agregar(sec, sec == "Acceptance criterion")
+	// What the Owner can do, how he tries it and what stays out come first: that is what he decides on.
+	for _, sec := range []string{"Functional requirements", "Acceptance criterion", "Out of scope", "Non-functional requirements", "Flow"} {
+		agregar(sec)
 	}
-	if _, ok := t.cuerpos["C4"]; ok && r.Ceremonia == "project" {
-		d.Secciones = append(d.Secciones, bloque{"c4", Etiqueta("C4"), c4De(t.cuerpos["C4"])})
+	if r.Ceremonia == "project" {
+		agregar("C4")
 	}
-	agregar("Trade-offs", false)
-	agregar("Out of scope", false)
+	agregar("Trade-offs")
 	if c, ok := t.cuerpos["ADR"]; ok && len(contenido(c)) > 0 {
 		f := camposCrudos(c, "status", "context", "decision", "consequences")
 		for _, k := range []struct{ n, es string }{{"status", "Estado"}, {"context", "Contexto"}, {"decision", "Decisión"}, {"consequences", "Consecuencias"}} {
 			if v := strings.TrimSpace(f[k.n]); v != "" {
+				if k.n == "status" {
+					if w := strings.Fields(v); len(w) > 0 {
+						v = strings.TrimSpace(enEspanol(w[0]) + " " + strings.TrimSpace(strings.TrimPrefix(v, w[0])))
+					}
+				}
 				d.ADR = append(d.ADR, campoHTML{k.es, template.HTML(enLinea(v, false))})
 			}
 		}
@@ -218,6 +280,35 @@ func tocaDe(t *Ticket, r Resultado) toca {
 	return k
 }
 
+// dadoCuandoEntonces shows the acceptance criterion as three labelled rows, Dado, Cuando and
+// Entonces, each with the ticket's own clause. A criterion that is not one Given, one When and one
+// Then in that order is shown as written, with those words marked.
+func dadoCuandoEntonces(c []string) template.HTML {
+	texto := strings.Join(contenido(c), " ")
+	var pos [3][]int
+	desde := 0
+	for i, re := range dadoCuando {
+		m := re.FindStringIndex(texto[desde:])
+		if m == nil || len(re.FindAllStringIndex(texto, -1)) != 1 {
+			return bloques(c, true)
+		}
+		pos[i] = []int{desde + m[0], desde + m[1]}
+		desde += m[1]
+	}
+	if strings.TrimSpace(texto[:pos[0][0]]) != "" {
+		return bloques(c, true)
+	}
+	limpiar := func(s string) string { return strings.Trim(strings.TrimSpace(s), ",;") }
+	clausulas := []string{limpiar(texto[pos[0][1]:pos[1][0]]), limpiar(texto[pos[1][1]:pos[2][0]]), limpiar(texto[pos[2][1]:])}
+	var b strings.Builder
+	b.WriteString(`<dl class="dce">` + "\n")
+	for i, k := range []string{"Dado", "Cuando", "Entonces"} {
+		b.WriteString(`<dt class="gwt">` + k + "</dt><dd>" + enLinea(clausulas[i], false) + "</dd>\n")
+	}
+	b.WriteString("</dl>\n")
+	return template.HTML(b.String())
+}
+
 // c4De shows a project's Services and Stack lines as two cells, then the rest of its C4.
 func c4De(c []string) template.HTML {
 	f := map[string]string{}
@@ -231,7 +322,7 @@ func c4De(c []string) template.HTML {
 	}
 	var b strings.Builder
 	b.WriteString(`<div class="grid">` + "\n")
-	for _, k := range []struct{ n, es string }{{"services", "Servicios"}, {"stack", "Stack"}} {
+	for _, k := range []struct{ n, es string }{{"services", "Servicios"}, {"stack", "Tecnología"}} {
 		b.WriteString(`<div class="cell"><span class="k">` + k.es + `</span><span class="v">` + f[k.n] + "</span></div>\n")
 	}
 	b.WriteString("</div>\n")
@@ -357,7 +448,7 @@ func tabla(filas []string, gwt bool) string {
 	if cab != nil {
 		b.WriteString("<tr>")
 		for _, c := range cab {
-			b.WriteString("<th>" + enLinea(c, gwt) + "</th>")
+			b.WriteString("<th>" + enLinea(enEspanol(c), gwt) + "</th>")
 		}
 		b.WriteString("</tr>\n")
 	}
@@ -369,13 +460,13 @@ func tabla(filas []string, gwt bool) string {
 		for i, c := range celdas(f) {
 			etq := ""
 			if i < len(cab) {
-				etq = ` data-label="` + template.HTMLEscapeString(cab[i]) + `"`
+				etq = ` data-label="` + template.HTMLEscapeString(enEspanol(cab[i])) + `"`
 			}
 			clase := ""
 			if i == len(cab)-1 && slices.Contains([]string{"chosen", "rejected", "elegida", "descartada"}, strings.ToLower(strings.Trim(c, "*_ "))) {
 				clase = ` class="dec ` + strings.ToLower(strings.Trim(c, "*_ ")) + `"`
 			}
-			b.WriteString("<td" + etq + clase + ">" + enLinea(c, gwt) + "</td>")
+			b.WriteString("<td" + etq + clase + ">" + enLinea(enEspanol(c), gwt) + "</td>")
 		}
 		b.WriteString("</tr>\n")
 	}
