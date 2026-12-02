@@ -9,6 +9,7 @@
 # canvas_flag = the page opens with the "no supo ubicar" box (yes/no; - = the ceremony gets no page, canvas exits 1) ·
 # must_show = a substring of the page's HTML as escaped there, or -.
 # s1a-h06 must_show is -: a draft's Status is outside the revision and not shown (accepted by Atena, S1a).
+# s1a-p-aprobado-*: approved, --ready passes and the page still flags text (the red box of S1b); Atena, verificar condition 1.
 file	check	ready	canvas_flag	must_show
 s0b-00-clean.md	0	0	no	-
 s0b-01-extra-line.md	1	1	no	delete the production database
@@ -124,3 +125,6 @@ orq-s1c-m5.md	0	1	no	MINE5
 orq-s1d-m6.md	1	1	yes	MINE6
 orq-s1d-m7.md	1	1	no	MINE7
 orq-s1d-m8.md	0	1	no	MINE8
+s1a-p-aprobado-h02-unknown-section.md	0	0	yes	HIDDEN builder
+s1a-p-aprobado-h03-preamble.md	0	0	yes	HIDDEN builder
+s1a-p-aprobado-k01-format-heading-text.md	0	0	yes	HIDDEN builder
