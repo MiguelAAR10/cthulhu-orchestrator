@@ -621,32 +621,41 @@ func validarEstado(c []string, t *Ticket) []string {
 	return ps
 }
 
+// The closed forms of an approved Status, matched on the raw lines: nothing is normalized away, so a
+// non-Latin letter, a punctuation mark or a <…> marker is an extra character and fails.
 var (
-	aprobadoPor  = regexp.MustCompile(`^.+?\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?[\s*_.]*$`)
-	revisionSola = regexp.MustCompile("^[`*_\\s]*[0-9a-f]{64}[`*_.\\s]*$")
+	cabeceraStatus = regexp.MustCompile(`^## Status[ \t]*$`)
+	palabraAprob   = regexp.MustCompile(`^[ \t]*(?:(?i:status):[ \t]*)?(?:(?i:approved)|\*\*(?i:approved)\*\*|__(?i:approved)__|\*(?i:approved)\*|_(?i:approved)_)[ \t]*$`)
+	aprobadoPor    = regexp.MustCompile(`^[ \t]*(?i:approved by):[ \t]*[\p{L}\p{N}][\p{L}\p{N} .'-]*?(?:,|[ \t](?i:on))[ \t]+\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?[ \t]*$`)
+	revisionSola   = regexp.MustCompile("^[ \\t]*(?i:approved revision):[ \\t]*(?:[0-9a-f]{64}|`[0-9a-f]{64}`)[ \\t]*$")
+	lineaBlanca    = regexp.MustCompile(`^[ \t]*$`)
 )
 
 // bloqueAprobacion: the revision leaves the Status section out, so an approved one may hold only what
-// the approval needs, read on the raw file: one status word line (`approved` or `Status: approved`),
-// one `Approved by: <who>, <YYYY-MM-DD>` and one `Approved revision: <sha256>`, plus blank lines. Any
-// other line, a comment included, could carry an instruction no approval covers.
+// the approval needs, each in a closed form read on the raw file: the heading exactly `## Status`; one
+// status word line (`approved`, `Status: approved`, the word in bold or italics); one `Approved by:
+// <who>, <YYYY-MM-DD>` (or `<who> on <date>`, an optional time; validarAprobador checks who); one
+// `Approved revision: <sha256>`; and blank lines. Anything else, a comment, a <…> marker or one more
+// character included, could carry an instruction no approval covers.
 func bloqueAprobacion(raw []string) []string {
-	const regla = "an approved Status holds only the status word, `Approved by:` and `Approved revision:` (the revision does not cover this section)"
+	const regla = "an approved Status holds only `approved` (or `Status: approved`), `Approved by: <Owner>, <YYYY-MM-DD>` and `Approved revision: <sha256>`, nothing more on those lines (the revision does not cover this section)"
 	var ps []string
+	if len(raw) > 0 && !cabeceraStatus.MatchString(raw[0]) {
+		ps = append(ps, fmt.Sprintf("an approved ticket's heading is exactly `## Status` (the revision does not cover it): rewrite %q, or set the ticket back to draft", strings.TrimSpace(raw[0])))
+	}
 	vistas := map[string]int{}
 	for _, l := range raw[min(1, len(raw)):] { // raw[0] is the `## Status` heading
-		if strings.TrimSpace(l) == "" {
+		if lineaBlanca.MatchString(l) {
 			continue
 		}
 		tipo := ""
-		if !strings.Contains(l, "<!--") && !strings.Contains(l, "-->") {
-			if n := normalizar(l); n == "approved" || n == "status approved" {
-				tipo = "status"
-			} else if n, v, ok := etiqueta(l, []string{"approved by", "approved revision"}); ok {
-				if n == "approved by" && aprobadoPor.MatchString(v) || n == "approved revision" && revisionSola.MatchString(v) {
-					tipo = n
-				}
-			}
+		switch {
+		case palabraAprob.MatchString(l):
+			tipo = "status"
+		case aprobadoPor.MatchString(l):
+			tipo = "approved by"
+		case revisionSola.MatchString(l):
+			tipo = "approved revision"
 		}
 		switch vistas[tipo]++; {
 		case tipo == "":
