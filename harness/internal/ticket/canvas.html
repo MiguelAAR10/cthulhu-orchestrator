@@ -41,6 +41,9 @@ header{display:grid;gap:12px}
 .toca.ready h2{color:var(--ok)}
 .toca p{margin:0}
 .toca ol{margin:0;padding-left:20px;display:grid;gap:6px}
+.suelto{display:grid;gap:6px}
+.suelto pre{margin:0;border-left:5px solid var(--alert);white-space:pre-wrap;overflow-wrap:anywhere}
+.suelto .n{display:inline-block;min-width:3ch;margin-right:12px;color:var(--soft);user-select:none}
 .toca .det{display:block;font-family:var(--f-mono);font-size:12px;color:var(--soft);overflow-wrap:anywhere}
 .aprob{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:4px 14px}
 .aprob dt{font-family:var(--f-mono);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);padding-top:2px}
@@ -92,6 +95,13 @@ footer{font-family:var(--f-mono);font-size:12px;color:var(--soft);border-top:2px
 <section class="toca {{.Toca.Clase}}" id="te-toca" aria-label="Lo que te toca">
 <h2>{{.Toca.Titulo}}</h2>
 <p>{{.Toca.Texto}}</p>
+{{- if .Toca.SinUbicar}}
+<div class="suelto">
+<p><strong>Este ticket tiene texto que esta página no supo ubicar.</strong> Tu aprobación también lo cubre; aquí está tal como está escrito, con su número de línea:</p>
+<pre><code>{{range .Toca.SinUbicar}}<span class="n">{{.N}}</span>{{.Texto}}
+{{end}}</code></pre>
+</div>
+{{- end}}
 {{- if eq .Toca.Clase "draft"}}
 {{- if .Toca.Incompleto}}
 <p><strong>Preguntas abiertas</strong> (el ticket aún no está completo; /cthulhu te las hará una por una):</p>
@@ -100,7 +110,7 @@ footer{font-family:var(--f-mono);font-size:12px;color:var(--soft);border-top:2px
 <li>{{.Seccion}}<span class="det">{{.Detalle}}</span></li>
 {{- end}}
 </ol>
-{{- else}}
+{{- else if not .Toca.SinUbicar}}
 <p>Al ticket no le falta nada: <code>orq ticket check</code> pasa. Revisión <code>{{.Toca.RevActual}}</code>.</p>
 {{- end}}
 {{- else}}

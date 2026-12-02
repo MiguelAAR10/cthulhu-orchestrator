@@ -113,9 +113,15 @@ type (
 		V template.HTML
 	}
 	pregunta struct{ Seccion, Detalle string }
-	toca     struct {
+	// sueltaHTML is a line the page could not place, escaped as plain HTML text: as written, byte for
+	// byte once a browser reads it.
+	sueltaHTML struct {
+		N     int
+		Texto template.HTML
+	}
+	toca struct {
 		Titulo     string
-		Clase      string // draft | ready | stale
+		Clase      string // draft | ready | stale | aviso (approved and ready, with text the page could not place)
 		Texto      string
 		Aprobador  string
 		Fecha      string
@@ -124,6 +130,7 @@ type (
 		Ready      bool
 		Preguntas  []pregunta
 		Incompleto bool
+		SinUbicar  []sueltaHTML // raw lines the approval covers that the page does not show elsewhere
 	}
 	datosCanvas struct {
 		Titulo, Ruta string
@@ -235,6 +242,24 @@ func Canvas(texto string, r Resultado, ruta string, ahora time.Time) ([]byte, er
 		if c, ok := t.cuerpos[sec]; ok && len(contenido(c)) > 0 {
 			d.Detalle = append(d.Detalle, bloque{idDe(sec), Etiqueta(sec), bloques(c, false)})
 		}
+	}
+	// What the page shows of the ticket; the rest of what the approval covers goes in Te toca, as written.
+	mostrado := []string{template.HTMLEscapeString(d.Titulo), string(d.Valor), string(d.ADRCrudo)}
+	for _, c := range d.Chips {
+		mostrado = append(mostrado, template.HTMLEscapeString(c.V))
+	}
+	for _, s := range append(slices.Clone(d.Secciones), d.Detalle...) {
+		mostrado = append(mostrado, string(s.Cuerpo))
+	}
+	for _, c := range d.ADR {
+		mostrado = append(mostrado, string(c.V))
+	}
+	for _, l := range sinUbicar(texto, mostrado) {
+		d.Toca.SinUbicar = append(d.Toca.SinUbicar, sueltaHTML{l.N, template.HTML(template.HTMLEscapeString(l.Texto))})
+	}
+	if len(d.Toca.SinUbicar) > 0 && d.Toca.Ready {
+		d.Toca.Clase, d.Toca.Titulo = "aviso", "Te toca: leer el texto que esta página no supo ubicar"
+		d.Toca.Texto = "El ticket está aprobado y --ready pasa. Si no quieres el texto de abajo, dilo en /cthulhu: el ticket vuelve a borrador."
 	}
 	var b bytes.Buffer
 	if err := plantilla.Execute(&b, d); err != nil {

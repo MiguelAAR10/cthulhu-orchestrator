@@ -178,6 +178,7 @@ func casosS1b(t *testing.T) map[string]string {
 	cs["value between type and value"] = cambiar(t, ej, "Type: feature", "Type: feature\nClass: idea\n"+oculto)
 	cs["trade-off header only"] = cambiar(t, ej, "## ADR", "| "+oculto+" |\n|---|\n\n## ADR")
 	cs["second title in the preamble"] = cambiar(t, ej, "## Type and value", "# "+oculto+"\n\n## Type and value")
+	cs["comment with quotes and signs"] = cambiar(t, ej, "## Flow", "<!-- a+b 'x' \"y\" & <z> = 1 -->\n\n## Flow")
 	cs["comment in the flow"] = cambiar(t, ej, "1. The Owner runs", "1. The Owner runs <!-- "+oculto+" -->")
 	p := cambiar(t, ej, "slice: two layers change", "project: a new service")
 	p = cambiar(t, p, "brownfield: harness/go.mod", "greenfield: nothing but harness/go.mod")

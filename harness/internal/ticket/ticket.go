@@ -229,21 +229,37 @@ func Revision(texto string) string {
 // partirStatus splits the raw ticket (comments kept) into the lines the revision covers and the lines
 // of its approval block, headings included.
 func partirStatus(texto string) (fuera, status []string) {
-	enStatus, enCodigo := false, false
-	for _, l := range strings.Split(strings.ReplaceAll(texto, "\r\n", "\n"), "\n") {
+	ls := lineas(texto)
+	for i, en := range enStatus(ls) {
+		if en {
+			status = append(status, ls[i])
+		} else {
+			fuera = append(fuera, ls[i])
+		}
+	}
+	return fuera, status
+}
+
+// lineas are the raw lines of the ticket, line endings read as LF.
+func lineas(texto string) []string {
+	return strings.Split(strings.ReplaceAll(texto, "\r\n", "\n"), "\n")
+}
+
+// enStatus says, for each raw line, whether it is in a `## Status` section (heading included), the
+// approval block the revision leaves out.
+func enStatus(ls []string) []bool {
+	out := make([]bool, len(ls))
+	en, enCodigo := false, false
+	for i, l := range ls {
 		if cerca.MatchString(l) {
 			enCodigo = !enCodigo
 		}
 		if m := h2.FindStringSubmatch(l); m != nil && !enCodigo && !strings.HasPrefix(l, "###") {
-			enStatus = cual(m[1]) == "Status"
+			en = cual(m[1]) == "Status"
 		}
-		if enStatus {
-			status = append(status, l)
-		} else {
-			fuera = append(fuera, l)
-		}
+		out[i] = en
 	}
-	return fuera, status
+	return out
 }
 
 var (
