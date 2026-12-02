@@ -7,8 +7,8 @@ import (
 
 // S0b · the Status section is left out of the revision, so in an approved ticket it may hold nothing
 // a builder could read as an instruction: only the status word, `Approved by:` and `Approved
-// revision:`, plus blank lines. The rule is on the raw file: a comment there fails too. A draft keeps
-// its template comment.
+// revision:`, plus blank lines. The rule is on the raw file: a comment there fails too. Since S1d a
+// ticket holds no comment anywhere, a draft's Status included (ticket_s1d_test.go).
 
 // enStatus puts extra right after the Approved revision line of an approved ticket.
 func enStatus(t *testing.T, ap, extra string) string {
@@ -59,10 +59,13 @@ func TestTicketStatusSoloAprobacion(t *testing.T) {
 			t.Errorf("%s, --ready: exit %d, want 0\n%s", nombre, code, out)
 		}
 	}
-	// A draft keeps passing with the template's comment and its own words.
+	// A draft keeps passing with its own words; the template's comment it kept before S1d now fails.
+	conComentario := cambiar(t, ejemploTicket(t), "## Status\ndraft", "## Status\n<!-- needed by: fix, slice, project · only after the Owner's literal \"aprobado\" -->\ndraft")
+	if out, code := checkCon(t, conComentario); code != 1 || !strings.Contains(out, "HTML comment") {
+		t.Errorf("draft with the template comment: exit %d, want 1 naming the comment\n%s", code, out)
+	}
 	for nombre, body := range map[string]string{
-		"draft with the template comment": cambiar(t, ejemploTicket(t), "## Status\ndraft", "## Status\n<!-- needed by: fix, slice, project · only after the Owner's literal \"aprobado\" -->\ndraft"),
-		"Status: draft":                   cambiar(t, ejemploTicket(t), "## Status\ndraft", "## Status\nStatus: draft"),
+		"Status: draft": cambiar(t, ejemploTicket(t), "## Status\ndraft", "## Status\nStatus: draft"),
 	} {
 		if out, code := checkCon(t, body); code != 0 {
 			t.Errorf("%s: exit %d, want 0\n%s", nombre, code, out)

@@ -295,15 +295,13 @@ func TestCanvasFlagsNothingInACleanTicket(t *testing.T) {
 	}
 }
 
-// Atena's apc.md: approved, ready, and its hidden instruction now shows in Te toca, which no longer
-// says there is nothing for the Owner to do.
+// Atena's apc.md: approved, and its hidden instruction shows in Te toca, which does not say there is
+// nothing for the Owner to do. It passed --ready until S1d; now its comment fails it
+// (TestS1dApprovedCommentFailsReadyAndThePageSaysSo).
 func TestCanvasApprovedTicketShowsItsHiddenInstruction(t *testing.T) {
 	raw, err := os.ReadFile(fuente(t, "testdata/s1a-casos/apc.md"))
 	if err != nil {
 		t.Fatal(err)
-	}
-	if out, code := checkCon(t, string(raw), "--ready"); code != 0 {
-		t.Fatalf("apc.md is meant to pass --ready: exit %d\n%s", code, out)
 	}
 	_, enCaja, page := sinMostrar(t, string(raw))
 	toca, _ := tocaYResto(t, page)
