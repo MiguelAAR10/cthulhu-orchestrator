@@ -229,3 +229,29 @@ func TestCanvasApprovedTicketShowsItsHiddenInstruction(t *testing.T) {
 		t.Error("apc: Te toca says nothing waits on the Owner while the page could not place part of what he approved")
 	}
 }
+
+// A worker may read a ticket's page on stdout, but not write it with -o: the gate sees where a
+// shell redirect writes, not where -o does, so -o would let a worker write a path the gate denies it
+// (the slice's exam, .claude/settings.json, the harness state).
+func TestCanvasWorkerHasNoOutputFlag(t *testing.T) {
+	t.Setenv("ORQ_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	t.Setenv("ORQ_ROOT", t.TempDir())
+	t.Setenv("ORQ_ROL", "worker-tienda-w1-s01")
+	t.Setenv("SOURCE_DATE_EPOCH", epochCanvas)
+	ruta := escribirTicket(t, ejemploTicket(t))
+	destino := filepath.Join(t.TempDir(), "tests", "aceptacion", "s01.html")
+	os.MkdirAll(filepath.Dir(destino), 0o755)
+	if _, errs, code := run(t, "ticket", "canvas", ruta, "-o", destino); code == 0 || !strings.Contains(errs, "worker") {
+		t.Errorf("a worker wrote the canvas with -o: exit %d, err %q", code, errs)
+	}
+	if _, err := os.Stat(destino); err == nil {
+		t.Error("a worker's -o wrote a file")
+	}
+	if out, errs, code := run(t, "ticket", "canvas", ruta); code != 0 || !strings.Contains(out, "<!DOCTYPE html>") {
+		t.Errorf("a worker may still read the canvas on stdout: exit %d, err %q", code, errs)
+	}
+	if _, errs, code := run(t, "ticket", "check", ruta); code != 0 {
+		t.Errorf("a worker may still check a ticket: exit %d, err %q", code, errs)
+	}
+}
