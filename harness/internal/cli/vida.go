@@ -14,7 +14,7 @@ import (
 	"orq/internal/vida"
 )
 
-const usoVida = "uso: orq vida registrar NOMBRE --panel ID --proposito \"...\" [--cwd DIR] [--transcripts DIR] | cerrar NOMBRE | ver | arranque [--forzar] | vigilar [--cada 5m]"
+const usoVida = "uso: orq vida registrar NOMBRE --panel ID --proposito \"...\" [--para-owner \"lo que hace para el Owner\"] [--cwd DIR] [--transcripts DIR] | cerrar NOMBRE | ver | arranque [--forzar] | vigilar [--cada 5m]"
 
 func runVida(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -74,6 +74,7 @@ func vidaRegistrar(e vida.Entorno, args []string, stdout, stderr io.Writer) int 
 	fs.SetOutput(stderr)
 	panel := fs.String("panel", "", "the session's Herdr pane id (required)")
 	proposito := fs.String("proposito", "", "what the session is for (required)")
+	paraOwner := fs.String("para-owner", "", "what the session does for the Owner, a short Spanish phrase his notices name it by (default: the purpose)")
 	cwd := fs.String("cwd", "", "the session's directory (default: the pane's cwd in Herdr)")
 	transcripts := fs.String("transcripts", "", "its Claude transcript directory (default: from cwd and CLAUDE_CONFIG_DIR)")
 	if fs.Parse(args[1:]) != nil || fs.NArg() != 0 || *panel == "" || *proposito == "" {
@@ -108,7 +109,7 @@ func vidaRegistrar(e vida.Entorno, args []string, stdout, stderr io.Writer) int 
 		}
 		*transcripts = vida.DirTranscripts(cfg, *cwd)
 	}
-	r := vida.Registro{Nombre: nombre, Panel: *panel, Cwd: *cwd, Proposito: *proposito, Transcripts: *transcripts}
+	r := vida.Registro{Nombre: nombre, Panel: *panel, Cwd: *cwd, Proposito: *proposito, ParaOwner: *paraOwner, Transcripts: *transcripts}
 	if err := vida.Registrar(e, r); err != nil {
 		fmt.Fprintln(stderr, "orq vida:", err)
 		return 1
@@ -176,7 +177,7 @@ func vidaVigilar(e vida.Entorno, cada time.Duration, stdout, stderr io.Writer) i
 	pasada := func() int {
 		st, err := vida.Vigilar(e)
 		for _, h := range st {
-			fmt.Fprintf(stdout, "%s %s: %s (pane %s): %s\n", e.Ahora().Format(time.DateTime), h.Tipo, h.Registro.Nombre, h.Registro.Panel, h.Motivo)
+			fmt.Fprintf(stdout, "%s %s: %s (pane %s): %s → %s\n", e.Ahora().Format(time.DateTime), h.Tipo, h.Registro.Nombre, h.Registro.Panel, h.Motivo, h.Destino)
 		}
 		if err != nil {
 			fmt.Fprintf(stderr, "%s orq vida: %v\n", e.Ahora().Format(time.DateTime), err)

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"time"
@@ -25,16 +26,20 @@ func RaizVida() string {
 }
 
 // EntornoVida is the real machine for orq vida: Herdr's pane list, this boot from /proc and a
-// Windows desktop notification. Replaced in tests: no test calls powershell.exe.
+// Windows desktop notification for the Owner, a Herdr prompt for the Orchestrator. Replaced in tests: no test calls powershell.exe.
 var EntornoVida = func() (vida.Entorno, error) {
 	id, arranque, err := sysinfo.Arranque()
 	if err != nil {
 		return vida.Entorno{}, err
 	}
+	h := herdr.Nuevo()
 	return vida.Entorno{
-		Raiz:       RaizVida(),
-		Herdr:      herdr.Nuevo(),
-		Avisar:     func(texto string) error { return aviso.Windows("Cthulhu", texto) },
+		Raiz:   RaizVida(),
+		Herdr:  h,
+		Avisar: func(texto string) error { return aviso.Windows("Cthulhu", texto) },
+		AvisarOrquestador: func(panel, texto string) error {
+			return h.Avisar(context.Background(), panel, texto) // herdr agent prompt PANEL TEXT
+		},
 		Ahora:      time.Now,
 		Arranque:   arranque,
 		ArranqueID: id,

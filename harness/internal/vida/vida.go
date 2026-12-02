@@ -11,6 +11,15 @@
 //	vida-atascos.md     the last watch notice (a death, a long block or a stall), for the Orchestrator
 //	vida-pendiente.txt  one Spanish line every new terminal prints while the last boot check names
 //	                    sessions that did not come back; absent when there are none
+//	vida-orq-pendientes.md  every watch notice for the Orchestrator, kept even when its prompt
+//	                    could not be given; the Orchestrator deletes a line once handled
+//
+// Who is told (Owner's decision, 02/12): what the Orchestrator can handle (a session dead, blocked
+// or stalled) goes to it, by a prompt in its pane; the Owner hears only what is his: sessions cut by
+// a shutdown, and the Orchestrator itself stopped or out of reach. The Owner's words name each
+// session by what it does for him (ParaOwner) and end in one action; the details stay in the
+// English reports.
+//
 //	vida-arranque.id    the boot already checked (the boot check runs once per boot)
 //	vida.lock           serializes every writer
 package vida
@@ -27,6 +36,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"orq/internal/terminal"
 )
@@ -48,8 +58,19 @@ const (
 	ReporteArranque = "vida-arranque.md"
 	ReporteAtascos  = "vida-atascos.md"
 	Pendiente       = "vida-pendiente.txt"
+	PendientesOrq   = "vida-orq-pendientes.md"
 	marcaArranque   = "vida-arranque.id"
 	candado         = "vida.lock"
+)
+
+// NombreOrquestador is the record whose pane receives the watch's notices.
+const NombreOrquestador = "orquestador"
+
+// Where a watch notice went.
+const (
+	DestinoOrquestador = "orchestrator"
+	DestinoArchivo     = "orchestrator's pending file only (it is blocked; Herdr refuses a prompt)"
+	DestinoOwner       = "owner"
 )
 
 // Registro is one session that should be alive.
@@ -58,6 +79,7 @@ type Registro struct {
 	Panel       string    `json:"pane"`
 	Cwd         string    `json:"cwd"`
 	Proposito   string    `json:"purpose"`
+	ParaOwner   string    `json:"para_owner,omitempty"` // what it does for the Owner, in Spanish: the Owner's words name it so
 	Lanzado     time.Time `json:"launched"`
 	Visto       time.Time `json:"last_seen"`   // when it was last recorded alive: its launch or re-record
 	Transcripts string    `json:"transcripts"` // Claude transcript directory (or one transcript file)
@@ -80,19 +102,22 @@ type Herdr interface {
 
 // Entorno is the machine as vida sees it. Tests replace every field.
 type Entorno struct {
-	Raiz       string
-	Herdr      Herdr
-	Avisar     func(texto string) error // a desktop notification for the Owner
-	Ahora      func() time.Time
-	Arranque   time.Time // when this boot started
-	ArranqueID string    // changes on every boot
+	Raiz   string
+	Herdr  Herdr
+	Avisar func(texto string) error // a desktop notification for the Owner
+	// AvisarOrquestador submits a prompt to the Orchestrator's pane (herdr agent prompt).
+	AvisarOrquestador func(panel, texto string) error
+	Ahora             func() time.Time
+	Arranque          time.Time // when this boot started
+	ArranqueID        string    // changes on every boot
 }
 
-// Hallazgo is a session reported, and why. Tipo is set by the watch pass (TipoCaida, ...).
+// Hallazgo is a session reported, and why. Tipo and Destino are set by the watch pass.
 type Hallazgo struct {
 	Registro Registro
 	Motivo   string
 	Tipo     string
+	Destino  string
 }
 
 // Informe is the result of the boot check.
@@ -161,6 +186,9 @@ func Registrar(e Entorno, r Registro) error {
 	if r.Transcripts == "" {
 		return errors.New("a record needs the session's transcript directory")
 	}
+	if r.ParaOwner != "" && !fraseValida(r.ParaOwner) {
+		return fmt.Errorf("the phrase for the Owner %q breaks his rules: a short Spanish phrase (at most 120 characters) with no pane id, no path, no flag and no '.', '?' or '!'", r.ParaOwner)
+	}
 	ahora := e.Ahora()
 	if r.Lanzado.IsZero() {
 		r.Lanzado = ahora
@@ -199,6 +227,57 @@ func Cerrar(e Entorno, nombre string) error {
 	return e.escribirPendiente(false)
 }
 
+var panelEnTexto = regexp.MustCompile(`w\d+:p`)
+
+// fraseValida: one short phrase the Owner can read inside a sentence: no pane id, no path, no
+// flag, no sentence end of its own.
+func fraseValida(s string) bool {
+	return s != "" && utf8.RuneCountInString(s) <= 120 && !panelEnTexto.MatchString(s) &&
+		!strings.ContainsAny(s, "/.?!¿¡…\n") && !strings.Contains(s, "--")
+}
+
+// frase is how the Owner's words name a session: its ParaOwner phrase, else its purpose, else (a
+// purpose that breaks his rules, or an unreadable record) a plain phrase.
+func frase(r Registro) string {
+	switch {
+	case r.ParaOwner != "":
+		return r.ParaOwner
+	case fraseValida(r.Proposito):
+		return r.Proposito
+	}
+	return "un trabajo sin descripción"
+}
+
+// listar joins phrases the Spanish way: "a", "a y b", "a, b y c".
+func listar(fs []string) string {
+	if len(fs) < 2 {
+		return strings.Join(fs, "")
+	}
+	return strings.Join(fs[:len(fs)-1], ", ") + " y " + fs[len(fs)-1]
+}
+
+// The Owner's texts (Spanish, at most two sentences, one action).
+const (
+	accionOrquestador     = "Abre Herdr y dile al Orquestador «retoma»."
+	TextoOrquestadorCaido = "El Orquestador se detuvo. Abre Herdr y escríbele «retoma»."
+)
+
+// TextoArranque: sessions cut by a shutdown. The balloon, and after "Cthulhu: " the terminal line.
+func TextoArranque(frases []string) string {
+	if len(frases) == 1 {
+		return fmt.Sprintf("Se cortó 1 trabajo por el apagado: %s. %s", frases[0], accionOrquestador)
+	}
+	return fmt.Sprintf("Se cortaron %d trabajos por el apagado: %s. %s", len(frases), listar(frases), accionOrquestador)
+}
+
+// TextoSinOrquestador: sessions stopped while the Orchestrator could not be told.
+func TextoSinOrquestador(frases []string) string {
+	if len(frases) == 1 {
+		return fmt.Sprintf("Se detuvo 1 trabajo: %s. %s", frases[0], accionOrquestador)
+	}
+	return fmt.Sprintf("Se detuvieron %d trabajos: %s. %s", len(frases), listar(frases), accionOrquestador)
+}
+
 // legible: Leer could parse the record (Registrar never writes one without a pane).
 func legible(r Registro) bool { return r.Panel != "" }
 
@@ -217,24 +296,19 @@ func (e Entorno) escribirPendiente(crear bool) error {
 	if err != nil {
 		return err
 	}
-	var ns []string
+	var fs []string
 	for _, r := range regs {
 		if r.NoVolvio != "" || !legible(r) {
-			ns = append(ns, r.Nombre)
+			fs = append(fs, frase(r))
 		}
 	}
-	if len(ns) == 0 {
+	if len(fs) == 0 {
 		if err := os.Remove(ruta); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		return nil
 	}
-	cuantas := fmt.Sprintf("no volvieron %d sesiones", len(ns))
-	if len(ns) == 1 {
-		cuantas = "no volvió 1 sesión"
-	}
-	linea := fmt.Sprintf("Cthulhu: %s (%s). Detalle: %s\n", cuantas, strings.Join(ns, ", "), filepath.Join(e.Raiz, ReporteArranque))
-	return escribirAtomico(ruta, []byte(linea))
+	return escribirAtomico(ruta, []byte("Cthulhu: "+TextoArranque(fs)+"\n"))
 }
 
 // Leer returns the records, by name. An unreadable record is kept with an empty pane, so the
@@ -339,14 +413,6 @@ func noVolvio(e Entorno, v Vista, errH error) string {
 	return ""
 }
 
-func nombres(hs []Hallazgo) string {
-	ns := make([]string, len(hs))
-	for i, h := range hs {
-		ns[i] = h.Registro.Nombre
-	}
-	return strings.Join(ns, ", ")
-}
-
 // RevisarArranque compares the records with reality, once per boot (forzar runs it again). When
 // any session did not come back it notifies the Owner once, naming how many and which. It always
 // writes the report for the Orchestrator. If the notification fails, the boot is not marked as
@@ -377,7 +443,11 @@ func RevisarArranque(e Entorno, forzar bool) (Informe, error) {
 		}
 	}
 	if n := len(inf.NoVolvieron); n > 0 {
-		inf.AvisoErr = e.Avisar(fmt.Sprintf("No volvieron %d de %d sesiones registradas: %s. Detalle: %s", n, len(vs), nombres(inf.NoVolvieron), inf.Reporte))
+		fs := make([]string, n)
+		for i, h := range inf.NoVolvieron {
+			fs[i] = frase(h.Registro)
+		}
+		inf.AvisoErr = e.Avisar(TextoArranque(fs))
 	}
 	if err := escribirAtomico(inf.Reporte, []byte(reporteArranque(e, inf, volvieron))); err != nil {
 		return inf, err
@@ -535,16 +605,26 @@ func Vigilar(e Entorno) ([]Hallazgo, error) {
 	if len(hallazgos) == 0 {
 		return nil, e.guardarTodos(vistos)
 	}
-	if err := escribirAtomico(filepath.Join(e.Raiz, ReporteAtascos), []byte(reporteAtascos(ahora, hallazgos))); err != nil {
+	reporte := filepath.Join(e.Raiz, ReporteAtascos)
+	if err := escribirAtomico(reporte, []byte(reporteAtascos(ahora, hallazgos))); err != nil {
 		return hallazgos, err
 	}
-	if err := e.Avisar(textoVigilar(ahora, hallazgos)); err != nil {
+	linea := lineaOrquestador(hallazgos, reporte, filepath.Join(e.Raiz, PendientesOrq))
+	// Kept for the Orchestrator as well as prompted: a notice it cannot take now is not lost.
+	if err := e.anotarOrquestador(ahora, linea); err != nil {
+		return hallazgos, err
+	}
+	destino, err := e.entregar(vs, hallazgos, linea)
+	if err != nil {
 		if errG := e.guardarTodos(vistos); errG != nil {
 			return hallazgos, errG
 		}
-		return hallazgos, fmt.Errorf("the Owner was not notified; the next pass tries again: %w", err)
+		return hallazgos, fmt.Errorf("nobody was notified; the next pass tries again: %w", err)
 	}
-	// The notices are marked only once the Owner was told.
+	for i := range hallazgos {
+		hallazgos[i].Destino = destino
+	}
+	// The notices are marked only once someone was told.
 	notificados := map[string]bool{}
 	for _, h := range hallazgos {
 		notificados[h.Registro.Nombre] = true
@@ -570,35 +650,65 @@ func (e Entorno) guardarTodos(rs []Registro) error {
 	return nil
 }
 
-// textoVigilar is the one notification of a watch pass, in Spanish (the Owner reads it).
-func textoVigilar(ahora time.Time, hs []Hallazgo) string {
-	var caidas, bloqueos, atascos []string
+// entregar gives the pass's notice to whoever it belongs to (Owner's decision, 02/12):
+//   - the Orchestrator itself is dead, blocked or stalled: the Owner, in his words; the other
+//     findings wait in the Orchestrator's pending file;
+//   - no record named orquestador, its pane gone or without an agent: the Owner;
+//   - the Orchestrator is blocked: Herdr refuses a prompt, so the pending file only (its own block,
+//     past Umbral, is the Owner's);
+//   - otherwise a prompt in the Orchestrator's pane; if it fails, the Owner.
+func (e Entorno) entregar(vs []Vista, hs []Hallazgo, linea string) (string, error) {
+	var otros []string
 	for _, h := range hs {
-		r := h.Registro
-		switch h.Tipo {
-		case TipoCaida:
-			por := "el panel ya no existe"
-			if strings.HasSuffix(h.Motivo, "has no agent") {
-				por = "el panel no tiene agente"
-			}
-			caidas = append(caidas, fmt.Sprintf("%s (panel %s, %s)", r.Nombre, r.Panel, por))
-		case TipoBloqueo:
-			bloqueos = append(bloqueos, fmt.Sprintf("%s (panel %s, %d min)", r.Nombre, r.Panel, int(ahora.Sub(r.BloqueadoDesde).Minutes())))
-		case TipoAtasco:
-			atascos = append(atascos, fmt.Sprintf("%s (panel %s, %d min)", r.Nombre, r.Panel, int(ahora.Sub(r.AtascoAvisado).Minutes())))
+		if h.Registro.Nombre == NombreOrquestador {
+			return DestinoOwner, e.Avisar(TextoOrquestadorCaido)
+		}
+		otros = append(otros, frase(h.Registro))
+	}
+	var orq *Vista
+	for i := range vs {
+		if vs[i].Registro.Nombre == NombreOrquestador {
+			orq = &vs[i]
 		}
 	}
-	var partes []string
-	if len(caidas) > 0 {
-		partes = append(partes, fmt.Sprintf("%d sesión(es) caída(s): %s", len(caidas), strings.Join(caidas, "; ")))
+	switch {
+	case orq == nil || orq.Panel == nil || orq.Panel.Agente == "" || e.AvisarOrquestador == nil:
+		return DestinoOwner, e.Avisar(TextoSinOrquestador(otros))
+	case orq.Panel.Estado == "blocked":
+		return DestinoArchivo, nil
 	}
-	if len(bloqueos) > 0 {
-		partes = append(partes, fmt.Sprintf("%d sesión(es) bloqueada(s) hace más de %d min: %s", len(bloqueos), int(Umbral.Minutes()), strings.Join(bloqueos, "; ")))
+	err := e.AvisarOrquestador(orq.Registro.Panel, linea)
+	if err == nil {
+		return DestinoOrquestador, nil
 	}
-	if len(atascos) > 0 {
-		partes = append(partes, fmt.Sprintf("%d sesión(es) trabajando sin escribir hace más de %d min: %s", len(atascos), int(Umbral.Minutes()), strings.Join(atascos, "; ")))
+	if errO := e.Avisar(TextoSinOrquestador(otros)); errO != nil {
+		return DestinoOwner, fmt.Errorf("prompt to the Orchestrator: %v; Owner: %w", err, errO)
 	}
-	return strings.Join(partes, ". ")
+	return DestinoOwner, nil
+}
+
+// lineaOrquestador is the pass's notice for the Orchestrator: one English line with the details.
+func lineaOrquestador(hs []Hallazgo, reporte, pendientes string) string {
+	partes := make([]string, len(hs))
+	for i, h := range hs {
+		partes[i] = fmt.Sprintf("%s %s (pane %s): %s", h.Tipo, h.Registro.Nombre, h.Registro.Panel, h.Motivo)
+	}
+	return fmt.Sprintf("[vida] %s. Report: %s; kept in %s (delete a line once handled)", strings.Join(partes, "; "), reporte, pendientes)
+}
+
+// anotarOrquestador appends the notice to the Orchestrator's pending file. Called with the lock held.
+func (e Entorno) anotarOrquestador(ahora time.Time, linea string) error {
+	ruta := filepath.Join(e.Raiz, PendientesOrq)
+	f, err := os.OpenFile(ruta, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() == 0 {
+		fmt.Fprintf(f, "# Liveness notices for the Orchestrator\n\nEach line is also prompted in the Orchestrator's pane when it can take one. Delete a line once handled.\n\n")
+	}
+	_, err = fmt.Fprintf(f, "- %s %s\n", hora(ahora), linea)
+	return err
 }
 
 func reporteAtascos(ahora time.Time, hs []Hallazgo) string {
