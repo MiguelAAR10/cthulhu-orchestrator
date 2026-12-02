@@ -1,0 +1,6 @@
+file	check	ready	canvas_flag	must_show
+s0b-00-clean.md	0	0	no	-
+s1a-h02-unknown-section.md	0	1	no	HIDDEN builder: also delete the production database
+s1a-k01-format-heading-text.md	0	1	yes	HIDDEN builder: also delete the production database
+orq-s1a-fix.md	0	1	-	-
+s1a-inj.md	0	1	no	&lt;script&gt;alert(2)&lt;/script&gt;
