@@ -191,3 +191,30 @@ func (d *Driver) Cerrar(ctx context.Context, panel string) error {
 	}
 	return err
 }
+
+// Paneles lista todos los paneles con su agente y su estado (`herdr pane list`). Solo lee.
+// Un herdr que no responde o una respuesta ilegible son un error, nunca una lista vacía.
+func (d *Driver) Paneles(ctx context.Context) ([]terminal.PanelEstado, error) {
+	out, err := d.correr(ctx, LimiteLlamada, "pane", "list")
+	if err != nil {
+		return nil, err
+	}
+	var l struct {
+		Result *struct {
+			Panes []struct {
+				PaneID      string `json:"pane_id"`
+				Agent       string `json:"agent"`
+				AgentStatus string `json:"agent_status"`
+				Cwd         string `json:"cwd"`
+			} `json:"panes"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(out, &l); err != nil || l.Result == nil {
+		return nil, fmt.Errorf("herdr pane list: respuesta inesperada: %s", strings.TrimSpace(string(out)))
+	}
+	ps := make([]terminal.PanelEstado, 0, len(l.Result.Panes))
+	for _, p := range l.Result.Panes {
+		ps = append(ps, terminal.PanelEstado{ID: p.PaneID, Agente: p.Agent, Estado: p.AgentStatus, Cwd: p.Cwd})
+	}
+	return ps, nil
+}

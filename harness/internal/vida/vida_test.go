@@ -18,7 +18,9 @@ type herdrFalso struct {
 	err     error
 }
 
-func (h *herdrFalso) Paneles(context.Context) ([]terminal.PanelEstado, error) { return h.paneles, h.err }
+func (h *herdrFalso) Paneles(context.Context) ([]terminal.PanelEstado, error) {
+	return h.paneles, h.err
+}
 
 // mundo is a fake machine: a clock, a boot, Herdr and a notifier that only records. Never powershell.exe.
 type mundo struct {

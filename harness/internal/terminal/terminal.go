@@ -57,6 +57,15 @@ func (v Vida) String() string {
 	return [...]string{"ausente", "vivo", "desconocido"}[v]
 }
 
+// PanelEstado es lo que el multiplexor muestra de un panel: su id, el agente que corre en él
+// ("" si ninguno), el estado de ese agente (working, idle, done, blocked, unknown) y su cwd.
+type PanelEstado struct {
+	ID     string
+	Agente string
+	Estado string
+	Cwd    string
+}
+
 // Driver es el contrato de un multiplexor.
 type Driver interface {
 	// Nombre del driver: herdr | orca.
