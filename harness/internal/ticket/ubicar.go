@@ -22,6 +22,10 @@ type Suelta struct {
 // seccionTitulo is the key of the ticket's title in what the page shows, beside the section names.
 const seccionTitulo = "#"
 
+// seccionTicket names a problem outside the format's sections: the title, the preamble, a heading
+// outside the format.
+const seccionTicket = "Ticket"
+
 // rotulos are the field labels the page shows as its own labels or chips, never as ticket text.
 var rotulos = []string{"type", "value", "class", "status", "context", "decision", "consequences", "services", "stack"}
 

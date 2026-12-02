@@ -334,7 +334,38 @@ func Check(texto string, o Opciones) Resultado {
 		}
 	}
 	r.Hallazgos = append(r.Hallazgos, t.contradicciones(cer, riesgos)...)
+	r.Hallazgos = append(r.Hallazgos, comentarios(texto)...)
 	return r
+}
+
+// comentarioCrudo is an HTML comment as a ticket may write it, closed or not.
+var comentarioCrudo = regexp.MustCompile(`(?s)<!--.*?(?:-->|\z)`)
+
+// comentarios: a ticket holds no HTML comment. The Owner approves the whole file and the page renders
+// no comment, so one is text the approval covers that nobody reads: a place to hide an instruction.
+// Each is named by the line it starts on, so the skill removes it. Read on the raw file: in fenced
+// code, in the Status section and unclosed too.
+func comentarios(texto string) []Hallazgo {
+	ls := lineas(texto)
+	sec, _, _ := seccionesDe(ls)
+	texto = strings.Join(ls, "\n")
+	var hs []Hallazgo
+	for _, m := range comentarioCrudo.FindAllStringIndex(texto, -1) {
+		n := strings.Count(texto[:m[0]], "\n")
+		cita, resto, _ := strings.Cut(texto[m[0]:m[1]], "\n")
+		if r := []rune(cita); len(r) > 80 {
+			cita, resto = string(r[:80]), "…"
+		}
+		if resto != "" {
+			cita += " …"
+		}
+		donde := sec[n]
+		if donde == "" {
+			donde = seccionTicket
+		}
+		hs = append(hs, Hallazgo{donde, fmt.Sprintf("line %d: remove the HTML comment %q; a ticket holds none, as the Owner approves the whole file and the page shows no comment", n+1, cita)})
+	}
+	return hs
 }
 
 // contradicciones are claims the ticket disproves on its own: a fix must meet fix criterion 5 (no

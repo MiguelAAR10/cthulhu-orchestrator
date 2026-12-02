@@ -49,6 +49,7 @@ var etiquetas = map[string]string{
 	"Models per role":             "Qué modelo hace qué",
 	"Status":                      "Estado",
 	"Grounding":                   "Archivos citados",
+	"Ticket":                      "Fuera de las secciones",
 }
 
 // palabras are the format's fixed words, shown in Spanish. Only a cell or value that is exactly one
