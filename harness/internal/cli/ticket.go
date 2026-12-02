@@ -20,12 +20,16 @@ const usoTicket = `usage: orq ticket check [--ready] [--repo PATH] TICKET.md
          exit 0 complete (a complete draft too) · 1 a problem, each one named with its section · 2 unreadable input or a wrong call
          --ready     exit 0 only when complete, approved by the Owner, and the approval is current
          --repo PATH every backticked path in the Acceptance criterion or the Flow must exist in PATH (a missing one is a warning)
-       orq ticket check --capacidades capacidades.json   (external skills: drift is a warning, exit 0; 2 unreadable)`
+       orq ticket check --capacidades capacidades.json   (external skills: drift is a warning, exit 0; 2 unreadable)
+       orq ticket canvas TICKET.md [-o OUT.html]          (the Owner's page, generated from the ticket; a fix gets none)`
 
 // runTicket validates a ticket file against the Owner's format. Exit 0 complete, 1 incomplete
 // (every problem named with its section), 2 unreadable input or a wrong call: 1 always means the
 // ticket, never the call. Warnings (models, ungrounded paths) never change the exit code.
 func runTicket(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "canvas" {
+		return runCanvas(args[1:], stdout, stderr)
+	}
 	if len(args) == 3 && args[0] == "check" && args[1] == "--capacidades" {
 		return runCapacidades(args[2], stdout, stderr)
 	}

@@ -1,6 +1,7 @@
 // Package ticket decides whether a ticket file carries the sections of the Owner's format that its
 // ceremony needs (Requeridas): a fix needs few, a slice more, a project all but the models. A section
-// that is present must not be empty, whatever the ceremony. The /cthulhu skill guides the conversation
+// that is present must not be empty, whatever the ceremony. Canvas projects a ticket into a page for
+// the Owner; the ticket stays the only source. The /cthulhu skill guides the conversation
 // in prose; this check decides, in code, whether the ticket it wrote is complete. Adding a section to
 // the format means changing Secciones and Requeridas here.
 package ticket
@@ -341,6 +342,20 @@ func (t *Ticket) contradicciones(cer string, riesgos []string) []Hallazgo {
 // campos reads "Name: value" lines (also "- **Name:** value" and "### Name" subheadings) for the
 // names asked; a value may continue on the lines below its label.
 func campos(c []string, nombres ...string) map[string]string {
+	out := camposCrudos(c, nombres...)
+	for n, v := range out {
+		if vacio(v) {
+			out[n] = ""
+		} else {
+			out[n] = strings.TrimSpace(marcador.ReplaceAllString(v, ""))
+		}
+	}
+	return out
+}
+
+// camposCrudos reads the same fields as campos but keeps each value as written, placeholders and
+// markup included: the canvas shows the ticket's words, escaped, not a cleaned copy.
+func camposCrudos(c []string, nombres ...string) map[string]string {
 	out := map[string]string{}
 	actual := ""
 	for _, l := range c {
@@ -351,13 +366,6 @@ func campos(c []string, nombres ...string) map[string]string {
 		}
 		if actual != "" {
 			out[actual] = strings.TrimSpace(out[actual] + " " + strings.TrimSpace(l))
-		}
-	}
-	for n, v := range out {
-		if vacio(v) {
-			out[n] = ""
-		} else {
-			out[n] = strings.TrimSpace(marcador.ReplaceAllString(v, ""))
 		}
 	}
 	return out

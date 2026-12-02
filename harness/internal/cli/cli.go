@@ -533,7 +533,7 @@ func permitidoAWorker(args []string) bool {
 	en := func(xs ...string) bool { return slices.Contains(xs, sub) }
 	switch args[0] {
 	case "gate", "watch", "status", "check", "fase", "contexto", "doctor", "version", "metricas", "sandbox", "alinear", "pendientes",
-		"ticket", "modelos": // ticket check and modelos only read
+		"ticket", "modelos": // ticket check and modelos only read; ticket canvas writes only its -o page
 		return true
 	case "skill", "--skill":
 		// Only a role's guide (skill <rol>): eval, notas and comparar spend money or touch shared notes.
