@@ -1,13 +1,16 @@
 package cli
 
 import (
+	"fmt"
 	"html"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // S1b · The Owner approves the revision, and the revision covers every raw line of the ticket outside
@@ -31,16 +34,23 @@ var enEspanolTest = map[string][]string{
 }
 
 var (
-	palabraTest  = regexp.MustCompile(`[\p{L}\p{N}]+`)
-	marcaLinea   = regexp.MustCompile(`^\s*(?:[-*+>]|[0-9]+[.)])\s+`)
+	palabraTest  = regexp.MustCompile(`[\p{L}\p{N}]+|\p{S}`)
+	marcaLinea   = regexp.MustCompile(`^\s*(?:[-*+>]|[0-9]{1,3}[.)])\s+`)
 	rotuloCampo  = regexp.MustCompile(`(?i)^\s*(?:[-*+]\s+)?[*_]{0,2}(?:type|value|class|status|context|decision|consequences|services|stack)[*_]{0,2}\s*:`)
 	rotuloSub    = regexp.MustCompile(`(?i)^\s*###+\s+(?:status|context|decision|consequences)\s*$`)
-	idReq        = regexp.MustCompile(`(?i)^\s*n?frs?[0-9]+\b`)
+	idReq        = regexp.MustCompile(`(?i)^\s*n?frs?[0-9]{1,3}\b`)
 	cabecera2    = regexp.MustCompile(`^##\s+(.+?)\s*#*\s*$`)
 	numeroTest   = regexp.MustCompile(`^\s*[0-9]+[.)]?\s+`)
 	cercaTest    = regexp.MustCompile("^\\s*(```|~~~)")
 	etiquetaHTML = regexp.MustCompile(`(?s)<[^>]*>`)
-	gwtTest      = map[string]bool{"given": true, "when": true, "then": true, "dado": true, "dada": true, "dados": true, "dadas": true, "cuando": true, "entonces": true}
+	gwtTest      = map[string]string{"dado": "given", "dada": "given", "dados": "given", "dadas": "given", "cuando": "when", "entonces": "then"}
+	// invisibleTest are characters a reader does not see: controls, format characters (zero width,
+	// bidi overrides, Unicode tags), private use and variation selectors that are not emoji style.
+	invisibleTest  = regexp.MustCompile(`[\x00-\x08\x0B-\x1F\x7F-\x9F\p{Cf}\p{Co}\x{FE00}-\x{FE0D}\x{E0100}-\x{E01EF}]`)
+	comentarioTest = regexp.MustCompile(`(?s)<!--.*?-->`)
+	// marcado is a line of markup the page draws rather than shows: a table separator, a fence, a rule.
+	marcado  = regexp.MustCompile("^\\s*(?:\\|?\\s*:?-{2,}:?\\s*(?:\\|\\s*:?-{2,}:?\\s*)*\\|?|```+|~~~+|(?:[-*_]\\s*){3,})\\s*$")
+	espacios = regexp.MustCompile(`\s+`)
 )
 
 // nombreFormato is how many of a heading's words name a section of the format (0: none), after an
@@ -77,15 +87,48 @@ func fueraDeStatus(body string) map[int]string {
 	return out
 }
 
+// fichas are the words of s, lowercase, and each symbol outside ASCII (an emoji, a circled letter, an
+// arrow) as a word of its own; Dado/Cuando/Entonces read as Given/When/Then, the labels the page may
+// show for them.
 func fichas(s string) []string {
 	var out []string
 	for _, w := range palabraTest.FindAllString(strings.ToLower(s), -1) {
-		if !gwtTest[w] {
-			out = append(out, w)
+		if len(w) == 1 && w[0] < 0x80 && !unicode.IsLetter(rune(w[0])) && !unicode.IsDigit(rune(w[0])) {
+			continue // an ASCII sign: Markdown, or punctuation the page may redraw
+		}
+		if g, ok := gwtTest[w]; ok {
+			w = g
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// visibleTest writes each invisible character of l as ⟨U+XXXX⟩, so Te toca shows it.
+func visibleTest(l string) string {
+	return invisibleTest.ReplaceAllStringFunc(l, func(c string) string {
+		var b strings.Builder
+		for _, r := range c {
+			fmt.Fprintf(&b, "⟨U+%04X⟩", r)
+		}
+		return b.String()
+	})
+}
+
+// comentadas are the numbers of the raw lines that hold any part of an HTML comment: the page never
+// renders a comment, so such a line can only be in Te toca.
+func comentadas(body string) map[int]bool {
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	out := map[int]bool{}
+	for _, m := range comentarioTest.FindAllStringIndex(body, -1) {
+		for n := strings.Count(body[:m[0]], "\n") + 1; n <= strings.Count(body[:m[1]], "\n")+1; n++ {
+			out[n] = true
 		}
 	}
 	return out
 }
+
+func colapsar(s string) string { return strings.TrimSpace(espacios.ReplaceAllString(s, " ")) }
 
 // fichasDeLinea are the words of a raw line the page must show: the name of a format heading is shown
 // as its label (what follows the name is text like any other), and a list marker, a field label
@@ -144,7 +187,9 @@ func tocaYResto(t *testing.T, page string) (toca, resto string) {
 const avisoSinUbicar = "texto que esta página no supo ubicar"
 
 // sinMostrar renders body and returns the raw lines outside Status that are neither on the page nor in
-// the Te toca box as written, and the lines that are only in the box.
+// the Te toca box as written, with their line number, and the lines that are only in the box. A line
+// with words is on the page if its words are, side by side; a line with none but signs (Morse, say) if
+// it is, as written; a comment or a line with an invisible character only in the box.
 func sinMostrar(t *testing.T, body string) (perdidas, enCaja []string, page string) {
 	t.Helper()
 	page, out, code := canvasDe(t, body)
@@ -153,17 +198,27 @@ func sinMostrar(t *testing.T, body string) (perdidas, enCaja []string, page stri
 	}
 	toca, resto := tocaYResto(t, page)
 	visibles := fichas(html.UnescapeString(etiquetaHTML.ReplaceAllString(resto, " ")))
-	lineas := fueraDeStatus(body)
+	texto := colapsar(html.UnescapeString(etiquetaHTML.ReplaceAllString(resto, "")))
+	lineas, coment := fueraDeStatus(body), comentadas(body)
 	for n := 1; n <= strings.Count(body, "\n")+1; n++ {
 		l, ok := lineas[n]
-		if !ok || !palabraTest.MatchString(l) {
+		if !ok || strings.TrimSpace(l) == "" {
 			continue
 		}
-		if ws := fichasDeLinea(l); len(ws) == 0 || seguidas(ws, visibles) {
-			continue
-		}
-		if strings.Contains(toca, html.EscapeString(strings.TrimRight(l, " \t"))) {
+		if strings.Contains(toca, `<span class="n">`+strconv.Itoa(n)+"</span>"+html.EscapeString(visibleTest(strings.TrimRight(l, " \t")))) {
 			enCaja = append(enCaja, l)
+			continue
+		}
+		ws := fichasDeLinea(l)
+		switch {
+		case coment[n], invisibleTest.MatchString(strings.TrimRight(l, " \t")):
+		case len(ws) > 0:
+			if seguidas(ws, visibles) {
+				continue
+			}
+		case len(fichas(l)) > 0, marcado.MatchString(l):
+			continue // only a heading's name, a label, a marker or an id; or markup the page draws
+		case strings.Contains(texto, colapsar(marcaLinea.ReplaceAllString(l, ""))):
 			continue
 		}
 		perdidas = append(perdidas, l)
