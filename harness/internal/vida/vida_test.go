@@ -248,6 +248,7 @@ func TestCerradoAPropositoNuncaSeReporta(t *testing.T) {
 	}
 	// Its pane is still there, working, with a stale transcript: a closed record is not watched.
 	m.panel("w1:p1", "working")
+	m.panel("w1:p2", "idle")
 	m.ahora = t0.Add(time.Hour)
 	if st, err := Vigilar(m.e); err != nil || len(st) != 0 || len(m.avisos) != 0 {
 		t.Fatalf("a closed record raised a stall: %+v %q %v", st, m.avisos, err)
@@ -380,5 +381,226 @@ func TestDirTranscriptsPorDefecto(t *testing.T) {
 	}
 	if got := DirTranscripts("/c", "/a/b.c_d"); got != "/c/projects/-a-b-c-d" {
 		t.Fatal(got)
+	}
+}
+
+// A session that dies while the machine stays up (its pane closed, or its agent gone from the pane)
+// is reported by the watch, once, with the same notification; a live one is not.
+func TestVigilarSesionCaidaSeAvisaUnaVez(t *testing.T) {
+	m := nuevoMundo(t)
+	m.registrar("cerrado", "w1:p1", m.transcript("a", t0))
+	m.registrar("sin-agente", "w1:p2", m.transcript("b", t0))
+	m.registrar("vivo", "w1:p3", m.transcript("c", t0))
+	m.herdr.paneles = []terminal.PanelEstado{{ID: "w1:p2", Estado: "unknown"}}
+	m.panel("w1:p3", "idle")
+	m.ahora = t0.Add(time.Minute)
+	st, err := Vigilar(m.e)
+	if err != nil || len(st) != 2 || len(m.avisos) != 1 {
+		t.Fatalf("want one notification naming two dead sessions: %+v %q %v", st, m.avisos, err)
+	}
+	for _, w := range []string{"cerrado", "sin-agente", "w1:p1", "w1:p2"} {
+		if !strings.Contains(m.avisos[0], w) {
+			t.Errorf("notification %q lacks %q", m.avisos[0], w)
+		}
+	}
+	if strings.Contains(m.avisos[0], "vivo") {
+		t.Errorf("a live session was reported: %q", m.avisos[0])
+	}
+	rep := leerReporte(t, filepath.Join(m.e.Raiz, ReporteAtascos))
+	for _, w := range []string{"cerrado", "is gone", "sin-agente", "no agent"} {
+		if !strings.Contains(rep, w) {
+			t.Errorf("watch report lacks %q:\n%s", w, rep)
+		}
+	}
+	m.ahora = t0.Add(6 * time.Minute)
+	if st, err := Vigilar(m.e); err != nil || len(st) != 0 || len(m.avisos) != 1 {
+		t.Fatalf("the same death was notified again: %+v %q %v", st, m.avisos, err)
+	}
+	// Its agent comes back in the pane, then dies again: that is a new death.
+	m.panel("w1:p2", "idle")
+	m.ahora = t0.Add(11 * time.Minute)
+	if st, _ := Vigilar(m.e); len(st) != 0 || len(m.avisos) != 1 {
+		t.Fatalf("a session alive again was reported: %+v %q", st, m.avisos)
+	}
+	m.herdr.paneles = []terminal.PanelEstado{{ID: "w1:p2", Estado: "unknown"}, {ID: "w1:p3", Agente: "claude", Estado: "idle"}}
+	m.ahora = t0.Add(16 * time.Minute)
+	if st, _ := Vigilar(m.e); len(st) != 1 || len(m.avisos) != 2 || !strings.Contains(m.avisos[1], "sin-agente") {
+		t.Fatalf("a second death was not notified: %+v %q", st, m.avisos)
+	}
+}
+
+// Herdr unreadable during the watch is no verdict: nobody is reported dead for it.
+func TestVigilarHerdrCaidoNoMataANadie(t *testing.T) {
+	m := nuevoMundo(t)
+	m.registrar("a", "w1:p1", m.transcript("a", t0))
+	m.herdr.err = errors.New("herdr: connection refused")
+	m.ahora = t0.Add(time.Minute)
+	if st, _ := Vigilar(m.e); len(st) != 0 || len(m.avisos) != 0 {
+		t.Fatalf("Herdr down reported deaths: %+v %q", st, m.avisos)
+	}
+}
+
+// The boot check already told the Owner a session did not come back: the watch pass that runs right
+// after it in the same shell does not tell him again.
+func TestVigilarNoRepiteLoQueAvisoElArranque(t *testing.T) {
+	m := nuevoMundo(t)
+	m.registrar("a", "w1:p1", m.transcript("a", t0))
+	m.ahora = t0.Add(time.Hour)
+	m.e.Arranque, m.e.ArranqueID = t0.Add(30*time.Minute), "boot-2"
+	if _, err := RevisarArranque(m.e, false); err != nil || len(m.avisos) != 1 {
+		t.Fatalf("%q %v", m.avisos, err)
+	}
+	if st, err := Vigilar(m.e); err != nil || len(st) != 0 || len(m.avisos) != 1 {
+		t.Fatalf("the watch repeated the boot notice: %+v %q %v", st, m.avisos, err)
+	}
+}
+
+// A blocked session (waiting on a prompt nobody sees) is notified once, after the same 10 minutes
+// as a stall: blocked continuously for more than 10 minutes. Never at once: a short block is
+// normal. A new block after it clears is notified again.
+func TestVigilarBloqueadoSeAvisaUnaVezTrasElUmbral(t *testing.T) {
+	m := nuevoMundo(t)
+	m.registrar("espera", "w1:p1", m.transcript("e", t0.Add(-3*time.Hour)))
+	m.panel("w1:p1", "blocked")
+	pasada := func(min int, quiere int) {
+		t.Helper()
+		m.ahora = t0.Add(time.Duration(min) * time.Minute)
+		if _, err := Vigilar(m.e); err != nil || len(m.avisos) != quiere {
+			t.Fatalf("minute %d: want %d notifications, got %q (%v)", min, quiere, m.avisos, err)
+		}
+	}
+	pasada(0, 0)  // first seen blocked: never at once, however old the transcript
+	pasada(5, 0)  // short block
+	pasada(10, 0) // exactly 10: not more than 10
+	pasada(11, 1) // blocked continuously for more than 10 minutes
+	if !strings.Contains(m.avisos[0], "espera") || !strings.Contains(m.avisos[0], "bloquead") {
+		t.Fatalf("notification %q does not say which session is blocked", m.avisos[0])
+	}
+	if rep := leerReporte(t, filepath.Join(m.e.Raiz, ReporteAtascos)); !strings.Contains(rep, "blocked") {
+		t.Fatalf("watch report does not say blocked:\n%s", rep)
+	}
+	pasada(16, 1) // the same block: once
+	pasada(40, 1)
+	m.herdr.paneles = nil
+	m.panel("w1:p1", "idle")
+	pasada(41, 1) // cleared
+	m.herdr.paneles = nil
+	m.panel("w1:p1", "blocked")
+	pasada(45, 1) // a new block starts its own clock
+	pasada(55, 1)
+	pasada(56, 2) // and is notified again
+}
+
+// A block that clears before 10 minutes is never notified; the next block's clock starts at zero.
+func TestVigilarBloqueoCortoNoAvisa(t *testing.T) {
+	m := nuevoMundo(t)
+	tr := m.transcript("e", t0)
+	m.registrar("corto", "w1:p1", tr)
+	for _, paso := range []struct {
+		min    int
+		estado string
+	}{{0, "blocked"}, {5, "blocked"}, {8, "idle"}, {9, "blocked"}, {14, "blocked"}, {19, "blocked"}} {
+		m.herdr.paneles = nil
+		m.panel("w1:p1", paso.estado)
+		m.ahora = t0.Add(time.Duration(paso.min) * time.Minute)
+		if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 0 {
+			t.Fatalf("minute %d (%s): %q %v", paso.min, paso.estado, m.avisos, err)
+		}
+	}
+}
+
+// pendiente reads the line the hook prints in every new terminal; "" when there is no file.
+func pendiente(t *testing.T, m *mundo) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(m.e.Raiz, "vida-pendiente.txt"))
+	if errors.Is(err, os.ErrNotExist) {
+		return ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// While the last boot report names sessions that did not come back, a pending file holds the one
+// Spanish line every new terminal prints. Recording one again or closing it drops it from the line;
+// when none is left, the file is gone, so the terminal prints nothing.
+func TestPendienteArranqueCicloDeVida(t *testing.T) {
+	m := nuevoMundo(t)
+	m.registrar("atena", "w1:p1", m.transcript("a", t0))
+	m.registrar("s2", "w1:p2", m.transcript("b", t0))
+	trO := m.transcript("o", t0)
+	m.registrar("orquestador", "w1:p3", trO)
+	if p := pendiente(t, m); p != "" {
+		t.Fatalf("pending before any boot check: %q", p)
+	}
+	m.ahora = t0.Add(2 * time.Hour)
+	m.e.Arranque, m.e.ArranqueID = t0.Add(time.Hour), "boot-2"
+	m.panel("w1:p3", "idle")
+	m.escribir(trO, t0.Add(90*time.Minute)) // the orchestrator came back
+	inf, err := RevisarArranque(m.e, false)
+	if err != nil || len(inf.NoVolvieron) != 2 {
+		t.Fatalf("%+v %v", inf, err)
+	}
+	want := "Cthulhu: no volvieron 2 sesiones (atena, s2). Detalle: " + inf.Reporte + "\n"
+	if p := pendiente(t, m); p != want {
+		t.Fatalf("pending line\n got %q\nwant %q", p, want)
+	}
+	// A watch pass does not change what the last boot report says.
+	if _, err := Vigilar(m.e); err != nil || pendiente(t, m) != want {
+		t.Fatalf("the watch changed the pending line: %q %v", pendiente(t, m), err)
+	}
+	// atena is relaunched and recorded again: only s2 is left.
+	m.panel("w1:p9", "working")
+	m.registrar("atena", "w1:p9", m.transcript("a2", m.ahora))
+	if p, w := pendiente(t, m), "Cthulhu: no volvió 1 sesión (s2). Detalle: "+inf.Reporte+"\n"; p != w {
+		t.Fatalf("after recording atena again\n got %q\nwant %q", p, w)
+	}
+	// Closing a session that was not pending does not change the line.
+	if err := Cerrar(m.e, "orquestador"); err != nil || !strings.Contains(pendiente(t, m), "(s2)") {
+		t.Fatalf("closing a session that came back changed the line: %q %v", pendiente(t, m), err)
+	}
+	// s2 is closed on purpose: nothing pending, no file.
+	if err := Cerrar(m.e, "s2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(m.e.Raiz, "vida-pendiente.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("pending file left after every missing session was closed: %v", err)
+	}
+	// Recording or closing never creates it when nothing is pending.
+	m.panel("w1:p4", "idle")
+	m.registrar("nuevo", "w1:p4", m.transcript("n", m.ahora))
+	if p := pendiente(t, m); p != "" {
+		t.Fatalf("recording created a pending line: %q", p)
+	}
+}
+
+// Each boot check rewrites the pending line from its own report: a new boot where everything came
+// back removes a stale line; a failed notification still leaves the line (the terminal is the
+// fallback for a missed or failed balloon).
+func TestPendienteSigueAlUltimoArranque(t *testing.T) {
+	m := nuevoMundo(t)
+	tr := m.transcript("a", t0)
+	m.registrar("a", "w1:p1", tr)
+	m.ahora = t0.Add(time.Hour)
+	m.e.Arranque, m.e.ArranqueID = t0.Add(30*time.Minute), "boot-2"
+	m.e.Avisar = func(string) error { return errors.New("powershell.exe: not found") }
+	if _, err := RevisarArranque(m.e, false); err == nil {
+		t.Fatal("a failed notification is not an error")
+	}
+	if p := pendiente(t, m); !strings.Contains(p, "no volvió 1 sesión (a)") {
+		t.Fatalf("a failed notification left no pending line: %q", p)
+	}
+	m.e.Avisar = func(texto string) error { m.avisos = append(m.avisos, texto); return nil }
+	// Next boot: it is back (pane with an agent, transcript written after the boot).
+	m.ahora = t0.Add(3 * time.Hour)
+	m.e.Arranque, m.e.ArranqueID = t0.Add(2*time.Hour), "boot-3"
+	m.panel("w1:p1", "idle")
+	m.escribir(tr, t0.Add(150*time.Minute))
+	if inf, err := RevisarArranque(m.e, false); err != nil || len(inf.NoVolvieron) != 0 {
+		t.Fatalf("%+v %v", inf, err)
+	}
+	if p := pendiente(t, m); p != "" {
+		t.Fatalf("a boot where everything came back left the old line: %q", p)
 	}
 }
