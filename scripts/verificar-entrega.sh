@@ -182,7 +182,10 @@ if [ ! -x "$orq" ]; then
 elif [ ! -f "$tmp/src/$ticket" ]; then
 	render_rc=1 render_nota="no ticket $ticket at $corto"
 else
-	(cd "$tmp/run" && SOURCE_DATE_EPOCH=$(git -C "$tmp/src" log -1 --format=%ct) "$orq" ticket canvas "$tmp/src/$ticket" -o "$out/canvas.html") > "$tmp/canvas.txt" 2>&1 < /dev/null
+	# A copy under its own name: the page shows the path it was given, and a temp path means nothing.
+	nombre=$(basename "$ticket")
+	cp "$tmp/src/$ticket" "$tmp/run/$nombre"
+	(cd "$tmp/run" && SOURCE_DATE_EPOCH=$(git -C "$tmp/src" log -1 --format=%ct) "$orq" ticket canvas "$nombre" -o "$out/canvas.html") > "$tmp/canvas.txt" 2>&1 < /dev/null
 	k=$?
 	if [ $k -ne 0 ]; then
 		render_rc=1 render_nota="orq ticket canvas $ticket: exit $k: $(head -c 300 "$tmp/canvas.txt")"
