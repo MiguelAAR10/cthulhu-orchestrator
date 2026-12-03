@@ -11,7 +11,9 @@ You write the story. Cthulhu lays the rails. Agents build on them — and eviden
 `orq` / `orq2` — a multi-agent coding harness in Go, standard library only.<br>
 The in-house dev tool of **[AI EDGE RUNNERS](https://ai-edgerunners-landing.vercel.app)**.
 
-`Go 1.25 · stdlib only` · `~22k lines` · `29 packages` · `553 Go tests` · `orq v1.0.0` · `orq2 v2.0`
+`Go 1.25 · stdlib only` · `~26k lines + 21k test lines` · `27 internal packages` · `702 Go tests` · `orq v1.0.0` · `orq2 v2.0`
+
+**Cthulhu V1 operating manual: [CTHULHU.md](CTHULHU.md). Install with `make cthulhu`.**
 
 </div>
 
@@ -28,12 +30,12 @@ The in-house dev tool of **[AI EDGE RUNNERS](https://ai-edgerunners-landing.verc
 | G2 | Two processes never clobber each other's state | optimistic concurrency + `flock` |
 | G3 | A crash mid approve/close can be resumed; an Owner rejection is never undone by accident | write-ahead intent, idempotency |
 | G4 | The exam runs the checks of **every folder** the story touches, on the exact commit | fail closed |
-| G6 | `orq2 pendientes` + `orq2 despachar --una-vez`: an approved story never sits without a worker | reconcile loop (Kubernetes controllers) |
+| G6 | `orq2 pendientes` + `orq2 dispatch --una-vez`: one-shot launch of ready tasks; frozen in Cthulhu V1 ([CTHULHU.md](CTHULHU.md) §7) | reconcile loop (Kubernetes controllers) |
 | G7 | `orq2 update`: installs only a SHA with a gate record, Owner-confirmed, with rollback | gated promotion |
 
 Independent reviews caught **10 High findings** before install (integration 1, G7 1, G2 1, G3 1, memory 7). The memory group (G5) did not pass and is parked for v2.1.
 
-**Read the manual:** [`docs/manual/index.html`](docs/manual/index.html) — concepts, C4 architecture, the end-to-end workflow with a real use case, what is proven, limits, and a command dictionary. Owner pages: [`docs/harness-v2/owner/`](docs/harness-v2/owner/).
+**Read the manual:** [CTHULHU.md](CTHULHU.md) wins where they differ; [`docs/manual/index.html`](docs/manual/index.html) is the historical orq manual — concepts, C4 architecture, the end-to-end workflow with a real use case, what is proven, limits, and a command dictionary. Owner pages: [`docs/harness-v2/owner/`](docs/harness-v2/owner/).
 
 ### The commands that matter
 
@@ -44,7 +46,7 @@ Independent reviews caught **10 High findings** before install (integration 1, G
 | Run the project checks before asking for verification | `orq2 check` (`--caja` = inside the sandbox) | worker |
 | Approve the story card | `orq2 slice aprobar NN` | Owner, own terminal |
 | What is owed and since when | `orq2 pendientes` | anyone |
-| Launch ready tasks once, no duplicates | `orq2 despachar --una-vez` | orchestrator |
+| Launch ready tasks once, no duplicates | `orq2 dispatch --una-vez` | orchestrator |
 | Run the sealed exam and write a receipt | `orq2 slice verificar` | orchestrator |
 | Accept or reject | `orq2 slice cerrar --aceptado` / `--rechazado "motivo"` | Owner |
 | Health of worktrees, branches, sessions | `orq2 doctor` · `orq2 status` | anyone |
@@ -167,7 +169,7 @@ assets/       the octopuses
 
 **Works today:** the gate · the slice state machine (implementing → verified → integrating → closing / blocked) · fingerprinted exams, counted green, receipts · 1–4 workers in worktrees and zones · task-graph planning, memory and handoff · parallel slices.
 
-**Works in orq2 v2.0:** sandboxed exam (bwrap) · per-folder checks · crash-safe approve/close · locks and versioned state · `pendientes` / `despachar` · gated `update` with rollback.
+**Works in orq2 v2.0:** sandboxed exam (bwrap) · per-folder checks · crash-safe approve/close · locks and versioned state · `pendientes` / one-shot `dispatch` (frozen in V1) · gated `update` with rollback.
 
 **Next (v2.1, only where the test day shows value):** per-project identity and credentials · memory with evidence · a resident dispatcher and autopilot · `orq2 ayuda "<intent>"` and a generated command dictionary for agents · cost and Owner-time metrics per story.
 

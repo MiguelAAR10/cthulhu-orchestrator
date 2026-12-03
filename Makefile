@@ -6,7 +6,7 @@ STATE   ?= $(HOME)/.local/state/orq
 STATICCHECK_VERSION := 2025.1.1
 STATICCHECK ?= $(HOME)/go/bin/staticcheck
 
-.PHONY: build build2 test rapido lint mutation ci install install2 limits status
+.PHONY: build build2 test rapido lint mutation ci install install2 cthulhu limits status
 
 build:
 	cd harness && $(GO) build -trimpath -o ../dist/orq ./cmd/orq
@@ -87,6 +87,11 @@ install2: build2
 	mkdir -p $(BIN)
 	cp dist/orq2 $(BIN)/.orq2.new && mv -f $(BIN)/.orq2.new $(BIN)/orq2
 	@echo "instalado: $(BIN)/orq2 $$($(BIN)/orq2 version)"
+
+# cthulhu installs Cthulhu V1: checks prerequisites, builds orq2 into $(BIN), links the /cthulhu skill,
+# checks RAM. Fails loud on any gap. CTHULHU_ARGS=--fix-only: only fixes can be run without bwrap.
+cthulhu:
+	BIN="$(BIN)" bash scripts/install-cthulhu.sh $(CTHULHU_ARGS)
 
 status:
 	$(BIN)/orq status

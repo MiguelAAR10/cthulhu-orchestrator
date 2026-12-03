@@ -11,7 +11,7 @@ import (
 
 // S1d · a normal ticket raises no alarm. A ticket holds no HTML comment: the Owner approves the whole
 // file, and a comment is text the approval covers that the page never shows, so it is a place to hide
-// an instruction. The template carries none (its guidance is in ceremonias.md), so a ticket /cthulhu
+// an instruction. The template carries none (its guidance is in ceremonies.md), so a ticket /cthulhu
 // fills from it passes the check and its page flags nothing. A ticket that keeps a comment fails the
 // check, which names each one by its line so the skill removes it, and --ready and the page say the same.
 
@@ -99,21 +99,21 @@ func TestS1dTicketFromTheTemplateRaisesNoFlag(t *testing.T) {
 	}
 }
 
-// The template and the layout the skill copies hold no comment: the guidance is in ceremonias.md, one
+// The template and the layout the skill copies hold no comment: the guidance is in ceremonies.md, one
 // row per section, and the skill says a ticket holds none.
 func TestS1dTemplateHoldsNoComment(t *testing.T) {
 	plantilla := leerFuente(t, "../../../templates/ticket.md")
-	cer := leerFuente(t, "../../../skills/cthulhu/ceremonias.md")
+	cer := leerFuente(t, "../../../skills/cthulhu/ceremonies.md")
 	skill := leerFuente(t, "../../../skills/cthulhu/SKILL.md")
 	if strings.Contains(plantilla, "<!--") {
 		t.Errorf("templates/ticket.md still has %d comment(s)", len(inicioDeComentarios(plantilla)))
 	}
 	if strings.Contains(cer, "<!--") {
-		t.Errorf("ceremonias.md still has %d comment(s) in the layout the skill copies", len(inicioDeComentarios(cer)))
+		t.Errorf("ceremonies.md still has %d comment(s) in the layout the skill copies", len(inicioDeComentarios(cer)))
 	}
 	for _, s := range secciones {
 		if !strings.Contains(cer, "| "+s+" |") {
-			t.Errorf("ceremonias.md has no guidance row for %q", s)
+			t.Errorf("ceremonies.md has no guidance row for %q", s)
 		}
 	}
 	if !strings.Contains(skill, "HTML comment") {

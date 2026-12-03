@@ -19,11 +19,11 @@ func leerFuente(t *testing.T, rel string) string {
 // The /cthulhu skill is short (NFR6), names only commands that exist, and needs no Herdr (NFR4).
 func TestSkillCthulhu(t *testing.T) {
 	skill := leerFuente(t, "../../../skills/cthulhu/SKILL.md")
-	cer := leerFuente(t, "../../../skills/cthulhu/ceremonias.md")
+	cer := leerFuente(t, "../../../skills/cthulhu/ceremonies.md")
 	if n := strings.Count(skill, "\n"); n > 150 {
 		t.Errorf("SKILL.md has %d lines; at most 150", n)
 	}
-	for nombre, texto := range map[string]string{"SKILL.md": skill, "ceremonias.md": cer} {
+	for nombre, texto := range map[string]string{"SKILL.md": skill, "ceremonies.md": cer} {
 		if m := noExiste(texto); len(m) > 0 {
 			t.Errorf("%s names %q, which orq does not dispatch", nombre, m)
 		}
@@ -35,10 +35,10 @@ func TestSkillCthulhu(t *testing.T) {
 	}
 	for _, w := range []string{"**question**", "**status**", "**idea**", "**change**", "**complaint**", "**demo**",
 		"**answer**", "**fix**", "**slice**", "**project**", "greenfield", "brownfield", "`orq ticket check tickets/NN.md`",
-		"`orq modelos`", "up to 3", "MemAvailable", "one question per message", "aprobado", "Approved by: <approver>, <YYYY-MM-DD>",
-		"tickets/.NN.md.tmp", "Spanish", "English", "ceremonias.md",
+		"`orq models`", "up to 3", "MemAvailable", "one question per message", "aprobado", "Approved by: <approver>, <YYYY-MM-DD>",
+		"tickets/.NN.md.tmp", "Spanish", "English", "ceremonies.md",
 		// Owner adjustment 2026-11-24: the interview is grill-with-docs', external and recorded; models are a suggestion.
-		"~/.agents/skills/grill-with-docs/SKILL.md", "capacidades.json", "`orq ticket check --capacidades", "suggestion",
+		"~/.agents/skills/grill-with-docs/SKILL.md", "capabilities.json", "`orq ticket check --capabilities", "suggestion",
 		"Risk:", "an answer makes no ticket",
 		// S0: the approval is enforceable, acceptance is grounded, the interview has one cadence.
 		"Approved revision: <revision>", "`orq ticket check --ready tickets/NN.md`", "`orq ticket check --repo . tickets/NN.md`",
@@ -50,7 +50,7 @@ func TestSkillCthulhu(t *testing.T) {
 	}
 	for _, w := range []string{"## answer", "## fix", "## slice", "## project", "Architecture", "Services", "Stack"} {
 		if !strings.Contains(cer, w) {
-			t.Errorf("ceremonias.md lacks %q", w)
+			t.Errorf("ceremonies.md lacks %q", w)
 		}
 	}
 }
@@ -73,8 +73,8 @@ func TestSkillCthulhuCincoCriteriosDeRuta(t *testing.T) {
 // The layout the skill copies is the template, verbatim: one format, not two.
 func TestSkillCthulhuPlantillaIgual(t *testing.T) {
 	plantilla := leerFuente(t, "../../../templates/ticket.md")
-	if !strings.Contains(leerFuente(t, "../../../skills/cthulhu/ceremonias.md"), plantilla) {
-		t.Fatal("ceremonias.md does not carry templates/ticket.md verbatim")
+	if !strings.Contains(leerFuente(t, "../../../skills/cthulhu/ceremonies.md"), plantilla) {
+		t.Fatal("ceremonies.md does not carry templates/ticket.md verbatim")
 	}
 }
 
@@ -82,7 +82,7 @@ func TestSkillCthulhuPlantillaIgual(t *testing.T) {
 // writing; never "The ticket: English", never two translations of one sentence.
 func TestSkillCthulhuIdioma(t *testing.T) {
 	skill := leerFuente(t, "../../../skills/cthulhu/SKILL.md")
-	cer := leerFuente(t, "../../../skills/cthulhu/ceremonias.md")
+	cer := leerFuente(t, "../../../skills/cthulhu/ceremonies.md")
 	if strings.Contains(skill, "**The ticket: English**") {
 		t.Error("SKILL.md still writes the whole ticket in English")
 	}
@@ -93,7 +93,7 @@ func TestSkillCthulhuIdioma(t *testing.T) {
 	}
 	for _, w := range []string{"Language:", "idioma", "in English"} {
 		if !strings.Contains(cer, w) {
-			t.Errorf("ceremonias.md lacks %q", w)
+			t.Errorf("ceremonies.md lacks %q", w)
 		}
 	}
 	if !strings.Contains(leerFuente(t, "../../../templates/ticket.md"), "\nLanguage: <es|en") {

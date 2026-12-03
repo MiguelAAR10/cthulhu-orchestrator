@@ -22,6 +22,8 @@ Value: <who gains what, measurable: "the Owner sees X in one command instead of 
 - <Context: who uses it and what it talks to>
 - <Container: which services or binaries, with path:line when it exists>
 - <Component: which functions or modules change, with path:line>
+- <Services: the fewest services that meet the NFRs, each named (project: written as a `Services:` line)>
+- <Stack: language, framework, database, hosting (project: written as a `Stack:` line)>
 
 ## Trade-offs
 | Option | For | Against | Decision |
