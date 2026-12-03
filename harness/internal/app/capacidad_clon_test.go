@@ -14,26 +14,25 @@ import (
 func TestCapacidadCuentaWorkersEnClones(t *testing.T) {
 	clon := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", clon).CombinedOutput(); err != nil {
-		t.Fatalf("%s", out)
+		t.Fatalf("git init: %v\n%s", err, out)
 	}
 	if err := os.WriteFile(filepath.Join(clon, ".git", orqdir.MarcaClon), []byte(`{"slice":"01"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// A stand-in worker process: a copy of sleep under a name nothing else on the machine uses.
-	sleep, err := exec.LookPath("sleep")
-	if err != nil {
-		t.Skip("no sleep binary")
-	}
-	raw, err := os.ReadFile(sleep)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Keep a uniquely named process alive on a pipe. Renaming sleep can break multicall binaries.
 	bin := filepath.Join(t.TempDir(), "orqfakewrk")
-	if err := os.WriteFile(bin, raw, 0o755); err != nil {
+	if err := os.Symlink("/bin/sh", bin); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(bin, "30")
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	cmd := exec.Command(bin, "-c", "read -r hold")
 	cmd.Dir = clon
+	cmd.Stdin = r
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
