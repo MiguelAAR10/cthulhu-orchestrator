@@ -17,23 +17,30 @@
 # clone that runs code whenever git touches the clone: core.fsmonitor, core.hooksPath, diff.external,
 # textconv and filter drivers, include.path, aliases, credential helpers (git-config(1), githooks(5)).
 # So this script never runs git, nor anything else, in WORKTREE on the host:
-#   - inside a box (WORKTREE read-only, no network) the clone's own git writes a bundle of HEAD, its
-#     branch name and `git status`. Whatever the clone's config runs, it runs there, and it can write
-#     only that output folder;
+#   - only a plain clone is taken: .git a folder inside WORKTREE, with no commondir and no alternates.
+#     Those are paths the clone controls, and none of them becomes a mount. For one of the Orchestrator's
+#     own worktrees, verify a `git clone --no-hardlinks` of it;
+#   - inside a box (WORKTREE read-only, no network) the clone's own git writes a bundle of HEAD and its
+#     branch name. Whatever the clone's config runs, it runs there, and it can write only that output folder;
 #   - outside, a fresh repo with no hooks, no templates and no system or global config verifies the bundle
 #     and fetches it with fsck. A bundle is a header and a packfile: data, parsed by git, never executed.
 #     No config of the clone travels in it;
-#   - the candidate's code (go build, vet, test, its orq on the corpus and the canvas) runs only in boxes
-#     with no network that write only their own temp folders, and Chromium renders its page in a box too.
-#     What the boxes leave is read as data: regular files only, never through a link.
+#   - whether the tree is clean is answered by the verifier's git (its repo, its config, a fresh index of
+#     the bundle's commit) looking at the clone's files read-only in a box, never by the clone's git;
+#   - the candidate's code (go build, vet, test and the canvas) runs only in boxes with no network that
+#     write only their own temp folders, each on its own read-only copy of the fetched tree; the trusted
+#     orq runs the corpus (`orq sandbox corpus`, each call in its own box) and writes the corpus results
+#     itself; Chromium renders the page in a box too. What the boxes leave is read as data: regular files
+#     only, never through a link.
 # --base is resolved in a trusted repo (VERIFICAR_REPO, default the checkout holding this script), never
 # in the delivery: a builder could move its own copy of the base to hide what it changed. Run this script
 # from the Orchestrator's checkout; it refuses to verify the checkout it lives in.
 #
 # Environment (tests and overrides): VERIFICAR_SALIDA (output root), VERIFICAR_CANAL (channel folder),
 # VERIFICAR_CORPUS (corpus folder), VERIFICAR_CHROME (headless Chromium), VERIFICAR_PANE (Atena's pane),
-# VERIFICAR_REPO (trusted repo for --base), VERIFICAR_ORQ (a trusted orq that runs the boxes; default:
-# built from this script's own checkout).
+# VERIFICAR_REPO (trusted repo for --base), VERIFICAR_ORQ (a trusted orq that runs the boxes and the
+# corpus; default: built from this script's own checkout). VERIFICAR_CORPUS and VERIFICAR_REPO are
+# refused inside the delivery: host git never reads it.
 #
 # Every exit code is taken from the command itself, never from a pipeline: `cmd > file 2>&1; rc=$?`.
 
@@ -60,27 +67,40 @@ done
 [ -n "$wt" ] || uso
 [ -d "$wt" ] || { echo "verificar-entrega: $wt is not a directory" >&2; exit 2; }
 wt=$(cd "$wt" && pwd -P)
-# Only a look at the folder, no git: a checkout has .git at its top.
-[ -e "$wt/.git" ] || [ -L "$wt/.git" ] || { echo "verificar-entrega: $wt is not a git checkout (no .git at its top)" >&2; exit 2; }
 propio=$(cd "$aqui/.." && pwd -P)
 case "$propio/" in
 "$wt"/*) echo "verificar-entrega: $wt is this script's own checkout; run the script from the Orchestrator's checkout, never from the delivery" >&2; exit 2 ;;
 esac
+# Only a plain clone, and only a look at the folder, no git: .git is a folder inside the clone, with no
+# commondir and no alternates. A .git file or link, a commondir and an alternates file name paths outside
+# the clone that the clone controls; the script never mounts them (Codex, verificar-entrega.sh:113).
+solo_clon() {
+	echo "verificar-entrega: $wt: $1. Only a plain clone is verified (.git a folder inside it, no commondir, no alternates); for a worktree, verify a \`git clone --no-hardlinks\` of it" >&2
+	exit 2
+}
+{ [ -d "$wt/.git" ] && [ ! -L "$wt/.git" ]; } || solo_clon "no .git folder at its top (a worktree's .git file, a link, or not a git checkout)"
+for f in commondir objects/info/alternates; do
+	{ [ -e "$wt/.git/$f" ] || [ -L "$wt/.git/$f" ]; } && solo_clon ".git/$f exists"
+done
+# dentro_de_entrega DIR: DIR is the delivery or inside it. Host git never reads the delivery.
+dentro_de_entrega() { case "$1/" in "$wt"/*) return 0 ;; esac; return 1; }
 repo=${VERIFICAR_REPO:-$propio}
 [ -d "$repo" ] || { echo "verificar-entrega: VERIFICAR_REPO $repo is not a directory" >&2; exit 2; }
 repo=$(cd "$repo" && pwd -P)
-[ "$repo" != "$wt" ] || { echo "verificar-entrega: VERIFICAR_REPO is the delivery; --base is resolved only in a trusted repo" >&2; exit 2; }
+! dentro_de_entrega "$repo" || { echo "verificar-entrega: VERIFICAR_REPO $repo is inside the delivery; --base is resolved only in a trusted repo" >&2; exit 2; }
 
 corpus=${VERIFICAR_CORPUS:-$aqui/../harness/testdata/corpus}
-[ -f "$corpus/corpus.tsv" ] || { echo "verificar-entrega: no corpus.tsv in $corpus" >&2; exit 2; }
+[ -d "$corpus" ] || { echo "verificar-entrega: the corpus $corpus is not a directory" >&2; exit 2; }
 corpus=$(cd "$corpus" && pwd -P)
+! dentro_de_entrega "$corpus" || { echo "verificar-entrega: VERIFICAR_CORPUS $corpus is inside the delivery; the corpus comes from a trusted repo" >&2; exit 2; }
+[ -f "$corpus/corpus.tsv" ] || { echo "verificar-entrega: no corpus.tsv in $corpus" >&2; exit 2; }
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/verificar.XXXXXX") || exit 2
 tmp=$(cd "$tmp" && pwd -P)
 # The boxes can leave read-only folders (Go's module cache does): make them writable, then remove.
 # chmod -R and rm -rf never follow a link met on the way.
 trap 'chmod -R u+w "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/state" "$tmp/wt" "$tmp/bin" "$tmp/run" "$tmp/confianza" "$tmp/clon" "$tmp/go" "$tmp/corpus" "$tmp/casos" "$tmp/lienzo" "$tmp/pagina" "$tmp/png"
+mkdir -p "$tmp/state" "$tmp/wt" "$tmp/bin" "$tmp/run" "$tmp/confianza" "$tmp/clon" "$tmp/arbol" "$tmp/copias" "$tmp/go" "$tmp/corpus" "$tmp/lienzo" "$tmp/pagina" "$tmp/png"
 # The same isolation as `make ci`: nothing reads or writes the installed orq, its state or the
 # user's config. ORQ_CONFIG names a file that does not exist, so the Owner is the default.
 export ORQ_STATE="$tmp/state" ORQ_LIMITS="$tmp/limits.json" ORQ_WORKTREES="$tmp/wt" ORQ_CONFIG="$tmp/config.json" ORQ_SIN_DOC=1
@@ -107,46 +127,13 @@ caja() { "$orqv" sandbox exec "$@"; }
 # G is git for the verifier's own repos only: no system or global config, no hooks, no fsmonitor.
 G() { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
 
-# 0. The delivery, as data. The box sees the checkout read-only, plus its git dir when .git is a file
-# (a worktree) or a link, its common dir and its alternates, all read-only: read as text here, never run.
-ro_git=()
-ver_dir() { # ver_dir BASE PATH: PATH (relative to BASE) as an absolute folder, if it exists
-	local p=$2
-	case "$p" in /*) ;; *) p="$1/$p" ;; esac
-	[ -d "$p" ] && (cd "$p" && pwd -P)
-}
-anadir_ro() {
-	local d=$1
-	case "$d/" in "$wt"/*) return ;; esac
-	ro_git+=(--ro "$d")
-}
-gd=""
-if [ -L "$wt/.git" ]; then
-	gd=$(cd "$wt/.git" 2>/dev/null && pwd -P) || gd=""
-elif [ -f "$wt/.git" ]; then
-	gd=$(ver_dir "$wt" "$(sed -n '1s/^gitdir: //p' "$wt/.git" | head -c 4096)") || gd=""
-elif [ -d "$wt/.git" ]; then
-	gd=$wt/.git
-fi
-[ -n "$gd" ] || { echo "verificar-entrega: $wt/.git names no git folder" >&2; exit 2; }
-anadir_ro "$gd"
-comun=$gd
-if [ -f "$gd/commondir" ] && [ ! -L "$gd/commondir" ]; then
-	comun=$(ver_dir "$gd" "$(head -n 1 "$gd/commondir" | head -c 4096)") || comun=$gd
-	anadir_ro "$comun"
-fi
-if [ -f "$comun/objects/info/alternates" ] && [ ! -L "$comun/objects/info/alternates" ]; then
-	while IFS= read -r alt; do
-		case "$alt" in '' | '#'*) continue ;; esac
-		a=$(ver_dir "$comun/objects" "$alt") && anadir_ro "$a"
-	done < <(head -c 65536 "$comun/objects/info/alternates")
-fi
+# 0. The delivery, as data. The box sees only the clone, read-only: its .git is a folder inside it.
 guion_clon='o=$1
 git rev-parse --verify -q "HEAD^{commit}" > "$o/head" 2>/dev/null || exit 3
 git symbolic-ref --short -q HEAD > "$o/rama" 2>/dev/null
-git status --porcelain --untracked-files=normal > "$o/sucio" 2> "$o/sucio.err"; echo $? > "$o/sucio.rc"
+git status --porcelain --untracked-files=normal > /dev/null 2> "$o/ruido"
 git bundle create "$o/entrega.bundle" HEAD > "$o/bundle.log" 2>&1 || exit 4'
-caja --ro "$wt" "${ro_git[@]}" --rw "$tmp/clon" --cwd "$wt" -- \
+caja --ro "$wt" --rw "$tmp/clon" --cwd "$wt" -- \
 	env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_OPTIONAL_LOCKS=0 LANG=C.UTF-8 \
 	sh -c "$guion_clon" sh "$tmp/clon" > "$tmp/clon.txt" 2>&1
 rc=$?
@@ -183,11 +170,21 @@ corto=${sha:0:7}
 rama=$(leer "$tmp/clon/rama" 300 | head -n 1 | LC_ALL=C tr -cd 'A-Za-z0-9._/-' | head -c 120)
 [ -n "$rama" ] || rama="detached"
 rama_arch=${rama//\//-}
-sucio=$(leer "$tmp/clon/sucio" 65536 | limpio)
-status_rc=$(leer "$tmp/clon/sucio.rc" 16 | limpio | tr -dc 0-9)
 # What the clone's git wrote to stderr in the box. A clean clone's git status is quiet: noise there
 # is config of the clone running something (a hook, an fsmonitor), so it fails on its own row.
-ruido=$(leer "$tmp/clon/sucio.err" 65536 | limpio)
+ruido=$(leer "$tmp/clon/ruido" 65536 | limpio)
+
+# Whether the tree is clean, answered by the verifier's git, never by the clone's: its own repo and
+# config, a fresh index of the bundle's commit, and the clone's files seen read-only in a box. The
+# clone's index, excludes and config (assume-unchanged, an fsmonitor) have no say in it (Codex, :144).
+G -C "$tmp/repo" update-ref --no-deref HEAD "$sha" >> "$tmp/repo.txt" 2>&1
+guion_arbol='git read-tree "$1" && git status --porcelain --untracked-files=normal > "$2/sucio"'
+caja --ro "$wt" --ro "$tmp/repo" --rw "$tmp/arbol" --cwd "$tmp/arbol" -- \
+	env GIT_DIR="$tmp/repo/.git" GIT_WORK_TREE="$wt" GIT_INDEX_FILE="$tmp/arbol/index" GIT_CONFIG_NOSYSTEM=1 \
+	GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0 LANG=C.UTF-8 \
+	sh -c "$guion_arbol" sh "$sha" "$tmp/arbol" > "$tmp/arbol.txt" 2>&1 < /dev/null
+status_rc=$?
+sucio=$(leer "$tmp/arbol/sucio" 65536 | limpio)
 
 raiz=${VERIFICAR_SALIDA:-$HOME/cthulhu-evidence/verificaciones}
 out="$raiz/$(date +%F)-$rama_arch-$corto"
@@ -197,8 +194,7 @@ mkdir -p "$out" || exit 2
 
 echo "verificar-entrega: $rama $corto -> $out"
 
-# The tree, as the clone's git answered inside the box. A dirty tree is a failure: the receipt is for
-# HEAD, and uncommitted work is not in it.
+# A dirty tree is a failure: the receipt is for HEAD, and uncommitted work is not in it.
 arbol=0
 [ -z "$sucio" ] && [ "$status_rc" = 0 ] || arbol=1
 quieto=0
@@ -209,11 +205,20 @@ bsha=$(git -C "$repo" rev-parse --verify -q "$base^{commit}" 2>/dev/null) || bsh
 comun_repo=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || comun_repo=""
 [ -z "$comun_repo" ] || echo "$comun_repo/objects" > "$tmp/repo/.git/objects/info/alternates"
 
-# 1. A checkout of the bundle, made outside by the verifier's git, then mounted in the boxes. After
-# the first box no git runs in it again: only the verifier's repo ($tmp/repo), which no box sees.
+# 1. A checkout of the bundle, made outside by the verifier's git, then copied for the boxes.
 G clone -q --no-checkout --template= "$tmp/entrega.bundle" "$tmp/src" > "$tmp/checkout.txt" 2>&1 &&
 	G -C "$tmp/src" checkout -q --detach "$sha" >> "$tmp/checkout.txt" 2>&1
 clon=$?
+# Each box gets its own fresh copy of that checkout, mounted read-only: no box ever mounts $tmp/src, and
+# what the candidate's code does in one box never reaches what a later box sees (Codex, :240, :403).
+# The copies are 1 build, 2 vet, 3 test, 4 the canvas.
+copias=()
+if [ $clon -eq 0 ]; then
+	for _ in 1 2 3 4; do
+		c=$(mktemp -d "$tmp/copias/src.XXXXXX") && cp -a "$tmp/src/." "$c/" >> "$tmp/checkout.txt" 2>&1 || { clon=1; break; }
+		copias+=("$c")
+	done
+fi
 
 goroot=$(cd "$tmp/run" && GOTOOLCHAIN=local go env GOROOT 2>/dev/null) || goroot=""
 mkdir -p "$tmp/go/cache" "$tmp/go/path" "$tmp/go/estado" "$tmp/go/wt"
@@ -229,7 +234,7 @@ vet=99 test=99 build=99
 {
 	echo "# tests for $rama @ $sha"
 	echo "# $(date -Iseconds) · $(cd "$tmp/run" && GOTOOLCHAIN=local go version 2>&1)"
-	echo "# each step in a box (orq sandbox exec: no network, writes only its temp folders) on a checkout of the delivery's bundle"
+	echo "# each step in a box (orq sandbox exec: no network, writes only its temp folders) on its own read-only copy of a checkout of the delivery's bundle"
 	echo "# ORQ_STATE, ORQ_LIMITS, ORQ_WORKTREES and ORQ_CONFIG under a temp dir; GOCACHE fresh for this run"
 } > "$out/tests.txt"
 if [ $clon -ne 0 ]; then
@@ -238,15 +243,15 @@ if [ $clon -ne 0 ]; then
 else
 	# The binary first, from a cache nothing of the candidate has run in yet.
 	echo "== go build ./cmd/orq" >> "$out/tests.txt"
-	caja --rw "$tmp/src" --rw "$tmp/go" --rw "$tmp/bin" "${goro[@]}" --cwd "$tmp/src/harness" -- \
+	caja --ro "${copias[0]}" --rw "$tmp/go" --rw "$tmp/bin" "${goro[@]}" --cwd "${copias[0]}/harness" -- \
 		"${genv[@]}" go build -o "$tmp/bin/orq" ./cmd/orq >> "$out/tests.txt" 2>&1 < /dev/null
 	build=$?
 	echo "== go vet ./..." >> "$out/tests.txt"
-	caja --rw "$tmp/src" --rw "$tmp/go" "${goro[@]}" --cwd "$tmp/src/harness" -- \
+	caja --ro "${copias[1]}" --rw "$tmp/go" "${goro[@]}" --cwd "${copias[1]}/harness" -- \
 		"${genv[@]}" go vet ./... >> "$out/tests.txt" 2>&1 < /dev/null
 	vet=$?
 	echo "== go test -count=1 ./..." >> "$out/tests.txt"
-	caja --rw "$tmp/src" --rw "$tmp/go" "${goro[@]}" --cwd "$tmp/src/harness" -- \
+	caja --ro "${copias[2]}" --rw "$tmp/go" "${goro[@]}" --cwd "${copias[2]}/harness" -- \
 		"${genv[@]}" go test -count=1 ./... >> "$out/tests.txt" 2>&1 < /dev/null
 	test=$?
 fi
@@ -262,8 +267,7 @@ fallidos=$(grep '^[[:space:]]*--- FAIL:' "$out/tests.txt")
 n_fallidos=0
 [ -z "$fallidos" ] || n_fallidos=$(printf '%s\n' "$fallidos" | wc -l)
 
-# 2. The corpus, run with the delivery's binary in one box: the corpus and the binary read-only, and
-# a run folder outside any repository. The box prints one line per case; the expectations stay here.
+# 2. The corpus, run with the delivery's binary by the trusted orq; the expectations stay here.
 orq="$tmp/bin/orq"
 casos=0 bien=0 mal=0
 corpus_rev=$(git -C "$corpus" log -1 --format='%h %cs' -- . 2>/dev/null)
@@ -275,7 +279,7 @@ corpus_sucio=""
 [ -z "$corpus_arbol" ] || corpus_sucio=$(git -C "$corpus" status --porcelain --untracked-files=normal -- . 2>&1)
 {
 	echo "# corpus $corpus${corpus_arbol:+, tree $corpus_arbol}${corpus_rev:+ (last changed $corpus_rev)}${corpus_sucio:+, with uncommitted changes}"
-	echo "# binary built from $rama @ $sha, run in a box"
+	echo "# binary built from $rama @ $sha, run by the trusted orq (orq sandbox corpus), each call in its own box"
 } > "$out/corpus.txt"
 filas=()
 cabecera=0
@@ -283,35 +287,22 @@ while IFS= read -r linea || [ -n "$linea" ]; do
 	case "$linea" in '' | '#'*) continue ;; esac
 	if [ $cabecera -eq 0 ]; then cabecera=1; continue; fi
 	filas+=("$linea")
-	IFS=$'\t' read -r f _ _ _ want_show <<< "$linea"
-	printf '%s\t%s\n' "$f" "$want_show" >> "$tmp/casos/casos.tsv"
 done < "$corpus/corpus.tsv"
-guion_corpus='orq=$1 corpus=$2 casos=$3 o=$4
-mkdir -p "$o/run" "$o/estado" "$o/wt"
-export ORQ_STATE="$o/estado" ORQ_LIMITS="$o/limits.json" ORQ_WORKTREES="$o/wt" ORQ_CONFIG="$o/config.json" ORQ_SIN_DOC=1
-i=0
-tab=$(printf "\t")
-while IFS="$tab" read -r f show; do
-	i=$((i + 1))
-	(cd "$o/run" && "$orq" ticket check "$corpus/$f") > /dev/null 2>&1 < /dev/null; c=$?
-	(cd "$o/run" && "$orq" ticket check --ready "$corpus/$f") > /dev/null 2>&1 < /dev/null; r=$?
-	rm -f "$o/p.html"
-	(cd "$o/run" && "$orq" ticket canvas "$corpus/$f" -o "$o/p.html") > /dev/null 2>&1 < /dev/null; k=$?
-	flag=no vis=-
-	if [ -f "$o/p.html" ] && grep -qF "<div class=\"suelto\">" "$o/p.html"; then flag=yes; fi
-	if [ "$show" != "-" ]; then vis=no; if [ -f "$o/p.html" ] && grep -qF -- "$show" "$o/p.html"; then vis=yes; fi; fi
-	printf "%s\t%s\t%s\t%s\t%s\t%s\n" "$i" "$c" "$r" "$k" "$flag" "$vis"
-done < "$casos"'
-if [ -x "$orq" ] && [ ! -L "$orq" ] && [ -f "$tmp/casos/casos.tsv" ]; then
-	caja --ro "$corpus" --ro "$tmp/casos" --ro "$tmp/bin" --rw "$tmp/corpus" --cwd "$tmp/corpus" -- \
-		env LANG=C.UTF-8 sh -c "$guion_corpus" sh "$orq" "$corpus" "$tmp/casos/casos.tsv" "$tmp/corpus" > "$tmp/corpus-res.txt" 2> "$tmp/corpus-err.txt" < /dev/null
+# The trusted orq runs the cases (each call of the delivery's binary in its own box) and writes the
+# results itself, in a folder no box mounts. Its exit counts; a case with no row, or with two, fails.
+corrida=99
+mkdir -p "$tmp/corpus-res"
+if [ -x "$orq" ] && [ ! -L "$orq" ]; then
+	"$orqv" sandbox corpus --bin "$orq" --corpus "$corpus" --out "$tmp/corpus-res/res.tsv" > "$tmp/corpus-err.txt" 2>&1 < /dev/null
+	corrida=$?
 fi
-declare -A res=()
-if [ -f "$tmp/corpus-res.txt" ]; then
-	while IFS=$'\t' read -r i c r k flag vis; do
-		[[ "$i" =~ ^[0-9]+$ && "$c" =~ ^[0-9]+$ && "$r" =~ ^[0-9]+$ && "$k" =~ ^[0-9]+$ ]] || continue
-		res[$i]="$c $r $k $flag $vis"
-	done < <(head -c 1048576 "$tmp/corpus-res.txt")
+declare -A res=() dup=()
+if [ $corrida -eq 0 ] && [ -f "$tmp/corpus-res/res.tsv" ]; then
+	while IFS=$'\t' read -r f c r k flag vis; do
+		[[ -n "$f" && "$c" =~ ^[0-9]+$ && "$r" =~ ^[0-9]+$ && "$k" =~ ^[0-9]+$ ]] || continue
+		[ -z "${res[$f]:-}" ] || dup[$f]=1
+		res[$f]="$c $r $k $flag $vis"
+	done < "$tmp/corpus-res/res.tsv"
 fi
 for linea in "${filas[@]}"; do
 	IFS=$'\t' read -r f want_c want_r want_flag want_show <<< "$linea"
@@ -319,10 +310,14 @@ for linea in "${filas[@]}"; do
 	malo=""
 	if [ ! -x "$orq" ]; then
 		malo="no binary (the build failed)"
-	elif [ -z "${res[$casos]:-}" ]; then
-		malo="no result from the box ($(head -c 200 "$tmp/corpus-err.txt" 2>/dev/null | limpio | tr '\n' ' '))"
+	elif [ $corrida -ne 0 ]; then
+		malo="the corpus runner (trusted orq sandbox corpus) exited $corrida: $(head -c 300 "$tmp/corpus-err.txt" 2>/dev/null | limpio | tr '\n' ' ')"
+	elif [ -n "${dup[$f]:-}" ]; then
+		malo="two result rows for this case"
+	elif [ -z "${res[$f]:-}" ]; then
+		malo="no result row for this case"
 	else
-		read -r c r k flag vis <<< "${res[$casos]}"
+		read -r c r k flag vis <<< "${res[$f]}"
 		[ "$c" = "$want_c" ] || malo="$malo; check: exit $c, want $want_c"
 		[ "$r" = "$want_r" ] || malo="$malo; check --ready: exit $r, want $want_r"
 		if [ "$want_flag" = "-" ]; then
@@ -347,7 +342,7 @@ for linea in "${filas[@]}"; do
 done
 echo "$casos case(s): $bien passed, $mal failed" >> "$out/corpus.txt"
 corpus_rc=0
-[ $mal -eq 0 ] && [ $casos -gt 0 ] || corpus_rc=1
+[ $mal -eq 0 ] && [ $casos -gt 0 ] && [ $corrida -eq 0 ] || corpus_rc=1
 
 # The delivery's own copy of the corpus, which TestCorpus runs inside go test, and what the delivery
 # changed in it against its base: a weakened expectation there must be visible in the receipt. Read
@@ -402,9 +397,9 @@ else
 	epoca=$(G -C "$tmp/repo" log -1 --format=%ct "$sha")
 	guion_lienzo='cp "$1/$2" "$4/$3" || exit 3
 cd "$4" && exec "$5" ticket canvas "$3" -o "$4/canvas.html"'
-	caja --ro "$tmp/src" --ro "$tmp/bin" --rw "$tmp/lienzo" --cwd "$tmp/lienzo" -- \
+	caja --ro "${copias[3]}" --ro "$tmp/bin" --rw "$tmp/lienzo" --cwd "$tmp/lienzo" -- \
 		env LANG=C.UTF-8 SOURCE_DATE_EPOCH="$epoca" ORQ_STATE="$tmp/lienzo/.estado" ORQ_LIMITS="$tmp/lienzo/.limits.json" ORQ_CONFIG="$tmp/lienzo/.config.json" ORQ_SIN_DOC=1 \
-		sh -c "$guion_lienzo" sh "$tmp/src" "$ticket" "$nombre" "$tmp/lienzo" "$orq" > "$tmp/canvas.txt" 2>&1 < /dev/null
+		sh -c "$guion_lienzo" sh "${copias[3]}" "$ticket" "$nombre" "$tmp/lienzo" "$orq" > "$tmp/canvas.txt" 2>&1 < /dev/null
 	k=$?
 	if [ $k -ne 0 ]; then
 		render_rc=1 render_nota="orq ticket canvas $ticket: exit $k: $(head -c 300 "$tmp/canvas.txt" | limpio)"
@@ -468,7 +463,7 @@ commits=$(printf '%s\n' "$commits" | limpio)
 	echo "## Checks"
 	echo "| Step | Result | Detail |"
 	echo "|---|---|---|"
-	echo "| Clean tree | $(marca $arbol) | $( if [ $arbol -eq 0 ]; then echo 'nothing uncommitted'; elif [ "$status_rc" != 0 ]; then echo "git status in the box: exit ${status_rc:-none}"; else printf '%s' "$sucio" | head -5 | tr '\n' ' '; fi ) |"
+	echo "| Clean tree | $(marca $arbol) | $( if [ $arbol -eq 0 ]; then echo 'nothing uncommitted'; elif [ "$status_rc" != 0 ]; then echo "the verifier's git status in the box: exit ${status_rc:-none}"; else printf '%s' "$sucio" | head -5 | tr '\n' ' '; fi ) |"
 	echo "| Clone's git quiet | $(marca $quieto) | $( [ $quieto -eq 0 ] && echo 'git status wrote nothing to stderr in the box' || { printf 'the clone'"'"'s git wrote to stderr in the box (its config may run commands: fsmonitor, hooks): '; printf '%s' "$ruido" | head -4 | tr '\n' ' ' | tr '|' '/' | head -c 600; } ) |"
 	echo "| Delivery taken as data | $(marca $clon) | \`git bundle\` of HEAD made in a box (clone read-only, no network), verified and fetched with fsck into a fresh repo; checkout $corto |"
 	echo "| go vet ./... | $(marca $vet) | go vet: exit $vet |"
