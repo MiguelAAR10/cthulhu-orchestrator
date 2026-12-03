@@ -20,7 +20,7 @@ const usoTicket = `usage: orq ticket check [--ready] [--repo PATH] TICKET.md
          exit 0 complete (a complete draft too) · 1 a problem, each one named with its section · 2 unreadable input or a wrong call
          --ready     exit 0 only when complete, approved by the Owner, and the approval is current
          --repo PATH every backticked path in the Acceptance criterion or the Flow must exist in PATH (a missing one is a warning)
-       orq ticket check --capacidades capacidades.json   (external skills: drift is a warning, exit 0; 2 unreadable)
+       orq ticket check --capabilities capabilities.json   (alias --capacidades; external skills: drift is a warning, exit 0; 2 unreadable)
        orq ticket canvas TICKET.md [-o OUT.html]          (the Owner's page, generated from the ticket; a fix gets none)`
 
 // runTicket validates a ticket file against the Owner's format. Exit 0 complete, 1 incomplete
@@ -139,17 +139,17 @@ func runTicket(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// runCapacidades compares each external skill's SKILL.md with the digest recorded in capacidades.json.
+// runCapacidades compares each external skill's SKILL.md with the digest recorded in capabilities.json.
 // It only reads. A changed or missing skill is a warning and exit 0: re-read it before relying on it.
 func runCapacidades(ruta string, stdout, stderr io.Writer) int {
 	raw, err := leerTicket(ruta)
 	if err != nil {
-		fmt.Fprintf(stderr, "orq ticket check --capacidades: %v\n", err)
+		fmt.Fprintf(stderr, "orq ticket check --capabilities: %v\n", err)
 		return 2
 	}
 	cs, err := ticket.LeerCapacidades(raw)
 	if err != nil {
-		fmt.Fprintf(stderr, "orq ticket check --capacidades: %s: %v\n", ruta, err)
+		fmt.Fprintf(stderr, "orq ticket check --capabilities: %s: %v\n", ruta, err)
 		return 2
 	}
 	avisos := 0

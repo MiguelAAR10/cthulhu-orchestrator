@@ -43,6 +43,7 @@ func version() string {
 func uso() string {
 	if identidad.EsOrq2() {
 		u := strings.Replace(usage, "orq "+Version+" ·", "orq2 "+VersionOrq2+" ·", 1)
+		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
 		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+"  orq version\n", 1)
 	}
 	return usage
@@ -159,7 +160,7 @@ const usage = `orq ` + Version + ` · harness de orquestador-2
   orq ticket check TICKET.md     ¿el ticket trae cada sección del formato del Owner? exit 0 completo, 1 nombra
                                  cada sección que su ceremonia pide y falta, o que está vacía; 2 entrada ilegible
                                  (plantilla: templates/ticket.md)
-  orq ticket check --capacidades ARCHIVO.json   skills externas que usa /cthulhu: avisa si su SKILL.md cambió
+  orq ticket check --capabilities ARCHIVO.json  skills externas que usa /cthulhu: avisa si su SKILL.md cambió
                                  desde que se registró (exit 0; 2 si el archivo es ilegible)
   orq modelos [--json]           suscripciones y modelos disponibles y el modelo sugerido por rol (plan, build,
                                  scout, review) con su motivo; sugerencia configurable, nada se bloquea; lo lee /cthulhu
@@ -174,7 +175,7 @@ const usage = `orq ` + Version + ` · harness de orquestador-2
                                  exit 3 si falta alguna. Estado en ~/.local/state/cthulhu (CTHULHU_ESTADO)
   orq vida vigilar [--cada 5m]   atascos: agente working en herdr y transcript quieto > 10 min → un aviso por atasco;
                                  --cada repite (uno por máquina). Solo lee herdr y fechas de archivos; nunca relanza
-  orq version
+` + usoAlias + `  orq version
 `
 
 // Run devuelve el código de salida. En `gate`, cualquier pánico termina en 2 (bloquear).
@@ -185,6 +186,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		fmt.Fprint(stderr, uso())
 		return 1
 	}
+	args = enEspanol(args)
 	defer func() {
 		if r := recover(); r != nil {
 			fmt.Fprintf(stderr, "orq: fallo interno (%v); por seguridad se bloquea.\n", r)

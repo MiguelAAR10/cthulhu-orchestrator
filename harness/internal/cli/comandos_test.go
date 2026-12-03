@@ -109,11 +109,12 @@ func noExiste(texto string) []string {
 	}
 	for _, c := range codigo.FindAllString(texto, -1) {
 		for _, m := range llamada.FindAllStringSubmatch(c, -1) {
-			subs, ok := comandos[m[1]]
+			es := enEspanol([]string{m[1], m[2]}) // an English alias names the Spanish command it maps to
+			subs, ok := comandos[es[0]]
 			switch {
 			case !ok:
 				malos = append(malos, "orq "+m[1])
-			case subs != nil && m[2] != "" && !slices.Contains(subs, m[2]):
+			case subs != nil && m[2] != "" && !slices.Contains(subs, es[1]):
 				malos = append(malos, "orq "+m[1]+" "+m[2])
 			}
 		}
