@@ -73,10 +73,15 @@ func TestChecksSinStack(t *testing.T) {
 func TestLintGoNoPasaSinGofmt(t *testing.T) {
 	gofmt, err := exec.LookPath("gofmt")
 	if err != nil {
-		t.Skip("gofmt not on PATH")
+		t.Fatal(err)
+	}
+	conGofmt, sinGofmt := t.TempDir(), t.TempDir()
+	if err := os.Symlink(gofmt, filepath.Join(conGofmt, "gofmt")); err != nil {
+		t.Fatal(err)
 	}
 	correr := func(dir, path string) int {
-		c := exec.Command("sh", "-c", lintGo)
+		t.Helper()
+		c := exec.Command("/bin/sh", "-c", lintGo)
 		c.Dir, c.Env = dir, []string{"PATH=" + path}
 		err := c.Run()
 		var ee *exec.ExitError
@@ -88,15 +93,11 @@ func TestLintGoNoPasaSinGofmt(t *testing.T) {
 		}
 		return 0
 	}
-	sh, _ := exec.LookPath("sh")
-	conGofmt := filepath.Dir(gofmt) + ":" + filepath.Dir(sh)
 	limpio := archivos(t, map[string]string{"a.go": "package a\n"})
 	if code := correr(limpio, conGofmt); code != 0 {
 		t.Errorf("clean code: exit %d, want 0", code)
 	}
-	if filepath.Dir(gofmt) == filepath.Dir(sh) {
-		t.Log("gofmt and sh share a directory: the missing-gofmt case is not exercised")
-	} else if code := correr(limpio, filepath.Dir(sh)); code != 127 {
+	if code := correr(limpio, sinGofmt); code != 127 {
 		t.Errorf("gofmt missing: exit %d, want 127 (infrastructure)", code)
 	}
 	roto := archivos(t, map[string]string{"a.go": "package a\nfunc {\n"})
