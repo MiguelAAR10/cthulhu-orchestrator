@@ -18,6 +18,7 @@ Read by Atena before the premise message, and by the Reviewer for the Product di
 | 6 | Scope cut | one vertical slice · more | Cut until removing anything else makes the success metric unmeasurable. Each cut item goes to Out of scope or `docs/BACKLOG.md` | One journey, one user, end to end, ≤ 1 deliverable | The cut leaves a step the user must do by hand without being told: keep that step |
 | 7 | Success metric | one number | Baseline today, target, date, and the command or query that measures it. It moves only if the user's problem shrinks | One metric plus one counter-metric (what must not get worse) | No baseline can be measured: the first slice delivers the measurement, and the ticket says so |
 | 8 | Value sentence | measurable · vague | `Value:` names who gains what with a number ("sees X in one command instead of five") | Measurable | — |
+| 9 | Loaded words | resolve in context · take literally | "demo", "MVP", "prototype", "production", "done", "verified", "refactor", "migration" each name a delivery mode. Resolve the word against this product's current state and write the mode in the ticket (e.g. "demo = the real journey on staging data, all acceptance criteria hold"). A vague word never authorizes fake or hardcoded results, mocks in a production path, removed validation, weaker security or changed acceptance | Ask one question when two readings lead to different builds; otherwise take the reading that keeps every approved constraint | The ticket already defines the word |
 
 **Asked to the Owner** (one per message, product words): decisions 1 and 2 when evidence is missing, the choice in 4, the priority in 6, the target in 7. Never asked: how any option is built.
 
@@ -50,6 +51,7 @@ Read by Atena before the premise message, and by the Reviewer for the Product di
 | PR4 | The delivery adds behaviour that is in neither the functional requirements nor the acceptance criterion | subtract before you add |
 | PR5 | The success metric cannot be measured with what the delivery ships | prove it works |
 | PR6 | An option listed in `docs/PRODUCT.md` §4 is delivered without a recorded new fact | single source of truth |
+| PR7 | A loaded word (decision 9) was used to justify a fake, a mock in a production path, a weaker check or changed acceptance | preserve authorized constraints |
 
 ## Test or evidence that proves it
 - `orq ticket check tickets/NN.md` exits 0: the sections exist and the acceptance criterion carries a concrete value.
