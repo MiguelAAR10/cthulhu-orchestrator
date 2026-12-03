@@ -9,12 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"orq/internal/gitx"
 	"orq/internal/limits"
 	"orq/internal/orqdir"
 	"orq/internal/sandbox"
@@ -152,7 +154,7 @@ func (r Repo) ingerir(e *Estado, clon, rama, nombre string) (Ingesta, error) {
 	defer os.RemoveAll(fuera)
 	const guion = `git bundle create "$1/w.bundle" "refs/heads/$2" "^$3" >"$1/bundle.log" 2>&1; echo $? >"$1/rc"
 git status --porcelain >"$1/sucio" 2>/dev/null; exit 0`
-	if _, _, _, err := r.enCaja(sandbox.Spec{RO: []string{clon}, RW: []string{fuera}, Cwd: clon, Env: entornoExamen()},
+	if _, _, _, err := r.enCaja(sandbox.Spec{RO: []string{clon}, RW: []string{fuera}, Cwd: clon, Env: entornoGitClon()},
 		LimiteIngesta, nil, "sh", "-c", guion, "sh", fuera, rama, e.SHARojo); err != nil {
 		return in, err
 	}
@@ -284,7 +286,7 @@ func (r Repo) avanzarClon(e *Estado, clon, punta string) (sucio string, err erro
 	}
 	const guion = `s=$(git status --porcelain 2>/dev/null); if [ -n "$s" ]; then printf '%s\n' "$s"; exit 3; fi
 git fetch -q "$1" "refs/heads/$2" && git merge --ff-only -q FETCH_HEAD; exit 0`
-	out, code, _, err := r.enCaja(sandbox.Spec{RW: []string{clon}, RO: []string{fuera}, Cwd: clon, Env: entornoExamen()},
+	out, code, _, err := r.enCaja(sandbox.Spec{RW: []string{clon}, RO: []string{fuera}, Cwd: clon, Env: entornoGitClon()},
 		LimiteIngesta, nil, "sh", "-c", guion, "sh", bundle, e.Rama)
 	if err != nil {
 		return "", err
@@ -295,8 +297,15 @@ git fetch -q "$1" "refs/heads/$2" && git merge --ff-only -q FETCH_HEAD; exit 0`
 	return "", nil
 }
 
+// entornoGitClon configura el git de la caja sin heredar la configuración del lanzador.
+func entornoGitClon() map[string]string {
+	env := entornoExamen()
+	maps.Copy(env, gitx.EntornoSinMantenimiento())
+	return env
+}
+
 // sucioDe pregunta al git del clon, dentro de la caja, qué tiene sin commit. Es un aviso.
 func (r Repo) sucioDe(clon string) (string, error) {
-	out, _, _, err := r.enCaja(sandbox.Spec{RO: []string{clon}, Cwd: clon, Env: entornoExamen()}, LimiteIngesta, nil, "git", "status", "--porcelain")
+	out, _, _, err := r.enCaja(sandbox.Spec{RO: []string{clon}, Cwd: clon, Env: entornoGitClon()}, LimiteIngesta, nil, "git", "status", "--porcelain")
 	return strings.TrimSpace(out), err
 }

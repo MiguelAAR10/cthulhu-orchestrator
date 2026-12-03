@@ -24,8 +24,6 @@ func repoDeJuguete(t *testing.T) Repo {
 		{"init", "-q", "-b", "main"},
 		{"config", "user.email", "t@t"},
 		{"config", "user.name", "t"},
-		// Commit and bundle fetch can start detached maintenance that races TempDir cleanup.
-		{"config", "maintenance.auto", "false"},
 	} {
 		if _, err := Git(root, args...); err != nil {
 			t.Fatal(err)
@@ -46,8 +44,7 @@ func commitEn(t *testing.T, dir, file, body string) {
 	t.Helper()
 	os.WriteFile(filepath.Join(dir, file), []byte(body), 0o644)
 	Git(dir, "add", "-A")
-	// Worker clones have their own Git config and don't inherit the fixture's setting.
-	if _, err := Git(dir, "-c", "maintenance.auto=false", "commit", "-qm", "cambio"); err != nil {
+	if _, err := Git(dir, "commit", "-qm", "cambio"); err != nil {
 		t.Fatal(err)
 	}
 }

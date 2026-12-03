@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"orq/internal/testgit"
 )
 
 // orq2 installs side by side with the live orq 1.0.0. These tests build the real binary twice,
@@ -77,14 +79,15 @@ func fixtureGo(t *testing.T) (home, repo string) {
 	return home, repo
 }
 
-// correr runs bin in repo with only HOME, PATH and the doc/worktree switches: no ORQ_STATE,
-// ORQ_CONFIG, ORQ_LIMITS or ORQ_NOMBRE, so the defaults are the ones under test.
+// correr runs bin in repo with a clean environment, retaining the Git test settings and
+// leaving ORQ_STATE, ORQ_CONFIG, ORQ_LIMITS and ORQ_NOMBRE to their defaults.
 func correr(t *testing.T, bin, home, repo string, extra []string, args ...string) (string, int) {
 	t.Helper()
 	c := exec.Command(bin, args...)
 	c.Dir = repo
-	c.Env = append([]string{"HOME=" + home, "PATH=/usr/bin:/bin", "ORQ_SIN_DOC=1",
-		"ORQ_WORKTREES=" + filepath.Join(filepath.Dir(repo), "wt")}, extra...)
+	c.Env = append(testgit.Env(), "HOME="+home, "PATH=/usr/bin:/bin", "ORQ_SIN_DOC=1",
+		"ORQ_WORKTREES="+filepath.Join(filepath.Dir(repo), "wt"))
+	c.Env = append(c.Env, extra...)
 	out, err := c.CombinedOutput()
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
@@ -331,7 +334,8 @@ func gate(t *testing.T, bin, home, repo, cmd string, extra ...string) (string, i
 	}
 	c := exec.Command(bin, "gate")
 	c.Dir = repo
-	c.Env = append([]string{"HOME=" + home, "PATH=/usr/bin:/bin"}, extra...)
+	c.Env = append(testgit.Env(), "HOME="+home, "PATH=/usr/bin:/bin")
+	c.Env = append(c.Env, extra...)
 	in, _ := json.Marshal(map[string]any{"tool_name": "Bash", "cwd": repo, "tool_input": map[string]any{"command": cmd}})
 	c.Stdin = bytes.NewReader(in)
 	out, err := c.CombinedOutput()
