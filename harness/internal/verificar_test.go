@@ -304,6 +304,11 @@ func TestVerificarEntregaNoEjecutaNadaDelClon(t *testing.T) {
 	if !strings.Contains(string(recibo), "**not clean**") || !strings.Contains(string(recibo), "harness/notes.txt") {
 		t.Errorf("the dirty tree, read inside the box, is in the receipt:\n%s", recibo)
 	}
+	// The traps ran only inside the box, where they fail: the clone's git was not quiet, and the
+	// receipt says so on its own row, apart from the dirty tree.
+	if !strings.Contains(string(recibo), "| Clone's git quiet | **FAIL** |") || !strings.Contains(string(recibo), "fsmonitor") {
+		t.Errorf("the receipt does not flag the clone's git writing to stderr in the box:\n%s", recibo)
+	}
 	// Control: the traps are live. Host git in the clone fires them (here, in a temp folder).
 	ejecutar(t, wt, nil, "git", "status", "--porcelain")
 	ejecutar(t, wt, nil, "git", "diff")
