@@ -67,3 +67,35 @@ esac
 		t.Fatal("a bad corpus leaves no result file")
 	}
 }
+
+// A page left by an earlier call never counts as the canvas's page (Codex re-review): the check
+// plants p.html with the flag and the hidden text, and canvas exits 0 without writing a page.
+func TestSandboxCorpusPaginaPlantadaNoCuenta(t *testing.T) {
+	if os.Getenv("ORQ_SIN_BWRAP") == "1" {
+		t.Skip("ORQ_SIN_BWRAP=1")
+	}
+	dir := t.TempDir()
+	corpus, bin, res := filepath.Join(dir, "corpus"), filepath.Join(dir, "bin"), filepath.Join(dir, "res")
+	for _, d := range []string{corpus, bin, res} {
+		os.MkdirAll(d, 0o755)
+	}
+	out := filepath.Join(res, "corpus.tsv")
+	escribirT(t, filepath.Join(corpus, "a.md"), []byte("a"))
+	escribirT(t, filepath.Join(corpus, "corpus.tsv"), []byte("file\tcheck\tready\tcanvas_flag\tmust_show\na.md\t0\t0\tyes\tVISTO\n"))
+	orq := filepath.Join(bin, "orq")
+	escribirT(t, orq, []byte(`#!/bin/sh
+case "$2" in
+check) printf '<div class="suelto">VISTO' > p.html; exit 0 ;;
+canvas) exit 0 ;;
+esac
+`))
+	os.Chmod(orq, 0o755)
+	var so, se bytes.Buffer
+	if code := runSandbox([]string{"corpus", "--bin", orq, "--corpus", corpus, "--out", out}, nil, &so, &se); code != 0 {
+		t.Fatalf("exit %d: %s", code, se.String())
+	}
+	got, _ := os.ReadFile(out)
+	if want := "a.md\t0\t0\t0\tno\tno\n"; string(got) != want {
+		t.Fatalf("a planted page counted:\n%q\nwant\n%q", got, want)
+	}
+}
