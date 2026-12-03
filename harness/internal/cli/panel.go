@@ -16,7 +16,7 @@ import (
 
 // usoPanel is orq2's usage line for panel; orq 1.0.0's usage text does not have it.
 const usoPanel = "  orq panel [--html RUTA] [--json]   tablero de solo lectura de .orq/: una tarjeta por slice, una columna\n" +
-	"                                 por fase; --html escribe una página autónoma; --json imprime la vista (esquema 1)\n"
+	"                                 por fase; --html escribe una página autónoma; --json imprime Mission Control (v1)\n"
 
 func init() {
 	comandos["panel"] = nil
@@ -27,7 +27,7 @@ func runPanel(args []string, stdout, crudo, stderr io.Writer) int {
 	fs := flag.NewFlagSet("panel", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	html := fs.String("html", "", "write a self-contained page to this path")
-	comoJSON := fs.Bool("json", false, "print the view model (esquema 1)")
+	comoJSON := fs.Bool("json", false, "print the Mission Control view model (v1)")
 	if err := fs.Parse(args); err != nil {
 		return 1
 	}
@@ -40,14 +40,25 @@ func runPanel(args []string, stdout, crudo, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "orq: no estás dentro de un repositorio git")
 		return 1
 	}
-	dir := filepath.Join(root, ".orq")
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-		fmt.Fprintf(stderr, "orq panel: %s no tiene .orq/ (corre orq init)\n", root)
-		return 1
+	var model panel.ViewV1
+	if *comoJSON {
+		model, err = panel.Snapshot(root)
+		if err != nil {
+			fmt.Fprintf(stderr, "orq panel: %v\n", err)
+			return 1
+		}
 	}
-	f, _ := panel.Leer(dir)
-	f.Binario, f.Slug = identidad.Nombre(), orqdir.Slug(root)
-	v := panel.Construir(f, time.Now())
+	var v panel.Vista
+	if *html != "" || !*comoJSON {
+		dir := filepath.Join(root, ".orq")
+		if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+			fmt.Fprintf(stderr, "orq panel: %s no tiene .orq/ (corre orq init)\n", root)
+			return 1
+		}
+		f, _ := panel.Leer(dir)
+		f.Binario, f.Slug = identidad.Nombre(), orqdir.Slug(root)
+		v = panel.Construir(f, time.Now())
+	}
 	if *html != "" {
 		raw, err := panel.HTML(v)
 		if err == nil {
@@ -64,7 +75,7 @@ func runPanel(args []string, stdout, crudo, stderr io.Writer) int {
 	if *comoJSON {
 		enc := json.NewEncoder(crudo)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(v); err != nil {
+		if err := enc.Encode(model); err != nil {
 			fmt.Fprintf(stderr, "orq panel: %v\n", err)
 			return 1
 		}

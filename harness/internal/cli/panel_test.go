@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"orq/internal/panel"
 )
@@ -20,6 +21,7 @@ import (
 func proyectoPanel(t *testing.T) string {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CTHULHU_ESTADO", t.TempDir())
 	root := filepath.Join(t.TempDir(), "real-estate")
 	_, aqui, _, _ := runtime.Caller(0) // TestMain chdirs to a temp dir
 	src := filepath.Join(filepath.Dir(aqui), "..", "panel", "testdata", "orq")
@@ -31,6 +33,9 @@ func proyectoPanel(t *testing.T) string {
 		dst := filepath.Join(root, ".orq", r)
 		if d.IsDir() {
 			return os.MkdirAll(dst, 0o755)
+		}
+		if strings.HasPrefix(d.Name(), ".env") {
+			return nil
 		}
 		raw, err := os.ReadFile(p)
 		if err != nil {
@@ -89,14 +94,25 @@ func TestPanelJSONEsElContrato(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
-	var v panel.Vista
-	dec := json.NewDecoder(strings.NewReader(out))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&v); err != nil {
+	var v struct {
+		SchemaVersion int `json:"schemaVersion"`
+		Product       struct {
+			Purpose struct {
+				Value  *string `json:"value"`
+				Source string  `json:"source"`
+			} `json:"purpose"`
+		} `json:"product"`
+		Workstreams json.RawMessage `json:"workstreams"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.Esquema != 1 || v.Binario != "orq2" || len(v.Proyectos) != 1 || v.Proyectos[0].Slug != "real-estate" {
-		t.Fatalf("header %+v", v)
+	if v.SchemaVersion != 1 || len(v.Workstreams) == 0 {
+		t.Fatalf("missing v1 schema version or workstreams: %+v", v)
+	}
+	if v.Product.Purpose.Value != nil || v.Product.Purpose.Source != ".orq/PROYECTO.md#Qué es" ||
+		!strings.Contains(out, `"value": null`) {
+		t.Fatalf("missing purpose must be null with provenance: %+v", v.Product.Purpose)
 	}
 	// Story text keeps its own words: the orq→orq2 text rewriter does not touch the data.
 	if strings.Contains(out, "panel escrito") {
@@ -107,10 +123,9 @@ func TestPanelJSONEsElContrato(t *testing.T) {
 // Every command the board offers is a real orq2 command: its words are in the usage text.
 func TestPanelComandosEstanEnElUso(t *testing.T) {
 	t.Setenv("ORQ_NOMBRE", "orq2")
-	proyectoPanel(t)
-	out, _, _ := run(t, "panel", "--json")
-	var v panel.Vista
-	json.Unmarshal([]byte(out), &v)
+	root := proyectoPanel(t)
+	f, _ := panel.Leer(filepath.Join(root, ".orq"))
+	v := panel.Construir(f, time.Now())
 	vistos := 0
 	for _, c := range v.Proyectos[0].Columnas {
 		for _, k := range c.Tarjetas {
@@ -165,6 +180,12 @@ func TestPanelSinOrq(t *testing.T) {
 	t.Setenv("ORQ_ROOT", root)
 	if _, errs, code := run(t, "panel"); code != 1 || !strings.Contains(errs, "no tiene .orq/") {
 		t.Fatalf("%d %s", code, errs)
+	}
+	out, errs, code := run(t, "panel", "--json")
+	var view panel.ViewV1
+	if code != 0 || json.Unmarshal([]byte(out), &view) != nil || view.SchemaVersion != 1 ||
+		view.Decisions.Value != nil || view.Decisions.Source != ".orq/slices/*.json" {
+		t.Fatalf("missing .orq: %d %s %s", code, errs, out)
 	}
 	if _, err := os.Stat(filepath.Join(root, ".orq")); !os.IsNotExist(err) {
 		t.Fatal("panel created .orq")
