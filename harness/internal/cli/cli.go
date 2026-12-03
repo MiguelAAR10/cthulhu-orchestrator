@@ -152,6 +152,16 @@ const usage = `orq ` + Version + ` · harness de orquestador-2
   orq modelos [--json]           suscripciones y modelos disponibles y el modelo sugerido por rol (plan, build,
                                  scout, review) con su motivo; sugerencia configurable, nada se bloquea; lo lee /cthulhu
   orq metricas [--desde AAAA-MM-DD] [--json]   aceptados, intentos, sin progreso, cuarentena, por ruta (fix|slice)
+  orq vida registrar NOMBRE --panel ID --proposito "..." --para-owner "..." [--cwd DIR] [--transcripts DIR]
+                                 señal de vida: anota una sesión que debe seguir viva (al lanzarla); el panel
+                                 debe existir en herdr; cwd sale del panel y el transcript de cwd y CLAUDE_CONFIG_DIR
+  orq vida cerrar NOMBRE         la sesión se cerró a propósito: deja de revisarse
+  orq vida ver                   cada registro con su panel, el estado de su agente y la edad de su transcript
+  orq vida arranque [--forzar]   una vez por arranque: las sesiones anotadas que no volvieron (sin panel, sin agente
+                                 o sin escribir desde el registro y el arranque) → aviso de Windows y reporte;
+                                 exit 3 si falta alguna. Estado en ~/.local/state/cthulhu (CTHULHU_ESTADO)
+  orq vida vigilar [--cada 5m]   atascos: agente working en herdr y transcript quieto > 10 min → un aviso por atasco;
+                                 --cada repite (uno por máquina). Solo lee herdr y fechas de archivos; nunca relanza
   orq version
 `
 
@@ -236,6 +246,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		return runSkill(args[1:], stdout, stderr)
 	case "ticket":
 		return runTicket(args[1:], stdout, stderr)
+	case "vida":
+		return runVida(args[1:], stdout, stderr)
 	case "modelos":
 		return runModelos(args[1:], stdout, stderr)
 	case "version":
@@ -545,6 +557,9 @@ func permitidoAWorker(args []string) bool {
 	case "msg":
 		return en("", "send", "leer", "reconciliar")
 	case "mem", "sesion", "config":
+		return en("", "ver")
+	case "vida":
+		// registrar, cerrar, arranque and vigilar write the liveness state; a worker only reads it.
 		return en("", "ver")
 	case "plan":
 		return en("ver", "revisar")

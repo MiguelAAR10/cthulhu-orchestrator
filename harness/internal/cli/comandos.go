@@ -21,6 +21,7 @@ var comandos = map[string][]string{
 	"plan":     {"cargar", "ver", "hecha", "soltar", "revisar", "debatido"},
 	"aprender": {"ver", "add", "confirmar", "refutar", "promover"},
 	"sandbox":  {"selftest", "exec"},
+	"vida":     {"registrar", "cerrar", "ver", "arranque", "vigilar"},
 	"skill":    {"eval", "notas", "comparar", "atena", "orquestador", "planificador", "astra", "scout", "worker", "verificador"},
 }
 
