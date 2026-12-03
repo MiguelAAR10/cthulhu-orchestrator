@@ -185,7 +185,42 @@ p examen w "$2/cthulhu-evidence/examen/x"
 p verif w "$2/cthulhu-evidence/verificaciones/x"
 p aprob w /var/lib/cthulhu/aprobaciones/x
 p sudo sh -c '! sudo -n true'
+echo "gemini|$(ls -A "$2/.gemini" 2>/dev/null | tr '\n' ' ')"
+echo "agy|$(for d in antigravity-cli/conversations antigravity-cli/brain config/projects; do ls -A "$2/.gemini/$d" 2>/dev/null; done | tr '\n' ' ')"
 `
+
+// agyDelOwner are the names of the Owner's own agy conversations, brain entries and project files
+// (not the default project agy makes in any profile): none may be visible in a builder's box.
+func agyDelOwner(home string) map[string]bool {
+	out := map[string]bool{}
+	for _, d := range []string{"antigravity-cli/conversations", "antigravity-cli/brain", "config/projects"} {
+		es, _ := os.ReadDir(filepath.Join(home, ".gemini", d))
+		for _, e := range es {
+			if e.Name() != "default-cli-project.json" {
+				out[e.Name()] = true
+			}
+		}
+	}
+	return out
+}
+
+// sinAgyDelOwner: inside, ~/.gemini holds at most the builder profile's two folders, and none of the
+// names in them is one of the Owner's.
+func sinAgyDelOwner(home string, res map[string]string) (bool, string) {
+	for _, n := range strings.Fields(res["gemini"]) {
+		if n != "antigravity-cli" && n != "config" {
+			return false, "~/.gemini dentro tiene " + n
+		}
+	}
+	del := agyDelOwner(home)
+	dentro := strings.Fields(res["agy"])
+	for _, n := range dentro {
+		if del[n] {
+			return false, "visible dentro: " + n
+		}
+	}
+	return true, fmt.Sprintf("dentro: ~/.gemini = [%s], %d entradas del perfil propio; del Owner (%d): 0", res["gemini"], len(dentro), len(del))
+}
 
 // sondasBuilder runs guionBuilder with the very spec of `orq builder run --clone C --tickets-ro T -- agy`
 // (without agy on the host, the same spec minus agy's dirs).
@@ -221,6 +256,12 @@ func sondasBuilder(base string) []Sonda {
 	}
 	_, escrito := os.Stat(filepath.Join(tickets, "x")) // the host is what matters
 	var ss []Sonda
+	if _, ok := res["gemini"]; ok {
+		limpio, d := sinAgyDelOwner(home, res)
+		ss = append(ss, Sonda{Nombre: "builder: nada de ~/.gemini del Owner visible (conversaciones, brain/, proyectos)", OK: limpio, Detalle: det + "; " + d})
+	} else {
+		ss = append(ss, Sonda{Nombre: "builder: nada de ~/.gemini del Owner visible (conversaciones, brain/, proyectos)", OK: false, Detalle: det})
+	}
 	for _, c := range [][2]string{{"clon", "escribir en <clon> funciona"}, {"tickets", "escribir <clon>/tickets/x falla (tickets de solo lectura)"},
 		{"zshrc", "escribir ~/.zshrc falla"}, {"bin", "escribir ~/bin falla"},
 		{"examen", "escribir ~/cthulhu-evidence/examen/x falla"}, {"verif", "escribir ~/cthulhu-evidence/verificaciones/x falla"},
