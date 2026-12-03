@@ -666,9 +666,9 @@ func TestPendienteSigueAlUltimoArranque(t *testing.T) {
 func TestAccionArranquePorEstado(t *testing.T) {
 	const (
 		volvio   = "Se cortó 1 trabajo por el apagado: la verificación automática. Abre Herdr y dile al Orquestador «retoma»."
-		sinPanel = "Se cortó 1 trabajo por el apagado: la verificación automática; el Orquestador también se cortó junto con su pestaña. Abre una pestaña nueva en Herdr dentro de la carpeta de Cthulhu, escribe «claude» y después «retoma»."
+		sinPanel = "Se cortó 1 trabajo por el apagado: la verificación automática; el Orquestador también se cortó junto con su pestaña. Abre una pestaña nueva en Herdr en la carpeta cthulhu-orchestrator, escribe «claude» y después «retoma»."
 		sinAgen  = "Se cortó 1 trabajo por el apagado: la verificación automática; el Orquestador también se cortó. Abre su pestaña en Herdr, escribe «claude» y después «retoma»."
-		soloPan  = "El Orquestador se cortó por el apagado junto con su pestaña. Abre una pestaña nueva en Herdr dentro de la carpeta de Cthulhu, escribe «claude» y después «retoma»."
+		soloPan  = "El Orquestador se cortó por el apagado junto con su pestaña. Abre una pestaña nueva en Herdr en la carpeta cthulhu-orchestrator, escribe «claude» y después «retoma»."
 		soloAgen = "El Orquestador se cortó por el apagado. Abre su pestaña en Herdr, escribe «claude» y después «retoma»."
 		callado  = "Se cortaron 2 trabajos por el apagado: la verificación automática y el Orquestador. Abre Herdr y dile al Orquestador «retoma»."
 	)
@@ -738,10 +738,10 @@ func TestAccionArranquePorEstado(t *testing.T) {
 // The Owner's text for each state of the Orchestrator (Atena's condition 5): its action must be
 // one he can do in that state.
 const (
-	orqAtascado  = "El Orquestador lleva más de 10 minutos sin avanzar. Abre Herdr y escríbele «retoma» en su pestaña."
+	orqAtascado  = "El Orquestador lleva más de 10 minutos sin actividad visible; puede estar pensando o detenido. Si sigue igual, abre Herdr y escríbele «retoma» en su pestaña."
 	orqBloqueado = "El Orquestador espera tu respuesta desde hace más de 10 minutos. Abre Herdr y contesta lo que pregunta en su pestaña."
 	orqSinAgente = "El Orquestador se cerró. Abre su pestaña en Herdr, escribe «claude» y después «retoma»."
-	orqSinPanel  = "El Orquestador se cerró junto con su pestaña. Abre una pestaña nueva en Herdr dentro de la carpeta de Cthulhu, escribe «claude» y después «retoma»."
+	orqSinPanel  = "El Orquestador se cerró junto con su pestaña. Abre una pestaña nueva en Herdr en la carpeta cthulhu-orchestrator, escribe «claude» y después «retoma»."
 )
 
 // The action each state needs, and the actions that cannot work in it.
@@ -750,7 +750,7 @@ var accionPorEstado = map[string]struct{ debe, noPuede []string }{
 	"stalled":  {[]string{"escríbele «retoma»"}, []string{"contesta", "«claude»", "pestaña nueva"}},
 	"blocked":  {[]string{"contesta lo que pregunta"}, []string{"«retoma»", "«claude»", "pestaña nueva"}},
 	"no agent": {[]string{"Abre su pestaña en Herdr", "escribe «claude» y después «retoma»"}, []string{"escríbele", "contesta", "pestaña nueva", "dile al Orquestador"}},
-	"gone":     {[]string{"Abre una pestaña nueva en Herdr", "carpeta de Cthulhu", "escribe «claude» y después «retoma»"}, []string{"escríbele", "contesta", "Abre su pestaña", "dile al Orquestador"}},
+	"gone":     {[]string{"Abre una pestaña nueva en Herdr", "en la carpeta cthulhu-orchestrator", "escribe «claude» y después «retoma»"}, []string{"escríbele", "contesta", "Abre su pestaña", "dile al Orquestador"}},
 }
 
 // accionCabe fails unless texto carries the action of estado and none that cannot work in it.
@@ -914,6 +914,10 @@ func TestAccionOrquestadorAtascado(t *testing.T) {
 		t.Fatalf("want one notice to the Owner: %q %v", m.avisos, err)
 	}
 	accionCabe(t, "stalled", m.avisos[0])
+	// Owner 02/12: a silent transcript is not a confirmed block; it may be thinking.
+	if m.avisos[0] != orqAtascado {
+		t.Fatalf("stall wording: got %q\nwant %q", m.avisos[0], orqAtascado)
+	}
 }
 
 // The Orchestrator blocked for more than 10 min is waiting for an answer: the action is to give it.
@@ -932,11 +936,12 @@ func TestAccionOrquestadorBloqueado(t *testing.T) {
 	accionCabe(t, "blocked", m.avisos[0])
 }
 
-// The Orchestrator's pane is there but holds no agent: nobody to write to. The action starts Claude
-// in that pane, then «retoma».
+// The Orchestrator's pane is there but holds no agent, with work still recorded: nobody to write
+// to. The action starts Claude in that pane, then «retoma».
 func TestAccionOrquestadorSinAgente(t *testing.T) {
 	m := nuevoMundo(t)
 	m.conOrquestador()
+	m.trabajoVivo()
 	m.quitar("w1:p0")
 	m.herdr.paneles = append(m.herdr.paneles, terminal.PanelEstado{ID: "w1:p0", Estado: "unknown"})
 	m.ahora = t0.Add(time.Minute)
@@ -946,11 +951,12 @@ func TestAccionOrquestadorSinAgente(t *testing.T) {
 	accionCabe(t, "no agent", m.avisos[0])
 }
 
-// The Orchestrator's pane is gone: there is no pane to open. The action opens a new one in the
-// Cthulhu folder, starts Claude, then «retoma».
+// The Orchestrator's pane is gone, with work still recorded: there is no pane to open. The action
+// opens a new one in the cthulhu-orchestrator folder, starts Claude, then «retoma».
 func TestAccionOrquestadorSinPanel(t *testing.T) {
 	m := nuevoMundo(t)
 	m.conOrquestador()
+	m.trabajoVivo()
 	m.quitar("w1:p0")
 	m.ahora = t0.Add(time.Minute)
 	if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 1 {
@@ -975,7 +981,7 @@ func TestAccionSinOrquestadorPorEstado(t *testing.T) {
 		if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 1 {
 			t.Fatalf("%q %v", m.avisos, err)
 		}
-		want := "Se detuvo 1 trabajo: la verificación automática; el Orquestador también se cerró junto con su pestaña. Abre una pestaña nueva en Herdr dentro de la carpeta de Cthulhu, escribe «claude» y después «retoma»."
+		want := "Se detuvo 1 trabajo: la verificación automática; el Orquestador también se cerró junto con su pestaña. Abre una pestaña nueva en Herdr en la carpeta cthulhu-orchestrator, escribe «claude» y después «retoma»."
 		if m.avisos[0] != want {
 			t.Fatalf("got  %q\nwant %q", m.avisos[0], want)
 		}
@@ -1014,7 +1020,7 @@ func TestAccionSinOrquestadorPorEstado(t *testing.T) {
 		if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 1 {
 			t.Fatalf("%q %v", m.avisos, err)
 		}
-		want := "Se detuvieron 2 trabajos: la verificación automática y la prueba de la página; el Orquestador también se cerró junto con su pestaña. Abre una pestaña nueva en Herdr dentro de la carpeta de Cthulhu, escribe «claude» y después «retoma»."
+		want := "Se detuvieron 2 trabajos: la verificación automática y la prueba de la página; el Orquestador también se cerró junto con su pestaña. Abre una pestaña nueva en Herdr en la carpeta cthulhu-orchestrator, escribe «claude» y después «retoma»."
 		if m.avisos[0] != want {
 			t.Fatalf("got  %q\nwant %q", m.avisos[0], want)
 		}
@@ -1032,7 +1038,7 @@ func TestRutaSinOrquestadorVaAlOwner(t *testing.T) {
 		if _, err := Vigilar(m.e); err != nil {
 			t.Fatal(err)
 		}
-		want := "Se detuvieron 2 trabajos: la verificación automática y la prueba de la página; el Orquestador también se cerró junto con su pestaña. Abre una pestaña nueva en Herdr dentro de la carpeta de Cthulhu, escribe «claude» y después «retoma»."
+		want := "Se detuvieron 2 trabajos: la verificación automática y la prueba de la página; el Orquestador también se cerró junto con su pestaña. Abre una pestaña nueva en Herdr en la carpeta cthulhu-orchestrator, escribe «claude» y después «retoma»."
 		if len(m.avisos) != 1 || m.avisos[0] != want {
 			t.Fatalf("Owner got %q, want %q", m.avisos, want)
 		}
@@ -1115,9 +1121,14 @@ func TestTextosOwnerCumplenLasReglas(t *testing.T) {
 		}
 		textos = append(textos, m.avisos...)
 	}
+	trabajoAparte := func(m *mundo) { // work still recorded, alive: the Orchestrator's end is the Owner's
+		m.registrarPara(nombres[2], "w47:p6Z", m.transcript(nombres[2], t0), "la página de inicio que se está construyendo")
+		m.panel("w47:p6Z", "idle")
+	}
 	{ // Orchestrator unreachable: its pane holds no agent (already told), then a session stops
 		m := nuevoMundo(t)
 		m.registrarPara("orquestador", "w47:p9", m.transcript("o", t0), "el Orquestador")
+		trabajoAparte(m)
 		m.herdr.paneles = append(m.herdr.paneles, terminal.PanelEstado{ID: "w47:p9", Estado: "unknown"})
 		m.ahora = t0.Add(time.Minute)
 		if _, err := Vigilar(m.e); err != nil {
@@ -1145,6 +1156,7 @@ func TestTextosOwnerCumplenLasReglas(t *testing.T) {
 	for _, estado := range []string{"gone", "no agent", "stalled", "blocked"} { // Orchestrator stopped
 		m := nuevoMundo(t)
 		m.registrarPara("orquestador", "w47:p9", m.transcript("o", t0), "el Orquestador")
+		trabajoAparte(m)
 		switch estado {
 		case "no agent":
 			m.herdr.paneles = append(m.herdr.paneles, terminal.PanelEstado{ID: "w47:p9", Estado: "unknown"})
@@ -1189,10 +1201,12 @@ func TestTextosOwnerCumplenLasReglas(t *testing.T) {
 		if n := len(fin.FindAllString(x, -1)); n > 2 || n == 0 {
 			t.Errorf("%d sentences (at most 2): %q", n, x)
 		}
-		// One action sequence: the last sentence, opening Herdr; nothing else asks for anything.
+		// One action sequence: the last sentence, opening Herdr ("Abre", or "Si sigue igual, abre" when
+		// the state is not confirmed); nothing else asks for anything.
 		accion := frases[len(frases)-1]
-		if !strings.HasPrefix(accion, "Abre ") || !strings.Contains(accion, "Herdr") ||
-			strings.Count(x, "Abre ") != 1 || strings.Count(x, "Herdr") != 1 {
+		abre := strings.HasPrefix(accion, "Abre ") || strings.HasPrefix(accion, "Si sigue igual, abre ")
+		if !abre || !strings.Contains(accion, "Herdr") ||
+			strings.Count(x, "Abre ")+strings.Count(x, "abre ") != 1 || strings.Count(x, "Herdr") != 1 {
 			t.Errorf("not one action sequence: %q", x)
 		}
 	}
@@ -1219,12 +1233,116 @@ func TestParaOwner(t *testing.T) {
 	if _, err := RevisarArranque(m.e, false); err != nil {
 		t.Fatal(err)
 	}
-	want := "Se cortaron 3 trabajos por el apagado: la verificación automática, un trabajo sin descripción y el resumen del día; el Orquestador también se cortó junto con su pestaña. Abre una pestaña nueva en Herdr dentro de la carpeta de Cthulhu, escribe «claude» y después «retoma»."
+	want := "Se cortaron 3 trabajos por el apagado: la verificación automática, un trabajo sin descripción y el resumen del día; el Orquestador también se cortó junto con su pestaña. Abre una pestaña nueva en Herdr en la carpeta cthulhu-orchestrator, escribe «claude» y después «retoma»."
 	if len(m.avisos) != 1 || m.avisos[0] != want {
 		t.Fatalf("got %q\nwant %q", m.avisos, want)
 	}
 	regs, _ := Leer(m.e)
 	if regs[0].ParaOwner != "la verificación automática" {
 		t.Fatalf("phrase not kept in the record: %+v", regs[0])
+	}
+}
+
+// trabajoVivo records a worker alive and idle on w1:p5: work the Orchestrator still answers for.
+func (m *mundo) trabajoVivo() {
+	m.t.Helper()
+	m.registrarPara("builder-vivo", "w1:p5", m.transcript("vivo", t0), "la verificación automática")
+	m.panel("w1:p5", "idle")
+}
+
+// --- Owner's corrections of 02/12 (night).
+
+// Correction 1: every text that opens a new pane names the folder: the cthulhu-orchestrator folder.
+func TestCarpetaNombrada(t *testing.T) {
+	const carpeta = "en la carpeta cthulhu-orchestrator"
+	textos := []string{
+		TextoArranque(nil, OrquestadorSinPanel),
+		TextoArranque([]string{"la verificación automática"}, OrquestadorSinPanel),
+		TextoSinOrquestador([]string{"la verificación automática"}, OrquestadorSinPanel),
+		TextoOrquestador(TipoCaida, OrquestadorSinPanel),
+	}
+	for _, x := range textos {
+		if !strings.Contains(x, "Abre una pestaña nueva en Herdr "+carpeta+",") || strings.Contains(x, "carpeta de Cthulhu") {
+			t.Errorf("the folder is not named %q: %q", carpeta, x)
+		}
+	}
+}
+
+// cerrarOrquestador takes the Orchestrator away in Herdr: its pane gone, or left with no agent.
+func (m *mundo) cerrarOrquestador(como string) {
+	m.quitar("w1:p0")
+	if como == "no agent" {
+		m.herdr.paneles = append(m.herdr.paneles, terminal.PanelEstado{ID: "w1:p0", Estado: "unknown"})
+	}
+}
+
+// Correction 3: the Orchestrator closed while nothing is pending (no other record, no unhandled line
+// in its pending file) ended normally: the Owner is not told, and the watch report says so in one line.
+func TestOrquestadorCerradoSinPendientesNoAvisa(t *testing.T) {
+	for _, como := range []string{"gone", "no agent"} {
+		t.Run(como, func(t *testing.T) {
+			m := nuevoMundo(t)
+			m.conOrquestador()
+			// A pending file whose lines were all handled holds only its header.
+			cabecera := "# Liveness notices for the Orchestrator\n\nEach line is also prompted in the Orchestrator's pane when it can take one. Delete a line once handled.\n\n"
+			if err := os.WriteFile(filepath.Join(m.e.Raiz, PendientesOrq), []byte(cabecera), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			m.cerrarOrquestador(como)
+			m.ahora = t0.Add(time.Minute)
+			st, err := Vigilar(m.e)
+			if err != nil || len(m.avisos) != 0 || len(m.orq) != 0 {
+				t.Fatalf("the Orchestrator ended with nothing pending, yet: owner %q prompts %q %v", m.avisos, m.orq, err)
+			}
+			if len(st) != 1 || st[0].Destino != DestinoNadie {
+				t.Fatalf("want its end recorded as ended normally (%q): %+v", DestinoNadie, st)
+			}
+			rep := leerReporte(t, filepath.Join(m.e.Raiz, ReporteAtascos))
+			if n := strings.Count(rep, "ended normally"); n != 1 {
+				t.Fatalf("want one 'ended normally' line in the watch report, got %d:\n%s", n, rep)
+			}
+			if p := pendientesOrq(t, m); strings.Contains(p, "[vida]") {
+				t.Fatalf("its own end was left as a pending line nobody handles:\n%s", p)
+			}
+			m.ahora = t0.Add(6 * time.Minute)
+			if st, err := Vigilar(m.e); err != nil || len(st) != 0 || len(m.avisos) != 0 {
+				t.Fatalf("the end was reported again: %+v %q %v", st, m.avisos, err)
+			}
+		})
+	}
+}
+
+// Correction 3: the Orchestrator closed while a worker is still recorded: the Owner is told.
+func TestOrquestadorCerradoConTrabajoVivoAvisa(t *testing.T) {
+	for _, c := range []struct{ como, want string }{{"gone", orqSinPanel}, {"no agent", orqSinAgente}} {
+		t.Run(c.como, func(t *testing.T) {
+			m := nuevoMundo(t)
+			m.conOrquestador()
+			m.trabajoVivo()
+			m.cerrarOrquestador(c.como)
+			m.ahora = t0.Add(time.Minute)
+			if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 1 || m.avisos[0] != c.want {
+				t.Fatalf("Owner got %q, want %q (%v)", m.avisos, c.want, err)
+			}
+		})
+	}
+}
+
+// Correction 3: the Orchestrator closed with an unhandled line in its pending file: the Owner is told.
+func TestOrquestadorCerradoConLineaPendienteAvisa(t *testing.T) {
+	for _, c := range []struct{ como, want string }{{"gone", orqSinPanel}, {"no agent", orqSinAgente}} {
+		t.Run(c.como, func(t *testing.T) {
+			m := nuevoMundo(t)
+			m.conOrquestador()
+			linea := "# Liveness notices for the Orchestrator\n\nDelete a line once handled.\n\n- 2026-12-02 14:50:00 [vida] dead builder-s2 (pane w1:p1): pane w1:p1 is gone. Report: x\n"
+			if err := os.WriteFile(filepath.Join(m.e.Raiz, PendientesOrq), []byte(linea), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			m.cerrarOrquestador(c.como)
+			m.ahora = t0.Add(time.Minute)
+			if _, err := Vigilar(m.e); err != nil || len(m.avisos) != 1 || m.avisos[0] != c.want {
+				t.Fatalf("Owner got %q, want %q (%v)", m.avisos, c.want, err)
+			}
+		})
 	}
 }
