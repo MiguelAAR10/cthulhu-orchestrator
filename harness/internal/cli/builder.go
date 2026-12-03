@@ -99,6 +99,11 @@ func parseBuilderRun(args []string) (clon, tickets string, argv []string, err er
 // perfilAgy makes (or refreshes) the builder-only agy profile: 0700 folders and, copied from the
 // Owner's ~/.gemini, only the files auth needs (sandbox.AuthAgy), mode 0600. It never prints them and
 // never removes the builders' own agy state already in the profile.
+//
+// The profile's subfolders are mounted read-write in every builder's box, so a builder can plant links
+// in them. The token is written to a new temp file (os.CreateTemp: O_EXCL, mode 0600) in the profile's
+// top folder, which no box mounts, and renamed into place: rename replaces a planted link, never follows
+// it. Only folders seen with Lstat as real folders, never links, are chmodded.
 func perfilAgy(stdout io.Writer) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -109,6 +114,9 @@ func perfilAgy(stdout io.Writer) error {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
 		}
+		if fi, err := os.Lstat(d); err != nil || !fi.IsDir() {
+			return fmt.Errorf("%s is not a folder (a link?); remove it and run this again", d)
+		}
 		if err := os.Chmod(d, 0o700); err != nil {
 			return err
 		}
@@ -118,19 +126,38 @@ func perfilAgy(stdout io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("no %s in ~/.gemini: sign in to agy first (%w)", rel, err)
 		}
-		dst := filepath.Join(p, rel)
-		tmp := dst + ".tmp"
-		if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-			return err
-		}
-		if err := os.Chmod(tmp, 0o600); err != nil {
-			return err
-		}
-		if err := os.Rename(tmp, dst); err != nil {
+		if err := escribirFuera(p, filepath.Join(p, rel), raw); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "copied %s (%d bytes, mode 0600)\n", rel, len(raw))
 	}
 	fmt.Fprintf(stdout, "agy builder profile: %s (mounted at ~/.gemini/antigravity-cli and ~/.gemini/config in a builder's box)\n", p)
 	return nil
+}
+
+// escribirFuera writes raw to dst through a temp file made in dir (a folder no box can write), mode
+// 0600, then renames it onto dst. A link at dst is replaced, not followed.
+func escribirFuera(dir, dst string, raw []byte) error {
+	f, err := os.CreateTemp(dir, ".token-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, err = f.Write(raw)
+	if err == nil {
+		err = f.Chmod(0o600)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, dst)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
 }
