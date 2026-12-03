@@ -37,6 +37,7 @@ type Spec struct {
 	Vinculos []Vinculo
 	Red      Red    // RedProxy: own netns, out only through the proxy socket
 	Proxy    string // with RedProxy: the outside dir holding the proxy socket, mounted at DirRed
+	HomeRO   bool   // $HOME (tmpfs) read-only once its mounts are made: a builder writes only its mounts
 }
 
 // Vinculo es un montaje de solo lectura de Origen en Destino.
@@ -160,7 +161,7 @@ func hostReal() (host, error) {
 	if raw, err := os.ReadFile("/proc/sys/dev/tty/legacy_tiocsti"); err != nil || strings.TrimSpace(string(raw)) != "0" {
 		h.NuevaSesion = true
 	}
-	h.Sensibles = []string{filepath.Join(home, ".config", "herdr"), "/run", "/var/run", "/proc", "/dev"}
+	h.Sensibles = append([]string{filepath.Join(home, ".config", "herdr"), "/run", "/var/run", "/proc", "/dev"}, prohibidas(home)...)
 	if dst, err := filepath.EvalSymlinks("/var/run/docker.sock"); err == nil {
 		h.Sensibles = append(h.Sensibles, dst)
 	}
@@ -301,6 +302,9 @@ func construir(s Spec, h host, argv []string) ([]string, []string, error) {
 	}
 	if !filepath.IsAbs(cwd) {
 		return nil, nil, fmt.Errorf("sandbox: Cwd debe ser absoluto: %q", cwd)
+	}
+	if s.HomeRO {
+		a = append(a, "--remount-ro", h.Home)
 	}
 	// La raíz de la caja es un tmpfs de bwrap: de solo lectura, nada se escribe fuera de los montajes.
 	a = append(a, "--remount-ro", "/", "--chdir", filepath.Clean(cwd), "--")

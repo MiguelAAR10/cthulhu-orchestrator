@@ -43,10 +43,16 @@ func version() string {
 func uso() string {
 	if identidad.EsOrq2() {
 		u := strings.Replace(usage, "orq "+Version+" ·", "orq2 "+VersionOrq2+" ·", 1)
-		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+"  orq version\n", 1)
+		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+"  orq version\n", 1)
 	}
 	return usage
 }
+
+// usoBuilderOrq2 is the usage of `orq2 builder run`, shown only under orq2.
+const usoBuilderOrq2 = `  orq2 builder run --clone DIR [--tickets-ro DIR] -- CMD ARGS...
+                                 a builder (agy) in bubblewrap: writes only DIR and its own config, network on,
+                                 $HOME read-only; --tickets-ro mounts the Owner's tickets read-only on DIR/tickets
+`
 
 // usoUpdateOrq2 is the usage of `orq2 update`, shown only under orq2: orq's usage is 1.0.0's.
 const usoUpdateOrq2 = `  orq2 update [--ver | --volver]   el Owner, en su terminal: instala la punta harness-v2 de Cthulhu solo si
@@ -263,6 +269,13 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 			return runPendientes(args[1:], stdout, stderr)
 		}
 		return runDespachar(args[1:], stdout, stderr)
+	case "builder":
+		// orq2 only: under orq it stays an unknown command, exactly as in 1.0.0.
+		if identidad.EsOrq2() {
+			return runBuilder(args[1:], stdin, stdout, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
 	case "update":
 		// orq2 only: under orq, `update` stays an unknown command, exactly as in 1.0.0.
 		if identidad.EsOrq2() {

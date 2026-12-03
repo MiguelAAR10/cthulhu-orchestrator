@@ -136,6 +136,11 @@ func runSandboxExec(args []string, stdin io.Reader, stdout, stderr io.Writer) in
 	if s.Cwd == "" {
 		s.Cwd = cwdPorDefecto(s)
 	}
+	return correrEnCaja(s, argv, stdin, stdout, stderr)
+}
+
+// correrEnCaja runs argv in the box s with only TERM and LANG from the caller and returns its exit code.
+func correrEnCaja(s sandbox.Spec, argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	s.Env = map[string]string{}
 	for _, k := range []string{"TERM", "LANG"} {
 		if v := os.Getenv(k); v != "" {
