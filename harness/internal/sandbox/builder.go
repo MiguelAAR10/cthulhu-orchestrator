@@ -22,6 +22,11 @@ func PerfilAgy(home string) string {
 	return filepath.Join(home, ".local", "share", "cthulhu", "agy-builder")
 }
 
+// AuthAgy is what agy's auth needs, relative to ~/.gemini: its OAuth token file, by name. Proven on
+// 2026-12-02 with agy 1.5.22: a real `agy -p` runs on a profile holding only this file, and agy makes
+// the rest (installation_id, config.json, projects/, builtin/) itself.
+var AuthAgy = []string{"antigravity-cli/antigravity-oauth-token"}
+
 // prohibidas never enter any box: Cthulhu's evidence and approvals, credentials, other tools' config
 // and the Owner's shell rc files.
 func prohibidas(home string) []string {

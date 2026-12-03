@@ -373,9 +373,9 @@ func TestConstruirEnHome(t *testing.T) {
 		t.Fatalf("$HOME queda de solo lectura después del perfil: %v", a)
 	}
 	for _, mal := range []Vinculo{
-		{perfil, filepath.Join(tmp, "fuera")},                    // fuera de $HOME
-		{perfil, h.Home},                                         // $HOME entero
-		{perfil, "rel/x"},                                        // relativo
+		{perfil, filepath.Join(tmp, "fuera")}, // fuera de $HOME
+		{perfil, h.Home},                      // $HOME entero
+		{perfil, "rel/x"},                     // relativo
 		{perfil, filepath.Join(h.Home, ".config", "herdr", "x")}, // sensible
 		{filepath.Join(h.Home, ".config", "herdr"), dst},         // origen sensible
 		{filepath.Join(tmp, "no-existe"), dst},                   // origen que no existe

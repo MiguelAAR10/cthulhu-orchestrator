@@ -22,7 +22,7 @@ var comandos = map[string][]string{
 	"aprender": {"ver", "add", "confirmar", "refutar", "promover"},
 	"sandbox":  {"selftest", "exec"},
 	"vida":     {"registrar", "cerrar", "ver", "arranque", "vigilar"},
-	"builder":  {"run"}, // orq2 only
+	"builder":  {"run", "perfil"}, // orq2 only
 	"skill":    {"eval", "notas", "comparar", "atena", "orquestador", "planificador", "astra", "scout", "worker", "verificador"},
 }
 

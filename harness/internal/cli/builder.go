@@ -4,13 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"orq/internal/sandbox"
 )
 
-const usoBuilder = "uso: orq builder run --clone DIR (--tickets-ro DIR | --sin-tickets) -- CMD ARGS...\n"
+const usoBuilder = "uso: orq builder run --clone DIR (--tickets-ro DIR | --sin-tickets) -- CMD ARGS...\n" +
+	"     orq builder perfil agy\n"
 
 // runBuilder runs a builder (agy) in its box: see sandbox.Builder.
 func runBuilder(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -20,6 +22,16 @@ func runBuilder(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	switch sub {
 	case "run":
+	case "perfil":
+		if len(args) != 2 || args[1] != "agy" {
+			fmt.Fprint(stderr, usoBuilder)
+			return 1
+		}
+		if err := perfilAgy(stdout); err != nil {
+			fmt.Fprintf(stderr, "orq builder perfil agy: %v\n", err)
+			return 1
+		}
+		return 0
 	default:
 		fmt.Fprint(stderr, usoBuilder)
 		return 1
@@ -82,4 +94,43 @@ func parseBuilderRun(args []string) (clon, tickets string, argv []string, err er
 		}
 	}
 	return "", "", nil, errors.New("missing -- and the command")
+}
+
+// perfilAgy makes (or refreshes) the builder-only agy profile: 0700 folders and, copied from the
+// Owner's ~/.gemini, only the files auth needs (sandbox.AuthAgy), mode 0600. It never prints them and
+// never removes the builders' own agy state already in the profile.
+func perfilAgy(stdout io.Writer) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	p := sandbox.PerfilAgy(filepath.Clean(home))
+	for _, d := range []string{p, filepath.Join(p, "antigravity-cli"), filepath.Join(p, "config")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return err
+		}
+		if err := os.Chmod(d, 0o700); err != nil {
+			return err
+		}
+	}
+	for _, rel := range sandbox.AuthAgy {
+		raw, err := os.ReadFile(filepath.Join(home, ".gemini", rel))
+		if err != nil {
+			return fmt.Errorf("no %s in ~/.gemini: sign in to agy first (%w)", rel, err)
+		}
+		dst := filepath.Join(p, rel)
+		tmp := dst + ".tmp"
+		if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+			return err
+		}
+		if err := os.Chmod(tmp, 0o600); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, dst); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "copied %s (%d bytes, mode 0600)\n", rel, len(raw))
+	}
+	fmt.Fprintf(stdout, "agy builder profile: %s (mounted at ~/.gemini/antigravity-cli and ~/.gemini/config in a builder's box)\n", p)
+	return nil
 }
