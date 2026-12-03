@@ -16,9 +16,76 @@ var dreamerLogo = [3]string{
 	"▀▄▀▄▄▀▄▀  ",
 }
 
+// StyledSpan pairs a visual text run with the exact Lip Gloss style applied to it in View.
+type StyledSpan struct {
+	Text  string
+	Style lipgloss.Style
+}
+
+// StyledLine is one full-width terminal row composed of styled spans.
+type StyledLine struct {
+	Spans []StyledSpan
+}
+
+// PlainText returns the unstyled text of the line.
+func (l StyledLine) PlainText() string {
+	var b strings.Builder
+	for _, sp := range l.Spans {
+		b.WriteString(sp.Text)
+	}
+	return b.String()
+}
+
+func singleSpanLine(st lipgloss.Style, text string, w int) StyledLine {
+	return StyledLine{
+		Spans: []StyledSpan{{Text: padCell(text, w), Style: st}},
+	}
+}
+
 // View renders the current Mission Control frame (Variant B Focus List, or the active drill-down sheet)
 // at the exact configured width and height without performing any I/O.
 func (m Model) View() string {
+	lines := m.StyledLines()
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		var b strings.Builder
+		for _, sp := range l.Spans {
+			b.WriteString(sp.Style.Render(sp.Text))
+		}
+		out[i] = b.String()
+	}
+	return strings.Join(out, "\n")
+}
+
+// StyledLines returns the exact styled lines rendered by View, enabling style assertions
+// across both the Focus List and Dossier sheets without scraping ANSI sequences.
+func (m Model) StyledLines() []StyledLine {
+	w, h := m.effectiveDims()
+	top, bottom := m.chromeLines(w, h)
+	bodyHeight := max(1, h-len(top)-len(bottom))
+
+	var body []StyledLine
+	if m.inspecting && len(m.rows) > 0 && m.cursor >= 0 && m.cursor < len(m.rows) {
+		body = m.renderDrillDown(w, bodyHeight, m.rows[m.cursor])
+	} else {
+		body = m.renderFocusListViewport(w, bodyHeight)
+	}
+
+	out := make([]StyledLine, 0, h)
+	out = append(out, top...)
+	out = append(out, body...)
+	out = append(out, bottom...)
+	if len(out) > h {
+		out = out[:h]
+	}
+	blank := singleSpanLine(m.styles.BlankLineStyle(), "", w)
+	for len(out) < h {
+		out = append(out, blank)
+	}
+	return out
+}
+
+func (m Model) effectiveDims() (int, int) {
 	w := m.width
 	if w <= 0 {
 		w = 100
@@ -27,91 +94,200 @@ func (m Model) View() string {
 	if h <= 0 {
 		h = 30
 	}
-
-	top := m.renderMasthead(w, h)
-	bottom := m.renderFooter(w, h)
-
-	bodyHeight := h - len(top) - len(bottom)
-	if bodyHeight < 1 {
-		// Ultra-short fallback: truncate concatenated chrome cleanly to h lines.
-		all := append(top, bottom...)
-		if len(all) > h {
-			all = all[:h]
-		}
-		return strings.Join(all, "\n")
-	}
-
-	var body []string
-	if m.inspecting && len(m.rows) > 0 && m.cursor >= 0 && m.cursor < len(m.rows) {
-		body = m.renderDrillDown(w, bodyHeight, m.rows[m.cursor])
-	} else {
-		body = m.renderFocusListViewport(w, bodyHeight)
-	}
-
-	out := make([]string, 0, h)
-	out = append(out, top...)
-	out = append(out, body...)
-	out = append(out, bottom...)
-	if len(out) > h {
-		out = out[:h]
-	}
-	for len(out) < h {
-		out = append(out, BlankLineStyle().Render(strings.Repeat(" ", w)))
-	}
-	return strings.Join(out, "\n")
+	return w, h
 }
 
-func (m Model) renderMasthead(w, h int) []string {
-	productName := formatOptionalText(m.snapshot.Product.Name)
-	ramStr := formatRAM(m.snapshot.Resources)
-	agentsCount := formatAgentsShort(m.snapshot.Resources.LiveAgents)
+func (m Model) chromeLines(w, h int) ([]StyledLine, []StyledLine) {
+	if h <= 1 {
+		return nil, nil
+	}
+	top := m.renderMasthead(w, h)
+	if h == 2 {
+		return top[:1], nil
+	}
+	bottom := m.renderFooter(w, h)
+	if h == 3 {
+		return top[:1], bottom[len(bottom)-1:]
+	}
+	if h == 4 {
+		return top[:min(2, len(top))], bottom[len(bottom)-1:]
+	}
+	for len(top)+len(bottom) > h-1 && len(bottom) > 1 {
+		bottom = bottom[1:]
+	}
+	for len(top)+len(bottom) > h-1 && len(top) > 1 {
+		top = top[:len(top)-1]
+	}
+	return top, bottom
+}
 
-	divider := DividerStyle().Render(strings.Repeat("─", w))
+func (m Model) renderMasthead(w, h int) []StyledLine {
+	productName, prodNull := formatNullableText(m.snapshot.Product.Name)
+	ramStr, ramNull := formatRAM(m.snapshot.Resources)
+	agentsCount, agNull := formatAgentsShort(m.snapshot.Resources.LiveAgents)
+	divider := singleSpanLine(m.styles.DividerStyle(), strings.Repeat("─", w), w)
+
+	if w < 20 {
+		left := "▛▪▪▟  CTHULHU · " + productName
+		right := fmt.Sprintf("RAM %s · AGENTS %s  ", ramStr, agentsCount)
+		return []StyledLine{singleSpanLine(m.styles.MastheadStyle(), joinLeftRight(left, right, w), w), divider}
+	}
 
 	if h < 24 {
 		left := "▛▪▪▟  CTHULHU · " + productName
-		right := fmt.Sprintf("RAM %s · AGENTS %s  ", ramStr, agentsCount)
-		line := MastheadStyle().Render(joinLeftRight(left, right, w))
-		return []string{line, divider}
+		ramSeg := "RAM " + ramStr
+		agSeg := "AGENTS " + agentsCount
+		right := ramSeg + " · " + agSeg + "  "
+
+		if h <= 6 || lipgloss.Width(left)+2+lipgloss.Width(right) <= w || (!prodNull && lipgloss.Width(right) <= w-20) {
+			return []StyledLine{
+				singleSpanLine(m.styles.MastheadStyle(), joinLeftRight(left, right, w), w),
+				divider,
+			}
+		}
+
+		var out []StyledLine
+		if lipgloss.Width(left)+2+lipgloss.Width(agSeg)+2 <= w {
+			out = append(out, singleSpanLine(m.styles.MastheadStyle(), joinLeftRight(left, agSeg+"  ", w), w))
+			out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "      ", ramSeg, w, ramNull)...)
+		} else {
+			out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "", left, w, prodNull)...)
+			if lipgloss.Width("      "+ramSeg+" · "+agSeg) <= w {
+				out = append(out, singleSpanLine(m.styles.MastheadStyle(), "      "+ramSeg+" · "+agSeg, w))
+			} else {
+				out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "      ", ramSeg, w, ramNull)...)
+				out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "      ", agSeg, w, agNull)...)
+			}
+		}
+		out = append(out, divider)
+		return out
 	}
 
-	l1Left := dreamerLogo[0] + "CTHULHU · " + productName
-	l1Right := fmt.Sprintf("RAM %s · AGENTS %s  ", ramStr, agentsCount)
-	line1 := MastheadStyle().Render(joinLeftRight(l1Left, l1Right, w))
+	avail := max(10, w-10)
+	type mastheadRow struct {
+		text string
+		meta bool
+	}
+	var logical []mastheadRow
 
-	priorities := formatStringList(m.snapshot.Priorities)
-	purpose := formatOptionalText(m.snapshot.Product.Purpose)
-	line2Raw := dreamerLogo[1] + "NOW   " + priorities + " · PURPOSE " + purpose
-	line2 := MastheadStyle().Render(padCell(line2Raw, w))
+	prodSeg := "CTHULHU · " + productName
+	ramSeg := "RAM " + ramStr
+	agSeg := "AGENTS " + agentsCount
+	right := ramSeg + " · " + agSeg + "  "
 
-	liveDetail := formatAgentsNames(m.snapshot.Resources.LiveAgents)
+	if lipgloss.Width(prodSeg)+2+lipgloss.Width(right) <= avail || (!prodNull && lipgloss.Width(right) <= avail-18) {
+		logical = append(logical, mastheadRow{text: joinLeftRight(prodSeg, right, avail)})
+	} else if prodNull && lipgloss.Width(prodSeg)+2+lipgloss.Width(agSeg)+2 <= avail {
+		logical = append(logical, mastheadRow{text: joinLeftRight(prodSeg, agSeg+"  ", avail)})
+		for _, part := range splitPreservingUnknown(ramSeg, avail, ramNull) {
+			logical = append(logical, mastheadRow{text: part})
+		}
+	} else {
+		for _, part := range splitPreservingUnknown(prodSeg, avail, prodNull) {
+			logical = append(logical, mastheadRow{text: part})
+		}
+		if lipgloss.Width(ramSeg+" · "+agSeg) <= avail {
+			logical = append(logical, mastheadRow{text: ramSeg + " · " + agSeg})
+		} else {
+			for _, part := range splitPreservingUnknown(ramSeg, avail, ramNull) {
+				logical = append(logical, mastheadRow{text: part})
+			}
+			for _, part := range splitPreservingUnknown(agSeg, avail, agNull) {
+				logical = append(logical, mastheadRow{text: part})
+			}
+		}
+	}
+
+	priorities, prioNull := formatStringList(m.snapshot.Priorities)
+	purpose, purpNull := formatNullableText(m.snapshot.Product.Purpose)
+	nowSeg := "NOW   " + priorities
+	purpSeg := "PURPOSE " + purpose
+	combined2 := nowSeg + " · " + purpSeg
+	if lipgloss.Width(combined2) <= avail || (!purpNull && lipgloss.Width(nowSeg) <= avail-12) {
+		logical = append(logical, mastheadRow{text: combined2})
+	} else {
+		for _, part := range splitPreservingUnknown(nowSeg, avail, prioNull) {
+			logical = append(logical, mastheadRow{text: part})
+		}
+		for _, part := range splitPreservingUnknown(purpSeg, avail, purpNull) {
+			logical = append(logical, mastheadRow{text: part})
+		}
+	}
+
+	liveDetail, liveNull := formatAgentsNames(m.snapshot.Resources.LiveAgents)
 	feedTail := "read-only"
 	if m.lastErr != nil {
 		feedTail = "refresh error: " + m.lastErr.Error()
 	}
-	line3Raw := dreamerLogo[2] + "FEED  panel.Snapshot v1 · live: " + liveDetail + " · " + feedTail
-	line3 := MastheadMetaStyle().Render(padCell(line3Raw, w))
+	feedFull := "FEED  panel.Snapshot v1 · live: " + liveDetail + " · " + feedTail
+	if lipgloss.Width(feedFull) <= avail || !liveNull {
+		logical = append(logical, mastheadRow{text: feedFull, meta: true})
+	} else {
+		logical = append(logical, mastheadRow{text: "FEED  panel.Snapshot v1 · " + feedTail, meta: true})
+		for _, part := range splitPreservingUnknown("live: "+liveDetail, avail, true) {
+			logical = append(logical, mastheadRow{text: part, meta: true})
+		}
+	}
 
-	return []string{line1, line2, line3, divider}
+	out := make([]StyledLine, 0, len(logical)+1)
+	for i, lr := range logical {
+		logoPrefix := "          "
+		if i < len(dreamerLogo) {
+			logoPrefix = dreamerLogo[i]
+		}
+		st := m.styles.MastheadStyle()
+		if lr.meta {
+			st = m.styles.MastheadMetaStyle()
+		}
+		out = append(out, singleSpanLine(st, logoPrefix+padCell(lr.text, avail), w))
+	}
+	out = append(out, divider)
+	return out
+}
+
+func (m Model) wrapPrefixedLines(st lipgloss.Style, prefix, text string, w int, hasNull bool) []StyledLine {
+	avail := max(1, w-lipgloss.Width(prefix))
+	parts := splitPreservingUnknown(text, avail, hasNull)
+	out := make([]StyledLine, 0, len(parts))
+	for _, p := range parts {
+		out = append(out, singleSpanLine(st, prefix+p, w))
+	}
+	return out
 }
 
 type bodyLine struct {
-	rendered string
-	rowIdx   int // -1 for headers/spacers
+	line   StyledLine
+	rowIdx int // -1 for headers/spacers
+}
+
+type indexedRow struct {
+	idx int
+	row Row
+}
+
+func (m Model) sectionRows(sec Section) []indexedRow {
+	var out []indexedRow
+	for i, r := range m.rows {
+		if r.Section == sec {
+			out = append(out, indexedRow{idx: i, row: r})
+		}
+	}
+	return out
 }
 
 func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 	var lines []bodyLine
-	rowIdx := 0
-	pendingByWS := pendingDecisionMap(m.snapshot.Decisions.Value)
+	blank := bodyLine{line: singleSpanLine(m.styles.BlankLineStyle(), "", w), rowIdx: -1}
+	contentBudget := max(1, w-6)
 
 	// 1. NEEDS YOU (decisions)
 	c1, c2, c3 := decisionCols(w)
-	decUrgent := len(m.snapshot.Decisions.Value) > 0 || m.snapshot.Decisions.Value == nil
+	decRows := m.sectionRows(SectionNeedsYou)
+	decUrgent := len(decRows) > 0 || m.snapshot.Decisions.Value == nil
 	decHeaderTitle := "! NEEDS YOU"
 	if m.snapshot.Decisions.Value != nil {
-		if len(m.snapshot.Decisions.Value) > 0 {
-			decHeaderTitle = fmt.Sprintf("! NEEDS YOU (%d)", len(m.snapshot.Decisions.Value))
+		if len(decRows) > 0 {
+			decHeaderTitle = fmt.Sprintf("! NEEDS YOU (%d)", len(decRows))
 		} else {
 			decHeaderTitle = "· NEEDS YOU (0)"
 			decUrgent = false
@@ -119,43 +295,33 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 	}
 	decHeaderPlain := "  " + padCell(decHeaderTitle, c1+2) + "  " + padCell("ACTION", c2) + "  " + padCell("SOURCE", c3) + "  "
 	lines = append(lines, bodyLine{
-		rendered: SectionHeaderStyle(decUrgent).Render(padCell(decHeaderPlain, w)),
-		rowIdx:   -1,
+		line:   singleSpanLine(m.styles.SectionHeaderStyle(decUrgent), decHeaderPlain, w),
+		rowIdx: -1,
 	})
 
-	if m.snapshot.Decisions.Value == nil {
-		plain := "    " + padCell(PrefixUnknown+" "+formatUnknown(m.snapshot.Decisions.Source), w-6) + "  "
-		lines = append(lines, bodyLine{
-			rendered: RowStyle(PrefixUnknown, false).Render(padCell(plain, w)),
-			rowIdx:   -1,
-		})
-	} else if len(m.snapshot.Decisions.Value) == 0 {
-		plain := "    " + padCell(PrefixPass+" none ("+nonEmptySource(m.snapshot.Decisions.Source)+")", w-6) + "  "
-		lines = append(lines, bodyLine{
-			rendered: RowStyle(PrefixPass, false).Render(padCell(plain, w)),
-			rowIdx:   -1,
-		})
-	} else {
-		for _, d := range m.snapshot.Decisions.Value {
-			idx := rowIdx
-			rowIdx++
-			wsID := nonEmptyOrUnknown(d.WorkstreamID.Value, d.WorkstreamID.Source)
-			wsTitle := lookupWorkstreamTitle(m.snapshot.Workstreams.Value, d.WorkstreamID.Value)
-			col1Text := PrefixDecide + " " + wsID
-			if wsTitle != "" && wsTitle != wsID {
-				col1Text = PrefixDecide + " " + wsID + "  " + wsTitle
+	if len(decRows) == 0 {
+		if m.snapshot.Decisions.Value == nil {
+			msg := PrefixUnknown + " " + formatUnknown(m.snapshot.Decisions.Source)
+			for _, part := range splitPreservingUnknown(msg, contentBudget, w >= 20) {
+				lines = append(lines, bodyLine{
+					line:   m.styleRowLine(false, false, PrefixUnknown, part+"  ", w),
+					rowIdx: -1,
+				})
 			}
-			action := nonEmptyOrUnknown(d.Kind.Value, d.Kind.Source)
-			src := nonEmptySource(d.Kind.Source)
-			content := padCell(col1Text, c1) + "  " + padCell(action, c2) + "  " + padCell(src, c3) + "  "
+		} else {
+			msg := PrefixPass + " none (" + nonEmptySource(m.snapshot.Decisions.Source) + ")"
 			lines = append(lines, bodyLine{
-				rendered: m.styleRowLine(idx, PrefixDecide, content, w),
-				rowIdx:   idx,
+				line:   m.styleRowLine(false, false, PrefixPass, padCell(msg, contentBudget)+"  ", w),
+				rowIdx: -1,
 			})
+		}
+	} else {
+		for _, ir := range decRows {
+			lines = append(lines, m.renderRowBodyLines(ir.idx, ir.row, []int{c1, c2, c3}, []int{0, 1, 2}, w)...)
 		}
 	}
 
-	lines = append(lines, bodyLine{rendered: BlankLineStyle().Render(strings.Repeat(" ", w)), rowIdx: -1})
+	lines = append(lines, blank)
 
 	// 2. WORKSTREAMS
 	w1, w2, w3, w4 := workstreamCols(w)
@@ -165,61 +331,14 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 	}
 	wsHeaderPlain := "  " + padCell(wsHeaderTitle, w1+2) + "  " + padCell("BRANCH", w2) + "  " + padCell("OWNER", w3) + "  " + padCell("STATE", w4) + "  "
 	lines = append(lines, bodyLine{
-		rendered: SectionHeaderStyle(false).Render(padCell(wsHeaderPlain, w)),
-		rowIdx:   -1,
+		line:   singleSpanLine(m.styles.SectionHeaderStyle(false), wsHeaderPlain, w),
+		rowIdx: -1,
 	})
-
-	if m.snapshot.Workstreams.Value == nil {
-		idx := rowIdx
-		rowIdx++
-		content := padCell(PrefixUnknown+" "+formatUnknown(m.snapshot.Workstreams.Source), w-6) + "  "
-		lines = append(lines, bodyLine{
-			rendered: m.styleRowLine(idx, PrefixUnknown, content, w),
-			rowIdx:   idx,
-		})
-	} else if len(m.snapshot.Workstreams.Value) == 0 {
-		idx := rowIdx
-		rowIdx++
-		content := padCell(PrefixActive+" none ("+nonEmptySource(m.snapshot.Workstreams.Source)+")", w-6) + "  "
-		lines = append(lines, bodyLine{
-			rendered: m.styleRowLine(idx, PrefixActive, content, w),
-			rowIdx:   idx,
-		})
-	} else {
-		for _, ws := range m.snapshot.Workstreams.Value {
-			idx := rowIdx
-			rowIdx++
-			prefix, stateDisplay := classifyWorkstreamState(ws, pendingByWS[ws.ID.Value])
-			label := workstreamDisplayLabel(ws)
-			branch := formatOptionalText(ws.Branch)
-			owner := formatOptionalText(ws.OwnerRole)
-
-			cw2, cw3, cw4 := w2, w3, w4
-			// Allow long provenance strings in STATE or OWNER to borrow unused padding from BRANCH when needed.
-			if extra := lipgloss.Width(stateDisplay) - cw4; extra > 0 {
-				if spare := cw2 - lipgloss.Width(branch); spare > 0 {
-					take := min(extra, spare)
-					cw2 -= take
-					cw4 += take
-				}
-			}
-			if extra := lipgloss.Width(owner) - cw3; extra > 0 {
-				if spare := cw2 - lipgloss.Width(branch); spare > 0 {
-					take := min(extra, spare)
-					cw2 -= take
-					cw3 += take
-				}
-			}
-
-			content := padCell(label, w1) + "  " + padCell(branch, cw2) + "  " + padCell(owner, cw3) + "  " + padCell(stateDisplay, cw4) + "  "
-			lines = append(lines, bodyLine{
-				rendered: m.styleRowLine(idx, prefix, content, w),
-				rowIdx:   idx,
-			})
-		}
+	for _, ir := range m.sectionRows(SectionWorkstreams) {
+		lines = append(lines, m.renderRowBodyLines(ir.idx, ir.row, []int{w1, w2, w3, w4}, []int{1, 2, 0, 3}, w)...)
 	}
 
-	lines = append(lines, bodyLine{rendered: BlankLineStyle().Render(strings.Repeat(" ", w)), rowIdx: -1})
+	lines = append(lines, blank)
 
 	// 3. VERIFICATION EVIDENCE
 	e1, e2, e3 := evidenceCols(w)
@@ -229,116 +348,224 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 	}
 	evHeaderPlain := "  " + padCell(evHeaderTitle, e1+2) + "  " + padCell("ARTIFACT", e2) + "  " + padCell("VERDICT", e3) + "  "
 	lines = append(lines, bodyLine{
-		rendered: SectionHeaderStyle(false).Render(padCell(evHeaderPlain, w)),
-		rowIdx:   -1,
+		line:   singleSpanLine(m.styles.SectionHeaderStyle(false), evHeaderPlain, w),
+		rowIdx: -1,
 	})
-
-	if m.snapshot.Evidence.Value == nil {
-		idx := rowIdx
-		rowIdx++
-		content := padCell(PrefixUnknown+" "+formatUnknown(m.snapshot.Evidence.Source), w-6) + "  "
-		lines = append(lines, bodyLine{
-			rendered: m.styleRowLine(idx, PrefixUnknown, content, w),
-			rowIdx:   idx,
-		})
-	} else if len(m.snapshot.Evidence.Value) == 0 {
-		idx := rowIdx
-		rowIdx++
-		content := padCell(PrefixActive+" none ("+nonEmptySource(m.snapshot.Evidence.Source)+")", w-6) + "  "
-		lines = append(lines, bodyLine{
-			rendered: m.styleRowLine(idx, PrefixActive, content, w),
-			rowIdx:   idx,
-		})
-	} else {
-		for _, ev := range m.snapshot.Evidence.Value {
-			idx := rowIdx
-			rowIdx++
-			prefix, verdictDisplay := classifyEvidenceVerdict(ev.Verdict)
-			sha := shortSHA(ev.SHA)
-			artifact := formatOptionalText(ev.Path)
-
-			ce2, ce3 := e2, e3
-			if extra := lipgloss.Width(verdictDisplay) - ce3; extra > 0 {
-				if spare := ce2 - lipgloss.Width(artifact); spare > 0 {
-					take := min(extra, spare)
-					ce2 -= take
-					ce3 += take
-				}
-			}
-
-			content := padCell(sha, e1) + "  " + padCell(artifact, ce2) + "  " + padCell(verdictDisplay, ce3) + "  "
-			lines = append(lines, bodyLine{
-				rendered: m.styleRowLine(idx, prefix, content, w),
-				rowIdx:   idx,
-			})
-		}
+	for _, ir := range m.sectionRows(SectionEvidence) {
+		lines = append(lines, m.renderRowBodyLines(ir.idx, ir.row, []int{e1, e2, e3}, []int{1, 0, 2}, w)...)
 	}
 
-	lines = append(lines, bodyLine{rendered: BlankLineStyle().Render(strings.Repeat(" ", w)), rowIdx: -1})
+	lines = append(lines, blank)
 
 	// 4. IDEA INBOX
 	ideaHeaderTitle := "· IDEA INBOX"
 	if m.snapshot.Ideas.Value != nil {
 		ideaHeaderTitle = fmt.Sprintf("· IDEA INBOX (%d)", len(m.snapshot.Ideas.Value))
 	}
-	ideaHeaderPlain := "  " + padCell(ideaHeaderTitle, w-4) + "  "
+	ideaHeaderPlain := "  " + padCell(ideaHeaderTitle, max(1, w-4)) + "  "
 	lines = append(lines, bodyLine{
-		rendered: SectionHeaderStyle(false).Render(padCell(ideaHeaderPlain, w)),
-		rowIdx:   -1,
+		line:   singleSpanLine(m.styles.SectionHeaderStyle(false), ideaHeaderPlain, w),
+		rowIdx: -1,
 	})
-
-	if m.snapshot.Ideas.Value == nil {
-		idx := rowIdx
-		rowIdx++
-		content := padCell(PrefixUnknown+" "+formatUnknown(m.snapshot.Ideas.Source), w-6) + "  "
-		lines = append(lines, bodyLine{
-			rendered: m.styleRowLine(idx, PrefixUnknown, content, w),
-			rowIdx:   idx,
-		})
-	} else if len(m.snapshot.Ideas.Value) == 0 {
-		idx := rowIdx
-		rowIdx++
-		content := padCell(PrefixActive+" none ("+nonEmptySource(m.snapshot.Ideas.Source)+")", w-6) + "  "
-		lines = append(lines, bodyLine{
-			rendered: m.styleRowLine(idx, PrefixActive, content, w),
-			rowIdx:   idx,
-		})
-	} else {
-		for _, idea := range m.snapshot.Ideas.Value {
-			idx := rowIdx
-			rowIdx++
-			prefix := PrefixActive
-			if strings.TrimSpace(idea) == "" {
-				prefix = PrefixUnknown
-			}
-			text := nonEmptyOrUnknown(idea, m.snapshot.Ideas.Source)
-			src := nonEmptySource(m.snapshot.Ideas.Source)
-			inner := joinLeftRight(prefix+" "+text, src, w-6) + "  "
+	for _, ir := range m.sectionRows(SectionIdeas) {
+		if len(ir.row.Cells) == 2 {
+			inner := joinLeftRight(ir.row.Cells[0].Text, ir.row.Cells[1].Text, contentBudget) + "  "
+			selected := ir.idx == m.cursor
 			lines = append(lines, bodyLine{
-				rendered: m.styleRowLine(idx, prefix, inner, w),
-				rowIdx:   idx,
+				line:   m.styleRowLine(selected, selected, ir.row.Prefix, inner, w),
+				rowIdx: ir.idx,
 			})
+		} else {
+			lines = append(lines, m.renderRowBodyLines(ir.idx, ir.row, []int{contentBudget}, []int{0}, w)...)
 		}
 	}
 
 	return lines
 }
 
-func (m Model) renderFocusListViewport(w, bodyHeight int) []string {
+func (m Model) renderRowBodyLines(idx int, row Row, baseWidths, donorOrder []int, w int) []bodyLine {
+	selected := idx == m.cursor
+	contentBudget := max(1, w-6)
+
+	if w < 20 || len(row.Cells) == 0 {
+		flat := row.Summary
+		if len(row.Cells) > 0 {
+			parts := make([]string, len(row.Cells))
+			for i, c := range row.Cells {
+				parts[i] = c.Text
+			}
+			flat = strings.Join(parts, "  ")
+		}
+		return []bodyLine{{
+			line:   m.styleRowLine(selected, selected, row.Prefix, flat, w),
+			rowIdx: idx,
+		}}
+	}
+
+	if len(row.Cells) == 1 {
+		c := row.Cells[0]
+		parts := splitPreservingUnknown(c.Text, contentBudget, c.HasNull)
+		out := make([]bodyLine, 0, len(parts))
+		for i, p := range parts {
+			out = append(out, bodyLine{
+				line:   m.styleRowLine(selected, selected && i == 0, row.Prefix, padCell(p, contentBudget)+"  ", w),
+				rowIdx: idx,
+			})
+		}
+		return out
+	}
+
+	formatted := layoutRowCells(row.Cells, baseWidths, donorOrder, contentBudget)
+	out := make([]bodyLine, 0, len(formatted))
+	for i, content := range formatted {
+		out = append(out, bodyLine{
+			line:   m.styleRowLine(selected, selected && i == 0, row.Prefix, content+"  ", w),
+			rowIdx: idx,
+		})
+	}
+	return out
+}
+
+func layoutRowCells(cells []Cell, baseWidths, donorOrder []int, contentBudget int) []string {
+	widths := slices.Clone(baseWidths)
+
+	// Pass 1: let null cells borrow unused trailing padding from other columns in donorOrder.
+	for i, c := range cells {
+		if !c.HasNull {
+			continue
+		}
+		extra := lipgloss.Width(c.Text) - widths[i]
+		if extra <= 0 {
+			continue
+		}
+		for _, donor := range donorOrder {
+			if donor == 0 || donor == i || donor >= len(cells) {
+				continue
+			}
+			spare := widths[donor] - lipgloss.Width(cells[donor].Text)
+			if spare > 0 {
+				take := min(extra, spare)
+				widths[donor] -= take
+				widths[i] += take
+				extra -= take
+				if extra == 0 {
+					break
+				}
+			}
+		}
+	}
+
+	// Pass 2: if any null cell still needs space, shrink non-null columns down to minCol=6.
+	const minNonNullCol = 6
+	for i, c := range cells {
+		if !c.HasNull {
+			continue
+		}
+		extra := lipgloss.Width(c.Text) - widths[i]
+		if extra <= 0 {
+			continue
+		}
+		for _, donor := range donorOrder {
+			if donor == i || donor >= len(cells) || cells[donor].HasNull {
+				continue
+			}
+			shrinkable := widths[donor] - minNonNullCol
+			if shrinkable > 0 {
+				take := min(extra, shrinkable)
+				widths[donor] -= take
+				widths[i] += take
+				extra -= take
+				if extra == 0 {
+					break
+				}
+			}
+		}
+	}
+
+	allNullsFit := true
+	for i, c := range cells {
+		if c.HasNull && widths[i] < lipgloss.Width(c.Text) {
+			allNullsFit = false
+			break
+		}
+	}
+	if allNullsFit {
+		rendered := make([]string, len(cells))
+		for i, c := range cells {
+			rendered[i] = padCell(c.Text, widths[i])
+		}
+		return []string{strings.Join(rendered, "  ")}
+	}
+
+	// Pass 3: multiple null provenance strings exceed single-line width; pack onto continuation lines without truncating null sources.
+	var lines []string
+	cur := ""
+	for _, c := range cells {
+		token := c.Text
+		if !c.HasNull && lipgloss.Width(token) > contentBudget {
+			token = padCell(token, contentBudget)
+		}
+		for _, sub := range splitPreservingUnknown(token, contentBudget, c.HasNull) {
+			if cur == "" {
+				cur = sub
+			} else if lipgloss.Width(cur)+2+lipgloss.Width(sub) <= contentBudget {
+				cur += "  " + sub
+			} else {
+				lines = append(lines, padCell(cur, contentBudget))
+				cur = sub
+			}
+		}
+	}
+	if cur != "" {
+		lines = append(lines, padCell(cur, contentBudget))
+	}
+	return lines
+}
+
+func splitPreservingUnknown(s string, budget int, preserveNull bool) []string {
+	s = sanitizeSingleLine(s)
+	if budget <= 0 {
+		return []string{""}
+	}
+	if !preserveNull || lipgloss.Width(s) <= budget {
+		return []string{padCell(s, min(budget, lipgloss.Width(s)))}
+	}
+	words := strings.Fields(s)
+	if len(words) <= 1 {
+		return []string{padCell(s, budget)}
+	}
+	var out []string
+	cur := ""
+	for _, w := range words {
+		if cur == "" {
+			cur = w
+		} else if lipgloss.Width(cur)+1+lipgloss.Width(w) <= budget {
+			cur += " " + w
+		} else {
+			out = append(out, cur)
+			cur = w
+		}
+	}
+	if cur != "" {
+		out = append(out, cur)
+	}
+	return out
+}
+
+func (m Model) renderFocusListViewport(w, bodyHeight int) []StyledLine {
 	lines := m.renderFocusListBodyLines(w)
 	if len(lines) <= bodyHeight {
-		out := make([]string, 0, bodyHeight)
+		out := make([]StyledLine, 0, bodyHeight)
 		for _, l := range lines {
-			out = append(out, l.rendered)
+			out = append(out, l.line)
 		}
-		blank := BlankLineStyle().Render(strings.Repeat(" ", w))
+		blank := singleSpanLine(m.styles.BlankLineStyle(), "", w)
 		for len(out) < bodyHeight {
 			out = append(out, blank)
 		}
 		return out
 	}
 
-	// Scroll cleanly so the active cursor row (and its section header when right above) stays visible.
 	activeLine := 0
 	for i, l := range lines {
 		if l.rowIdx == m.cursor {
@@ -346,208 +573,292 @@ func (m Model) renderFocusListViewport(w, bodyHeight int) []string {
 			break
 		}
 	}
-	targetTop := activeLine - 1
-	if targetTop < 0 {
-		targetTop = 0
-	}
 	start := 0
 	if activeLine >= bodyHeight {
 		start = activeLine - bodyHeight + 1
 	}
-	if targetTop < start {
-		start = targetTop
-	}
 	if start+bodyHeight > len(lines) {
 		start = len(lines) - bodyHeight
 	}
-	out := make([]string, 0, bodyHeight)
+	out := make([]StyledLine, 0, bodyHeight)
 	for _, l := range lines[start : start+bodyHeight] {
-		out = append(out, l.rendered)
+		out = append(out, l.line)
 	}
 	return out
 }
 
-func (m Model) styleRowLine(idx int, prefix, content string, w int) string {
-	selected := idx == m.cursor
-	rs := RowStyle(prefix, selected)
-	body := padCell(content, max(1, w-4))
-	if selected {
-		left := rs.Render("  ") + CursorStyle(prefix).Render("▌") + rs.Render(" "+body)
-		return left
+func (m Model) styleRowLine(selected, showCursor bool, prefix, content string, w int) StyledLine {
+	rs := m.styles.RowStyle(prefix, selected)
+	if w <= 0 {
+		return StyledLine{}
 	}
-	return rs.Render("    " + body)
+	trimmed := strings.TrimLeft(sanitizeSingleLine(content), " ")
+
+	switch w {
+	case 1:
+		if showCursor {
+			return StyledLine{Spans: []StyledSpan{{Text: "▌", Style: m.styles.CursorStyle(prefix)}}}
+		}
+		return singleSpanLine(rs, trimmed, 1)
+	case 2:
+		if showCursor {
+			return StyledLine{Spans: []StyledSpan{
+				{Text: "▌", Style: m.styles.CursorStyle(prefix)},
+				{Text: padCell(trimmed, 1), Style: rs},
+			}}
+		}
+		return singleSpanLine(rs, " "+trimmed, 2)
+	case 3:
+		if showCursor {
+			return StyledLine{Spans: []StyledSpan{
+				{Text: " ", Style: rs},
+				{Text: "▌", Style: m.styles.CursorStyle(prefix)},
+				{Text: padCell(trimmed, 1), Style: rs},
+			}}
+		}
+		return singleSpanLine(rs, "  "+trimmed, 3)
+	case 4:
+		if showCursor {
+			return StyledLine{Spans: []StyledSpan{
+				{Text: " ", Style: rs},
+				{Text: "▌", Style: m.styles.CursorStyle(prefix)},
+				{Text: " " + padCell(trimmed, 1), Style: rs},
+			}}
+		}
+		return singleSpanLine(rs, "  "+trimmed, 4)
+	}
+
+	body := padCell(content, w-4)
+	if showCursor {
+		return StyledLine{
+			Spans: []StyledSpan{
+				{Text: "  ", Style: rs},
+				{Text: "▌", Style: m.styles.CursorStyle(prefix)},
+				{Text: " " + body, Style: rs},
+			},
+		}
+	}
+	return singleSpanLine(rs, "    "+body, w)
 }
 
-func (m Model) renderFooter(w, h int) []string {
-	rule := DividerStyle().Render(strings.Repeat("─", w))
+func (m Model) renderFooter(w, h int) []StyledLine {
+	rule := singleSpanLine(m.styles.DividerStyle(), strings.Repeat("─", w), w)
+
+	kbLeft := "  j/k move · Tab · Enter sheet · Esc · g/G · r refresh · q quit"
+	if m.inspecting {
+		kbLeft = "  Esc back · j/k scroll · g/G · Tab · r refresh · q quit"
+	}
+	kbRight := "READ-ONLY  "
+	keyLine := singleSpanLine(m.styles.KeyBarStyle(), joinLeftRight(kbLeft, kbRight, w), w)
+
+	if h < 14 {
+		return []StyledLine{rule, keyLine}
+	}
 
 	modelsText := formatModelsLine(m.snapshot.Models)
-	modelsLine := FooterValueStyle().Render("  " + padCell("MODELS  "+modelsText, max(1, w-4)) + "  ")
+	modelsLine := m.formatFooterBarLine(m.styles.FooterValueStyle(), "MODELS  ", modelsText, w)
 
 	focusText := "none"
 	focusPrefix := PrefixActive
 	if len(m.rows) > 0 && m.cursor >= 0 && m.cursor < len(m.rows) {
-		focusText = m.rows[m.cursor].Summary
-		focusPrefix = m.rows[m.cursor].Prefix
+		focusRow := m.rows[m.cursor]
+		focusPrefix = focusRow.Prefix
+		focusText = m.fitFocusSummary(focusRow, max(1, w-12))
 	}
-	focusStyle := RowStyle(focusPrefix, false)
-	if !isUrgentPrefix(focusPrefix) {
-		focusStyle = FooterValueStyle()
+	focusStyle := m.styles.FooterValueStyle()
+	if isUrgentPrefix(focusPrefix) {
+		focusStyle = m.styles.RowStyle(focusPrefix, false)
 	}
-	focusLine := focusStyle.Render("  " + padCell("FOCUS   "+focusText, max(1, w-4)) + "  ")
+	focusLine := m.formatFooterBarLine(focusStyle, "FOCUS   ", focusText, w)
 
-	kbLeft := "  j/k move · Tab · Enter sheet · Esc · g/G · r refresh · q quit"
-	if m.inspecting {
-		kbLeft = "  Esc back · j/k move · Tab section · r refresh · q quit"
-	}
-	kbRight := "READ-ONLY  "
-	keyLine := KeyBarStyle().Render(joinLeftRight(kbLeft, kbRight, w))
-
-	if h < 14 {
-		return []string{rule, keyLine}
-	}
-	return []string{rule, modelsLine, focusLine, rule, keyLine}
+	return []StyledLine{rule, modelsLine, focusLine, rule, keyLine}
 }
 
-func (m Model) renderDrillDown(w, bodyHeight int, row Row) []string {
-	var rawLines []struct {
-		text   string
-		prefix string
+func (m Model) formatFooterBarLine(st lipgloss.Style, label, value string, w int) StyledLine {
+	if w < 5 {
+		return singleSpanLine(st, strings.TrimSpace(label+value), w)
 	}
+	return singleSpanLine(st, "  "+padCell(label+value, w-4)+"  ", w)
+}
+
+func (m Model) fitFocusSummary(row Row, budget int) string {
+	if lipgloss.Width(row.Summary) <= budget || !row.TailNull || row.FocusTail == "" {
+		return row.Summary
+	}
+	if row.FocusHead == "" {
+		return row.Summary
+	}
+	sep := " · "
+	tailW := lipgloss.Width(sep + row.FocusTail)
+	headBudget := budget - tailW
+	if headBudget >= 4 {
+		return padCell(row.FocusHead, headBudget) + sep + row.FocusTail
+	}
+	return row.Prefix + " " + row.FocusTail
+}
+
+type dossierItem struct {
+	prefix string
+	text   string
+}
+
+func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
+	var raw []dossierItem
 	add := func(prefix, text string) {
-		rawLines = append(rawLines, struct {
-			text   string
-			prefix string
-		}{text: text, prefix: prefix})
+		raw = append(raw, dossierItem{prefix: prefix, text: text})
 	}
 
 	switch row.Section {
 	case SectionNeedsYou:
 		if row.Index >= 0 && row.Index < len(m.snapshot.Decisions.Value) {
 			d := m.snapshot.Decisions.Value[row.Index]
-			wsID := nonEmptyOrUnknown(d.WorkstreamID.Value, d.WorkstreamID.Source)
-			kind := nonEmptyOrUnknown(d.Kind.Value, d.Kind.Source)
-			add(PrefixDecide, fmt.Sprintf("! DECISION DOSSIER · %s", wsID))
+			wsID := d.WorkstreamID.Value
+			kind := d.Kind.Value
+			add("", fmt.Sprintf("· DECISION DOSSIER · %s", wsID))
 			add("", "")
 			add(PrefixDecide, fmt.Sprintf("Action      %s %s (%s)", PrefixDecide, kind, nonEmptySource(d.Kind.Source)))
-			add(PrefixActive, fmt.Sprintf("Workstream  %s (%s)", wsID, nonEmptySource(d.WorkstreamID.Source)))
-			if ws, ok := findWorkstream(m.snapshot.Workstreams.Value, d.WorkstreamID.Value); ok {
-				add(PrefixActive, fmt.Sprintf("Title       %s (%s)", formatOptionalText(ws.Name), nonEmptySource(ws.Name.Source)))
-				add(PrefixActive, fmt.Sprintf("Branch      %s (%s)", formatOptionalText(ws.Branch), nonEmptySource(ws.Branch.Source)))
-				add(PrefixActive, fmt.Sprintf("Owner       %s (%s)", formatOptionalText(ws.OwnerRole), nonEmptySource(ws.OwnerRole.Source)))
-				p, st := classifyWorkstreamState(ws, d.Kind.Value)
-				add(p, fmt.Sprintf("State       %s (%s)", st, nonEmptySource(ws.State.Source)))
-				add(PrefixActive, fmt.Sprintf("Activity    %s (%s)", formatOptionalText(ws.LastActivity), nonEmptySource(ws.LastActivity.Source)))
+			add("", fmt.Sprintf("Workstream  %s (%s)", wsID, nonEmptySource(d.WorkstreamID.Source)))
+			if ws, ok := findWorkstream(m.snapshot.Workstreams.Value, wsID); ok {
+				add("", fmt.Sprintf("Title       %s", formatDossierSourcedText(ws.Name)))
+				add("", fmt.Sprintf("Branch      %s", formatDossierSourcedText(ws.Branch)))
+				add("", fmt.Sprintf("Owner       %s", formatDossierSourcedText(ws.OwnerRole)))
+				p, st := formatDossierStatus(ws.State)
+				add(p, fmt.Sprintf("Phase       %s", st))
+				add("", fmt.Sprintf("Activity    %s", formatDossierSourcedText(ws.LastActivity)))
 			}
 		}
 
 	case SectionWorkstreams:
-		if m.snapshot.Workstreams.Value == nil || row.Index >= len(m.snapshot.Workstreams.Value) {
-			add(PrefixUnknown, "· WORKSTREAM DOSSIER")
+		if m.snapshot.Workstreams.Value == nil {
+			add("", "· WORKSTREAM DOSSIER")
 			add("", "")
 			add(PrefixUnknown, fmt.Sprintf("Workstreams  %s %s", PrefixUnknown, formatUnknown(m.snapshot.Workstreams.Source)))
+		} else if len(m.snapshot.Workstreams.Value) == 0 || row.Index < 0 || row.Index >= len(m.snapshot.Workstreams.Value) {
+			add("", "· WORKSTREAM DOSSIER")
+			add("", "")
+			add(PrefixActive, fmt.Sprintf("Workstreams  %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.Workstreams.Source)))
 		} else {
 			ws := m.snapshot.Workstreams.Value[row.Index]
-			pending := pendingDecisionMap(m.snapshot.Decisions.Value)[ws.ID.Value]
-			p, st := classifyWorkstreamState(ws, pending)
-			add(p, fmt.Sprintf("· WORKSTREAM DOSSIER · %s", workstreamFocusLabel(ws)))
+			focusLabel, _ := workstreamFocusLabel(ws)
+			add("", fmt.Sprintf("· WORKSTREAM DOSSIER · %s", focusLabel))
 			add("", "")
-			add(PrefixActive, "T·C·A·D·D STAGE STRIP")
-			add(p, formatTCADDStrip(ws, pending))
+			add("", formatTCADDStrip())
+			phasePrefix, phaseText := formatDossierStatus(ws.State)
+			add(phasePrefix, fmt.Sprintf("Phase       %s", phaseText))
+			if dec, hasDec := pendingDecisionMap(m.snapshot.Decisions.Value)[ws.ID.Value]; hasDec {
+				add(PrefixDecide, fmt.Sprintf("Decision    %s %s (%s)", PrefixDecide, dec.Kind.Value, nonEmptySource(dec.Kind.Source)))
+			}
 			add("", "")
-			add(PrefixActive, fmt.Sprintf("ID          %s (%s)", nonEmptyOrUnknown(ws.ID.Value, ws.ID.Source), nonEmptySource(ws.ID.Source)))
-			add(PrefixActive, fmt.Sprintf("Name        %s (%s)", formatOptionalText(ws.Name), nonEmptySource(ws.Name.Source)))
-			add(PrefixActive, fmt.Sprintf("Branch      %s (%s)", formatOptionalText(ws.Branch), nonEmptySource(ws.Branch.Source)))
-			add(PrefixActive, fmt.Sprintf("Owner       %s (%s)", formatOptionalText(ws.OwnerRole), nonEmptySource(ws.OwnerRole.Source)))
-			add(p, fmt.Sprintf("State       %s (%s)", st, nonEmptySource(ws.State.Source)))
-			add(PrefixActive, fmt.Sprintf("Activity    %s (%s)", formatOptionalText(ws.LastActivity), nonEmptySource(ws.LastActivity.Source)))
-			for _, taskLine := range relatedBacklogLines(m.snapshot.Backlog, ws.ID.Value) {
-				add(PrefixActive, taskLine)
+			add("", fmt.Sprintf("ID          %s (%s)", ws.ID.Value, nonEmptySource(ws.ID.Source)))
+			add("", fmt.Sprintf("Name        %s", formatDossierSourcedText(ws.Name)))
+			add("", fmt.Sprintf("Branch      %s", formatDossierSourcedText(ws.Branch)))
+			add("", fmt.Sprintf("Owner       %s", formatDossierSourcedText(ws.OwnerRole)))
+			add("", fmt.Sprintf("Activity    %s", formatDossierSourcedText(ws.LastActivity)))
+			for _, taskItem := range relatedBacklogItems(m.snapshot.Backlog, ws.ID.Value) {
+				add(taskItem.prefix, taskItem.text)
 			}
 		}
 
 	case SectionEvidence:
-		if m.snapshot.Evidence.Value == nil || row.Index >= len(m.snapshot.Evidence.Value) {
-			add(PrefixUnknown, "· VERIFICATION EVIDENCE DOSSIER")
+		if m.snapshot.Evidence.Value == nil {
+			add("", "· VERIFICATION EVIDENCE DOSSIER")
 			add("", "")
 			add(PrefixUnknown, fmt.Sprintf("Evidence  %s %s", PrefixUnknown, formatUnknown(m.snapshot.Evidence.Source)))
+		} else if len(m.snapshot.Evidence.Value) == 0 || row.Index < 0 || row.Index >= len(m.snapshot.Evidence.Value) {
+			add("", "· VERIFICATION EVIDENCE DOSSIER")
+			add("", "")
+			add(PrefixActive, fmt.Sprintf("Evidence  %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.Evidence.Source)))
 		} else {
 			ev := m.snapshot.Evidence.Value[row.Index]
-			p, vd := classifyEvidenceVerdict(ev.Verdict)
-			add(p, "· VERIFICATION EVIDENCE DOSSIER")
+			p, vd := formatDossierStatus(ev.Verdict)
+			add("", "· VERIFICATION EVIDENCE DOSSIER")
 			add("", "")
-			add(PrefixActive, fmt.Sprintf("Commit SHA  %s (%s)", formatOptionalText(ev.SHA), nonEmptySource(ev.SHA.Source)))
-			add(p, fmt.Sprintf("Verdict     %s (%s)", vd, nonEmptySource(ev.Verdict.Source)))
-			add(PrefixActive, fmt.Sprintf("Artifact    %s (%s)", formatOptionalText(ev.Path), nonEmptySource(ev.Path.Source)))
+			add("", fmt.Sprintf("Commit SHA  %s", formatDossierSourcedText(ev.SHA)))
+			add(p, fmt.Sprintf("Verdict     %s", vd))
+			add("", fmt.Sprintf("Artifact    %s", formatDossierSourcedText(ev.Path)))
 		}
 
 	case SectionIdeas:
-		add(row.Prefix, "· IDEA INBOX DOSSIER")
+		add("", "· IDEA INBOX DOSSIER")
 		add("", "")
 		if m.snapshot.Ideas.Value == nil {
 			add(PrefixUnknown, fmt.Sprintf("Inbox   %s %s", PrefixUnknown, formatUnknown(m.snapshot.Ideas.Source)))
 		} else if row.Index >= 0 && row.Index < len(m.snapshot.Ideas.Value) {
-			idea := nonEmptyOrUnknown(m.snapshot.Ideas.Value[row.Index], m.snapshot.Ideas.Source)
-			add(PrefixActive, fmt.Sprintf("Idea    %s %s", PrefixActive, idea))
-			add(PrefixActive, fmt.Sprintf("Source  %s", nonEmptySource(m.snapshot.Ideas.Source)))
+			add(PrefixActive, fmt.Sprintf("Idea    %s %s", PrefixActive, m.snapshot.Ideas.Value[row.Index]))
+			add("", fmt.Sprintf("Source  %s", nonEmptySource(m.snapshot.Ideas.Source)))
 		} else {
 			add(PrefixActive, fmt.Sprintf("Inbox   %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.Ideas.Source)))
 		}
 	}
 
-	out := make([]string, 0, bodyHeight)
-	for i := 0; i < bodyHeight; i++ {
-		if i < len(rawLines) {
-			item := rawLines[i]
-			plain := "  " + padCell(item.text, max(1, w-4)) + "  "
-			st := SheetSurfaceStyle()
-			if isUrgentPrefix(item.prefix) {
-				st = RowStyle(item.prefix, true)
+	if w < 20 {
+		return raw
+	}
+	budget := max(1, w-4)
+	var expanded []dossierItem
+	for _, item := range raw {
+		if strings.Contains(item.text, "unknown (") && lipgloss.Width(item.text) > budget {
+			parts := splitPreservingUnknown(item.text, budget-4, true)
+			for i, p := range parts {
+				if i > 0 {
+					p = "    " + p
+				}
+				expanded = append(expanded, dossierItem{prefix: item.prefix, text: p})
 			}
-			out = append(out, st.Render(padCell(plain, w)))
+			continue
+		}
+		expanded = append(expanded, item)
+	}
+	return expanded
+}
+
+func (m Model) renderDrillDown(w, bodyHeight int, row Row) []StyledLine {
+	items := m.buildDrillDownItems(w, row)
+	maxOff := max(0, len(items)-bodyHeight)
+	start := min(max(0, m.sheetScroll), maxOff)
+
+	out := make([]StyledLine, 0, bodyHeight)
+	for i := 0; i < bodyHeight; i++ {
+		idx := start + i
+		if idx < len(items) {
+			item := items[idx]
+			st := m.styles.RowStyle(item.prefix, true)
+			if w < 5 {
+				out = append(out, singleSpanLine(st, strings.TrimSpace(item.text), w))
+			} else {
+				plain := "  " + padCell(item.text, w-4) + "  "
+				out = append(out, singleSpanLine(st, plain, w))
+			}
 		} else {
-			out = append(out, SheetSurfaceStyle().Render(strings.Repeat(" ", w)))
+			out = append(out, singleSpanLine(m.styles.RowStyle("", true), "", w))
 		}
 	}
 	return out
 }
 
-func formatTCADDStrip(ws panel.WorkstreamV1, pendingDecisionKind string) string {
-	t, c, a, d1, d2 := PrefixUnknown, PrefixUnknown, PrefixUnknown, PrefixUnknown, PrefixUnknown
-	if ws.State.Value != nil && strings.TrimSpace(*ws.State.Value) != "" {
-		upper := strings.ToUpper(strings.TrimSpace(*ws.State.Value))
-		switch {
-		case pendingDecisionKind == "approveCard":
-			t, c, a, d1, d2 = PrefixPass, PrefixPass, PrefixDecide, PrefixActive, PrefixActive
-		case pendingDecisionKind == "acceptOrReject":
-			t, c, a, d1, d2 = PrefixPass, PrefixPass, PrefixPass, PrefixPass, PrefixDecide
-		case upper == "BLOQUEADO" || upper == "FAIL" || upper == "FALLO" || upper == "RECHAZADO":
-			t, c, a, d1, d2 = PrefixPass, PrefixPass, PrefixPass, PrefixFail, PrefixActive
-		case upper == "IMPLEMENTANDO":
-			t, c, a, d1, d2 = PrefixPass, PrefixPass, PrefixPass, PrefixActive, PrefixActive
-		case upper == "VERIFICADO":
-			t, c, a, d1, d2 = PrefixPass, PrefixPass, PrefixPass, PrefixPass, PrefixPass
-		case upper == "INTEGRANDO" || upper == "CERRANDO":
-			t, c, a, d1, d2 = PrefixPass, PrefixPass, PrefixPass, PrefixPass, PrefixActive
-		case upper == "ACEPTADO" || upper == "PASS" || upper == "PASO" || upper == "DONE":
-			t, c, a, d1, d2 = PrefixPass, PrefixPass, PrefixPass, PrefixPass, PrefixPass
-		default:
-			t, c, a, d1, d2 = PrefixActive, PrefixActive, PrefixActive, PrefixActive, PrefixActive
-		}
-	}
-	return fmt.Sprintf("%s T·Translate  %s C·Context  %s A·Analyze  %s D·Develop  %s D·Doc&Demo", t, c, a, d1, d2)
+func formatTCADDStrip() string {
+	return "T·C·A·D·D   T·Translate · C·Context · A·Analyze · D·Develop · D·Doc&Demo"
 }
 
-func relatedBacklogLines(backlog panel.BacklogV1, wsID string) []string {
-	if backlog.Items.Value == nil || wsID == "" {
+func relatedBacklogItems(backlog panel.BacklogV1, wsID string) []dossierItem {
+	if backlog.Items.Value == nil {
+		return []dossierItem{{
+			prefix: PrefixUnknown,
+			text:   fmt.Sprintf("Tasks       %s %s", PrefixUnknown, formatUnknown(backlog.Items.Source)),
+		}}
+	}
+	if wsID == "" {
 		return nil
 	}
-	var out []string
+	var out []dossierItem
 	for _, item := range backlog.Items.Value {
 		if item.ID.Value == wsID || strings.HasPrefix(item.ID.Value, wsID+"/") {
-			status := formatOptionalText(item.Status)
-			title := formatOptionalText(item.Title)
-			out = append(out, fmt.Sprintf("Task        %s · %s · %s", item.ID.Value, title, status))
+			prefix, statusDisp, _ := classifyRecordedStatus(item.Status)
+			title, _ := formatNullableText(item.Title)
+			out = append(out, dossierItem{
+				prefix: prefix,
+				text:   fmt.Sprintf("Task        %s · %s · %s", item.ID.Value, title, statusDisp),
+			})
 		}
 	}
 	return out
@@ -576,7 +887,7 @@ func workstreamCols(w int) (int, int, int, int) {
 		w1, w2, w3 := 24, 20, 20
 		return w1, w2, w3, max(12, w-4-w1-2-w2-2-w3-2-2)
 	}
-	w1, w2, w3 := 16, 15, 13
+	w1, w2, w3 := 16, 14, 20
 	return w1, w2, w3, max(12, w-4-w1-2-w2-2-w3-2-2)
 }
 
@@ -589,28 +900,28 @@ func evidenceCols(w int) (int, int, int) {
 	return e1, e2, max(12, w-4-e1-2-e2-2-2)
 }
 
-func formatRAM(res panel.ResourcesV1) string {
+func formatRAM(res panel.ResourcesV1) (string, bool) {
 	if res.RAMFreeBytes.Value == nil && res.RAMTotalBytes.Value == nil {
-		return formatUnknown(res.RAMFreeBytes.Source)
+		return formatUnknown(res.RAMFreeBytes.Source) + "/" + formatUnknown(res.RAMTotalBytes.Source), true
 	}
 	if res.RAMFreeBytes.Value == nil {
-		return formatUnknown(res.RAMFreeBytes.Source) + "/" + formatSingleBytes(*res.RAMTotalBytes.Value) + " free"
+		return formatUnknown(res.RAMFreeBytes.Source) + "/" + formatSingleBytes(*res.RAMTotalBytes.Value) + " free", true
 	}
 	if res.RAMTotalBytes.Value == nil {
-		return formatSingleBytes(*res.RAMFreeBytes.Value) + "/" + formatUnknown(res.RAMTotalBytes.Source) + " free"
+		return formatSingleBytes(*res.RAMFreeBytes.Value) + "/" + formatUnknown(res.RAMTotalBytes.Source) + " free", true
 	}
 	free := *res.RAMFreeBytes.Value
 	total := *res.RAMTotalBytes.Value
 	ref := max(free, total)
 	switch {
 	case ref >= 1<<30:
-		return fmt.Sprintf("%.1f/%.1fG free", float64(free)/(1<<30), float64(total)/(1<<30))
+		return fmt.Sprintf("%.1f/%.1fG free", float64(free)/(1<<30), float64(total)/(1<<30)), false
 	case ref >= 1<<20:
-		return fmt.Sprintf("%.1f/%.1fM free", float64(free)/(1<<20), float64(total)/(1<<20))
+		return fmt.Sprintf("%.1f/%.1fM free", float64(free)/(1<<20), float64(total)/(1<<20)), false
 	case ref >= 1<<10:
-		return fmt.Sprintf("%.1f/%.1fK free", float64(free)/(1<<10), float64(total)/(1<<10))
+		return fmt.Sprintf("%.1f/%.1fK free", float64(free)/(1<<10), float64(total)/(1<<10)), false
 	default:
-		return fmt.Sprintf("%d/%dB free", free, total)
+		return fmt.Sprintf("%d/%dB free", free, total), false
 	}
 }
 
@@ -627,35 +938,35 @@ func formatSingleBytes(b uint64) string {
 	}
 }
 
-func formatAgentsShort(agents panel.Sourced[[]panel.AgentV1]) string {
+func formatAgentsShort(agents panel.Sourced[[]panel.AgentV1]) (string, bool) {
 	if agents.Value == nil {
-		return "unknown"
+		return formatUnknown(agents.Source), true
 	}
-	return fmt.Sprintf("%d LIVE", len(agents.Value))
+	return fmt.Sprintf("%d LIVE", len(agents.Value)), false
 }
 
-func formatAgentsNames(agents panel.Sourced[[]panel.AgentV1]) string {
+func formatAgentsNames(agents panel.Sourced[[]panel.AgentV1]) (string, bool) {
 	if agents.Value == nil {
-		return formatUnknown(agents.Source)
+		return formatUnknown(agents.Source), true
 	}
 	if len(agents.Value) == 0 {
-		return "none"
+		return "none", false
 	}
 	names := make([]string, 0, len(agents.Value))
 	for _, a := range agents.Value {
-		names = append(names, nonEmptyOrUnknown(a.Name.Value, a.Name.Source))
+		names = append(names, a.Name.Value)
 	}
-	return strings.Join(names, ", ")
+	return strings.Join(names, ", "), false
 }
 
-func formatStringList(list panel.Sourced[[]string]) string {
+func formatStringList(list panel.Sourced[[]string]) (string, bool) {
 	if list.Value == nil {
-		return formatUnknown(list.Source)
+		return formatUnknown(list.Source), true
 	}
 	if len(list.Value) == 0 {
-		return "none (" + nonEmptySource(list.Source) + ")"
+		return "none (" + nonEmptySource(list.Source) + ")", false
 	}
-	return strings.Join(list.Value, " · ")
+	return strings.Join(list.Value, " · "), false
 }
 
 func formatModelsLine(models panel.Sourced[map[string]string]) string {
@@ -672,11 +983,7 @@ func formatModelsLine(models panel.Sourced[map[string]string]) string {
 	slices.Sort(keys)
 	pairs := make([]string, 0, len(keys))
 	for _, k := range keys {
-		val := strings.TrimSpace(models.Value[k])
-		if val == "" {
-			val = "unknown"
-		}
-		pairs = append(pairs, k+":"+val)
+		pairs = append(pairs, k+":"+strings.TrimSpace(models.Value[k]))
 	}
 	return strings.Join(pairs, " · ") + " (" + nonEmptySource(models.Source) + ")"
 }

@@ -5,9 +5,9 @@
   ! NEEDS YOU (1)              ACTION            SOURCE                         
   ▌ [!] S-01  Mission Control  acceptOrReject    .orq/slices/01.json#fase       
                                                                                 
-  · WORKSTREAMS (2)   BRANCH           OWNER          STATE                     
-    S-01  Mission C…  feat/engineeri…  unknown (unr…  [!] VERIFICADO            
-    feat/documentat…  feat/documenta…  worker         [?] unknown (unrecorded)  
+  · WORKSTREAMS (2)   BRANCH          OWNER                 STATE               
+    S-01  Mission C…  feat/engineer…  unknown (unrecorded)  [!] VERIFICADO      
+    feat/documentat…  feat/document…  worker          [?] unknown (unrecorded)  
                                                                                 
   · VERIFICATION EVIDENCE (1)  ARTIFACT               VERDICT                   
     0123456789ab               .orq/salidas/exam.txt  [✓] paso                  

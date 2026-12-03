@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"orq/internal/missioncontrol"
 	"orq/internal/orqdir"
@@ -21,14 +25,35 @@ type tickMsg time.Time
 
 type snapshotLoader func(root string) (panel.ViewV1, error)
 
-type programModel struct {
-	root     string
-	load     snapshotLoader
-	interval time.Duration
-	ui       missioncontrol.Model
+type silentEnviron struct{}
+
+func (silentEnviron) Environ() []string   { return nil }
+func (silentEnviron) Getenv(string) string { return "" }
+
+func buildFixedRenderer(stdout io.Writer) *lipgloss.Renderer {
+	profile := termenv.NewOutput(stdout).EnvColorProfile()
+	r := lipgloss.NewRenderer(
+		io.Discard,
+		termenv.WithEnvironment(silentEnviron{}),
+		termenv.WithProfile(profile),
+		termenv.WithTTY(false),
+	)
+	r.SetColorProfile(profile)
+	r.SetHasDarkBackground(true)
+	return r
 }
 
-func newProgramModel(root string, initial panel.ViewV1, width, height int, load snapshotLoader, interval time.Duration) programModel {
+type programModel struct {
+	root      string
+	load      snapshotLoader
+	interval  time.Duration
+	inFlight  bool
+	nextSeq   uint64
+	latestSeq uint64
+	ui        missioncontrol.Model
+}
+
+func newProgramModel(root string, initial panel.ViewV1, width, height int, load snapshotLoader, interval time.Duration, opts ...missioncontrol.Option) programModel {
 	if load == nil {
 		load = panel.Snapshot
 	}
@@ -39,7 +64,7 @@ func newProgramModel(root string, initial panel.ViewV1, width, height int, load 
 		root:     root,
 		load:     load,
 		interval: interval,
-		ui:       missioncontrol.New(initial, width, height),
+		ui:       missioncontrol.New(initial, width, height, opts...),
 	}
 }
 
@@ -48,11 +73,40 @@ func (p programModel) Init() tea.Cmd {
 }
 
 func (p programModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg.(type) {
+	switch msg := msg.(type) {
 	case tickMsg:
-		return p, tea.Batch(p.fetchSnapshotCmd(), p.scheduleTick())
+		nextTick := p.scheduleTick()
+		if p.inFlight {
+			return p, nextTick
+		}
+		p.nextSeq++
+		seq := p.nextSeq
+		p.inFlight = true
+		return p, tea.Batch(p.fetchSnapshotCmd(seq), nextTick)
+
 	case missioncontrol.RefreshRequestedMsg:
-		return p, p.fetchSnapshotCmd()
+		if p.inFlight {
+			return p, nil
+		}
+		p.nextSeq++
+		seq := p.nextSeq
+		p.inFlight = true
+		return p, p.fetchSnapshotCmd(seq)
+
+	case missioncontrol.SnapshotMsg:
+		if msg.Seq == 0 || msg.Seq > p.nextSeq {
+			return p, nil
+		}
+		if msg.Seq == p.nextSeq {
+			p.inFlight = false
+		}
+		if msg.Seq <= p.latestSeq {
+			return p, nil
+		}
+		p.latestSeq = msg.Seq
+		next, cmd := p.ui.Update(msg)
+		p.ui = next.(missioncontrol.Model)
+		return p, cmd
 	}
 
 	next, cmd := p.ui.Update(msg)
@@ -64,12 +118,12 @@ func (p programModel) View() string {
 	return p.ui.View()
 }
 
-func (p programModel) fetchSnapshotCmd() tea.Cmd {
+func (p programModel) fetchSnapshotCmd(seq uint64) tea.Cmd {
 	root := p.root
 	load := p.load
 	return func() tea.Msg {
 		v, err := load(root)
-		return missioncontrol.SnapshotMsg{View: v, Err: err}
+		return missioncontrol.SnapshotMsg{Seq: seq, View: v, Err: err}
 	}
 }
 
@@ -77,6 +131,22 @@ func (p programModel) scheduleTick() tea.Cmd {
 	return tea.Tick(p.interval, func(t time.Time) tea.Msg {
 		return tickMsg(t)
 	})
+}
+
+func resolveDimensions(widthFlag, heightFlag int, widthSet, heightSet bool) (int, int) {
+	w := widthFlag
+	if !widthSet {
+		if cols, err := strconv.Atoi(strings.TrimSpace(os.Getenv("COLUMNS"))); err == nil && cols > 0 {
+			w = cols
+		}
+	}
+	h := heightFlag
+	if !heightSet {
+		if lines, err := strconv.Atoi(strings.TrimSpace(os.Getenv("LINES"))); err == nil && lines > 0 {
+			h = lines
+		}
+	}
+	return w, h
 }
 
 func main() {
@@ -99,6 +169,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	var widthSet, heightSet bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "width":
+			widthSet = true
+		case "height":
+			heightSet = true
+		}
+	})
+	width, height := resolveDimensions(*widthFlag, *heightFlag, widthSet, heightSet)
+
 	root := *rootFlag
 	if root == "" {
 		if detected, err := orqdir.Root(); err == nil && detected != "" {
@@ -114,13 +195,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	renderer := buildFixedRenderer(stdout)
+
 	if *onceFlag {
-		m := missioncontrol.New(initial, *widthFlag, *heightFlag)
+		m := missioncontrol.New(initial, width, height, missioncontrol.WithRenderer(renderer))
 		fmt.Fprintln(stdout, m.View())
 		return 0
 	}
 
-	pm := newProgramModel(root, initial, *widthFlag, *heightFlag, panel.Snapshot, refreshInterval)
+	pm := newProgramModel(root, initial, width, height, panel.Snapshot, refreshInterval, missioncontrol.WithRenderer(renderer))
 	prog := tea.NewProgram(pm, tea.WithAltScreen(), tea.WithOutput(stdout))
 	if _, err := prog.Run(); err != nil {
 		fmt.Fprintf(stderr, "cthulhu: %v\n", err)

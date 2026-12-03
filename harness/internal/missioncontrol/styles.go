@@ -1,9 +1,11 @@
 package missioncontrol
 
 import (
+	"io"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 const (
@@ -16,18 +18,46 @@ const (
 	PrefixUnknown = "[?]"
 )
 
-// Lip Gloss tokens from .cthulhu/tokens.md.
+// AER Noir style tokens (DESIGN.md §2.2 Noir and app/globals.css).
 // Only one chromatic hue (#c1121f) exists in the application, restricted to [!] and [✗].
 var (
-	ColorBG      = lipgloss.CompleteColor{TrueColor: "#0a0a0a", ANSI256: "232", ANSI: "0"}
+	ColorBG      = lipgloss.CompleteColor{TrueColor: "#0a0a09", ANSI256: "232", ANSI: "0"}
 	ColorSurface = lipgloss.CompleteColor{TrueColor: "#131313", ANSI256: "233", ANSI: "0"}
-	ColorText    = lipgloss.CompleteColor{TrueColor: "#ece7dc", ANSI256: "255", ANSI: "15"}
-	ColorMuted   = lipgloss.CompleteColor{TrueColor: "#7d7970", ANSI256: "244", ANSI: "8"}
+	ColorText    = lipgloss.CompleteColor{TrueColor: "#e9e7e1", ANSI256: "255", ANSI: "15"}
+	ColorMuted   = lipgloss.CompleteColor{TrueColor: "#8b887f", ANSI256: "245", ANSI: "8"}
 	ColorAccent  = lipgloss.CompleteColor{TrueColor: CrimsonHex, ANSI256: "160", ANSI: "1"}
-	ColorOK      = lipgloss.CompleteColor{TrueColor: "#ece7dc", ANSI256: "255", ANSI: "15"}
-	ColorWarn    = lipgloss.CompleteColor{TrueColor: "#c8bfa8", ANSI256: "187", ANSI: "7"}
-	ColorFail    = lipgloss.CompleteColor{TrueColor: CrimsonHex, ANSI256: "160", ANSI: "1"}
 )
+
+type silentEnviron struct{}
+
+func (silentEnviron) Environ() []string   { return nil }
+func (silentEnviron) Getenv(string) string { return "" }
+
+// NewPureRenderer builds a Lip Gloss renderer with a fixed colour profile and no environment or TTY probing.
+func NewPureRenderer(profile termenv.Profile) *lipgloss.Renderer {
+	r := lipgloss.NewRenderer(
+		io.Discard,
+		termenv.WithEnvironment(silentEnviron{}),
+		termenv.WithProfile(profile),
+		termenv.WithTTY(false),
+	)
+	r.SetColorProfile(profile)
+	r.SetHasDarkBackground(true)
+	return r
+}
+
+// Styles constructs Lip Gloss styles bound to an explicit, pure renderer.
+type Styles struct {
+	r *lipgloss.Renderer
+}
+
+// NewStyles returns a Styles set backed by r (or a pure TrueColor renderer when r is nil).
+func NewStyles(r *lipgloss.Renderer) Styles {
+	if r == nil {
+		r = NewPureRenderer(termenv.TrueColor)
+	}
+	return Styles{r: r}
+}
 
 func isUrgentPrefix(prefix string) bool {
 	return prefix == PrefixDecide || prefix == PrefixFail
@@ -44,21 +74,17 @@ func IsCrimsonColor(c lipgloss.TerminalColor) bool {
 	return false
 }
 
-// RowStyle returns the Lip Gloss style for a Focus List row given its status prefix and selection state.
-// Crimson (#c1121f) is applied strictly to [!] and [✗] rows.
-func RowStyle(prefix string, selected bool) lipgloss.Style {
+// RowStyle returns the Lip Gloss style for a Focus List row or Dossier line given its status prefix and surface state.
+// Crimson (#c1121f) is applied strictly to [!] and [✗].
+func (s Styles) RowStyle(prefix string, surface bool) lipgloss.Style {
 	bg := ColorBG
-	if selected {
+	if surface {
 		bg = ColorSurface
 	}
-	st := lipgloss.NewStyle().Background(bg)
+	st := s.r.NewStyle().Background(bg)
 	switch prefix {
-	case PrefixDecide:
+	case PrefixDecide, PrefixFail:
 		return st.Foreground(ColorAccent).Bold(true)
-	case PrefixFail:
-		return st.Foreground(ColorFail).Bold(true)
-	case PrefixPass:
-		return st.Foreground(ColorOK)
 	case PrefixUnknown:
 		return st.Foreground(ColorMuted)
 	default:
@@ -67,52 +93,44 @@ func RowStyle(prefix string, selected bool) lipgloss.Style {
 }
 
 // CursorStyle styles the left-edge half-block cursor bar (▌) on the active row.
-func CursorStyle(prefix string) lipgloss.Style {
+func (s Styles) CursorStyle(prefix string) lipgloss.Style {
 	fg := ColorText
 	if isUrgentPrefix(prefix) {
 		fg = ColorAccent
 	}
-	return lipgloss.NewStyle().Foreground(fg).Background(ColorSurface).Bold(isUrgentPrefix(prefix))
+	return s.r.NewStyle().Foreground(fg).Background(ColorSurface).Bold(isUrgentPrefix(prefix))
 }
 
-func MastheadStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(ColorText).Background(ColorBG)
+func (s Styles) MastheadStyle() lipgloss.Style {
+	return s.r.NewStyle().Foreground(ColorText).Background(ColorBG)
 }
 
-func MastheadMetaStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(ColorMuted).Background(ColorBG)
+func (s Styles) MastheadMetaStyle() lipgloss.Style {
+	return s.r.NewStyle().Foreground(ColorMuted).Background(ColorBG)
 }
 
-func DividerStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(ColorMuted).Background(ColorBG)
+func (s Styles) DividerStyle() lipgloss.Style {
+	return s.r.NewStyle().Foreground(ColorMuted).Background(ColorBG)
 }
 
-func SectionHeaderStyle(urgent bool) lipgloss.Style {
+func (s Styles) SectionHeaderStyle(urgent bool) lipgloss.Style {
 	fg := ColorMuted
 	if urgent {
 		fg = ColorText
 	}
-	return lipgloss.NewStyle().Foreground(fg).Background(ColorBG)
+	return s.r.NewStyle().Foreground(fg).Background(ColorBG)
 }
 
-func FooterLabelStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(ColorMuted).Background(ColorBG)
+func (s Styles) FooterValueStyle() lipgloss.Style {
+	return s.r.NewStyle().Foreground(ColorText).Background(ColorBG)
 }
 
-func FooterValueStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(ColorText).Background(ColorBG)
+func (s Styles) KeyBarStyle() lipgloss.Style {
+	return s.r.NewStyle().Foreground(ColorMuted).Background(ColorBG)
 }
 
-func KeyBarStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(ColorMuted).Background(ColorBG)
-}
-
-func SheetSurfaceStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(ColorText).Background(ColorSurface)
-}
-
-func BlankLineStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(ColorText).Background(ColorBG)
+func (s Styles) BlankLineStyle() lipgloss.Style {
+	return s.r.NewStyle().Foreground(ColorText).Background(ColorBG)
 }
 
 // padCell truncates with a single ellipsis rune (…) or right-pads with spaces to exact cell width.

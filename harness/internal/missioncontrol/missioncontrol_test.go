@@ -2,6 +2,8 @@ package missioncontrol_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +12,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"orq/internal/missioncontrol"
 	"orq/internal/panel"
@@ -148,25 +151,64 @@ func TestNullFieldsRenderUnknownWithSource(t *testing.T) {
 		Ideas:  panel.Sourced[[]string]{Value: nil, Source: "src/ideas"},
 	}
 
-	m := missioncontrol.New(v, 100, 30)
-	plain := stripANSI(m.View())
+	for _, dims := range [][2]int{{100, 30}, {80, 24}, {80, 18}} {
+		m := missioncontrol.New(v, dims[0], dims[1])
+		plain := stripANSI(m.View())
 
-	for _, want := range []string{
-		"unknown (.orq/PROYECTO.md#title)",
-		"unknown (src/priorities)",
-		"unknown (src/ram-free)",
-		"unknown (src/decisions)",
-		"unknown (src/ws-owner)",
-		"[?] unknown (src/ws-state)",
-		"unknown (src/ev-sha)",
-		"unknown (src/ev-path)",
-		"[?] unknown (src/ev-verdict)",
-		"unknown (src/models)",
-		"[?] unknown (src/ideas)",
-	} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("expected null field rendering %q in view, got:\n%s", want, plain)
+		wants := []string{
+			"unknown (.orq/PROYECTO.md#title)",
+			"unknown (src/ram-free)",
+			"unknown (src/ram-total)",
+			"unknown (src/agents)",
+			"unknown (src/decisions)",
+			"unknown (src/ws-name)",
+			"unknown (src/ws-branch)",
+			"unknown (src/ws-owner)",
+			"[?] unknown (src/ws-state)",
+			"unknown (src/ev-sha)",
+			"unknown (src/ev-path)",
+			"[?] unknown (src/ev-verdict)",
+			"unknown (src/models)",
 		}
+		if dims[1] >= 24 {
+			wants = append(wants,
+				"unknown (.orq/PROYECTO.md#purpose)",
+				"unknown (src/priorities)",
+				"[?] unknown (src/ideas)",
+			)
+		}
+		var missing []string
+		for _, want := range wants {
+			if !strings.Contains(plain, want) {
+				missing = append(missing, want)
+			}
+		}
+		if len(missing) > 0 {
+			t.Errorf("%dx%d: missing null field renderings %v", dims[0], dims[1], missing)
+		}
+		for _, line := range strings.Split(plain, "\n") {
+			idx := strings.Index(line, "unknown (")
+			for idx >= 0 {
+				rest := line[idx:]
+				closeIdx := strings.IndexByte(rest, ')')
+				ellipsisIdx := strings.IndexRune(rest, '…')
+				if closeIdx < 0 || (ellipsisIdx >= 0 && ellipsisIdx < closeIdx) {
+					t.Errorf("%dx%d: truncated null source in line %q", dims[0], dims[1], line)
+					break
+				}
+				next := strings.Index(rest[len("unknown ("):], "unknown (")
+				if next < 0 {
+					break
+				}
+				idx += len("unknown (") + next
+			}
+		}
+	}
+
+	// Golden fixture at 80x24 must also preserve S-01's null owner source without truncation.
+	golden80 := stripANSI(missioncontrol.New(loadGoldenFixture(t), 80, 24).View())
+	if strings.Contains(golden80, "unknown (unr…") {
+		t.Errorf("80x24 golden fixture truncated null owner source")
 	}
 }
 
@@ -208,6 +250,7 @@ func TestDecisionsFirstCursor(t *testing.T) {
 }
 
 func TestCrimsonColourRuleViaStyleFunction(t *testing.T) {
+	styles := missioncontrol.NewStyles(nil)
 	cases := []struct {
 		prefix      string
 		wantCrimson bool
@@ -217,21 +260,22 @@ func TestCrimsonColourRuleViaStyleFunction(t *testing.T) {
 		{missioncontrol.PrefixPass, false},
 		{missioncontrol.PrefixActive, false},
 		{missioncontrol.PrefixUnknown, false},
+		{"", false},
 	}
 
 	for _, tc := range cases {
-		for _, selected := range []bool{false, true} {
-			rs := missioncontrol.RowStyle(tc.prefix, selected)
+		for _, surface := range []bool{false, true} {
+			rs := styles.RowStyle(tc.prefix, surface)
 			gotCrimson := missioncontrol.IsCrimsonColor(rs.GetForeground())
 			if gotCrimson != tc.wantCrimson {
-				t.Errorf("RowStyle(%q, selected=%v) crimson=%v, want %v (fg=%#v)", tc.prefix, selected, gotCrimson, tc.wantCrimson, rs.GetForeground())
+				t.Errorf("RowStyle(%q, surface=%v) crimson=%v, want %v (fg=%#v)", tc.prefix, surface, gotCrimson, tc.wantCrimson, rs.GetForeground())
 			}
 			if tc.wantCrimson && !rs.GetBold() {
-				t.Errorf("RowStyle(%q, selected=%v) expected Bold=true", tc.prefix, selected)
+				t.Errorf("RowStyle(%q, surface=%v) expected Bold=true", tc.prefix, surface)
 			}
 		}
 
-		cs := missioncontrol.CursorStyle(tc.prefix)
+		cs := styles.CursorStyle(tc.prefix)
 		if got := missioncontrol.IsCrimsonColor(cs.GetForeground()); got != tc.wantCrimson {
 			t.Errorf("CursorStyle(%q) crimson=%v, want %v", tc.prefix, got, tc.wantCrimson)
 		}
@@ -239,19 +283,22 @@ func TestCrimsonColourRuleViaStyleFunction(t *testing.T) {
 
 	// Non-row chrome styles never use crimson.
 	for name, c := range map[string]lipgloss.TerminalColor{
-		"masthead":      missioncontrol.MastheadStyle().GetForeground(),
-		"divider":       missioncontrol.DividerStyle().GetForeground(),
-		"header-normal": missioncontrol.SectionHeaderStyle(false).GetForeground(),
-		"header-urgent": missioncontrol.SectionHeaderStyle(true).GetForeground(),
-		"footer-label":  missioncontrol.FooterLabelStyle().GetForeground(),
-		"keybar":        missioncontrol.KeyBarStyle().GetForeground(),
+		"masthead":      styles.MastheadStyle().GetForeground(),
+		"masthead-meta": styles.MastheadMetaStyle().GetForeground(),
+		"divider":       styles.DividerStyle().GetForeground(),
+		"header-normal": styles.SectionHeaderStyle(false).GetForeground(),
+		"header-urgent": styles.SectionHeaderStyle(true).GetForeground(),
+		"footer-value":  styles.FooterValueStyle().GetForeground(),
+		"keybar":        styles.KeyBarStyle().GetForeground(),
+		"blank":         styles.BlankLineStyle().GetForeground(),
 	} {
 		if missioncontrol.IsCrimsonColor(c) {
 			t.Errorf("chrome style %s unexpectedly uses crimson", name)
 		}
 	}
 
-	// Verify across a populated model with all row kinds that StyleForRow applies crimson iff [!] or [✗].
+	// Verify production StyledLines() across Focus List AND every Dossier sheet:
+	// crimson foreground appears iff the rendered line carries [!] or [✗].
 	fixture := loadGoldenFixture(t)
 	fixture.Workstreams.Value = append(fixture.Workstreams.Value,
 		panel.WorkstreamV1{
@@ -275,26 +322,50 @@ func TestCrimsonColourRuleViaStyleFunction(t *testing.T) {
 		Path:    panel.Sourced[*string]{Value: strPtr(".orq/salidas/fail.txt"), Source: ".orq/recibos.jsonl#[].artefacto"},
 	})
 
+	assertFrameCrimsonRule := func(label string, lines []missioncontrol.StyledLine) (bool, bool) {
+		sawCrim, sawNonCrim := false, false
+		for li, l := range lines {
+			plain := l.PlainText()
+			hasUrgentBadge := strings.Contains(plain, missioncontrol.PrefixDecide) || strings.Contains(plain, missioncontrol.PrefixFail)
+			lineHasCrimson := false
+			for _, sp := range l.Spans {
+				if missioncontrol.IsCrimsonColor(sp.Style.GetBackground()) {
+					t.Errorf("%s line %d has crimson background: %q", label, li+1, plain)
+				}
+				if missioncontrol.IsCrimsonColor(sp.Style.GetForeground()) {
+					lineHasCrimson = true
+					if !hasUrgentBadge {
+						t.Errorf("%s line %d uses crimson without [!]/[✗]: %q", label, li+1, plain)
+					}
+				}
+			}
+			if hasUrgentBadge && !lineHasCrimson {
+				t.Errorf("%s line %d carries [!]/[✗] without crimson foreground: %q", label, li+1, plain)
+			}
+			if lineHasCrimson {
+				sawCrim = true
+			} else {
+				sawNonCrim = true
+			}
+		}
+		return sawCrim, sawNonCrim
+	}
+
 	m := missioncontrol.New(fixture, 100, 30)
 	if len(m.Rows()) < 5 {
 		t.Fatalf("expected at least 5 rows in model, got %d", len(m.Rows()))
 	}
-	sawCrimson, sawNonCrimson := false, false
-	for i, r := range m.Rows() {
-		st := m.StyleForRow(i)
-		want := r.Prefix == missioncontrol.PrefixDecide || r.Prefix == missioncontrol.PrefixFail
-		got := missioncontrol.IsCrimsonColor(st.GetForeground())
-		if got != want {
-			t.Errorf("row %d (%+v): crimson=%v, want %v", i, r, got, want)
-		}
-		if got {
-			sawCrimson = true
-		} else {
-			sawNonCrimson = true
-		}
+	sawCrimson, sawNonCrimson := assertFrameCrimsonRule("focus-list", m.StyledLines())
+
+	for i := 0; i < len(m.Rows()); i++ {
+		mSheet, _ := sendKey(m, "enter")
+		c, nc := assertFrameCrimsonRule(fmt.Sprintf("dossier-row-%d", i), mSheet.StyledLines())
+		sawCrimson = sawCrimson || c
+		sawNonCrimson = sawNonCrimson || nc
+		m, _ = sendKey(m, "j")
 	}
 	if !sawCrimson || !sawNonCrimson {
-		t.Fatalf("expected both crimson and non-crimson rows, got crimson=%v nonCrimson=%v", sawCrimson, sawNonCrimson)
+		t.Fatalf("expected both crimson and non-crimson lines, got crimson=%v nonCrimson=%v", sawCrimson, sawNonCrimson)
 	}
 }
 
@@ -375,5 +446,260 @@ func TestNavigationAndWorkstreamTCADDDrillDown(t *testing.T) {
 	}
 	if _, ok := qcmd().(tea.QuitMsg); !ok {
 		t.Fatalf("expected tea.QuitMsg from q command, got %T", qcmd())
+	}
+}
+
+type envProbeSpy struct {
+	calls int
+}
+
+func (s *envProbeSpy) Environ() []string {
+	s.calls++
+	return nil
+}
+
+func (s *envProbeSpy) Getenv(string) string {
+	s.calls++
+	return ""
+}
+
+func TestViewPurityNeverProbesDefaultRendererOrEnv(t *testing.T) {
+	orig := lipgloss.DefaultRenderer()
+	t.Cleanup(func() { lipgloss.SetDefaultRenderer(orig) })
+
+	spy := &envProbeSpy{}
+	trap := lipgloss.NewRenderer(io.Discard, termenv.WithEnvironment(spy), termenv.WithProfile(termenv.TrueColor))
+	lipgloss.SetDefaultRenderer(trap)
+
+	fixture := loadGoldenFixture(t)
+	m := missioncontrol.New(fixture, 100, 30)
+	_ = m.View()
+
+	if spy.calls != 0 {
+		t.Fatalf("View() probed DefaultRenderer environment %d times, want 0", spy.calls)
+	}
+}
+
+func TestAERTokensPalette(t *testing.T) {
+	if missioncontrol.ColorBG.TrueColor != "#0a0a09" {
+		t.Errorf("ColorBG.TrueColor = %q, want #0a0a09", missioncontrol.ColorBG.TrueColor)
+	}
+	if missioncontrol.ColorText.TrueColor != "#e9e7e1" {
+		t.Errorf("ColorText.TrueColor = %q, want #e9e7e1", missioncontrol.ColorText.TrueColor)
+	}
+	if missioncontrol.ColorMuted.TrueColor != "#8b887f" {
+		t.Errorf("ColorMuted.TrueColor = %q, want #8b887f", missioncontrol.ColorMuted.TrueColor)
+	}
+	if missioncontrol.ColorAccent.TrueColor != "#c1121f" {
+		t.Errorf("ColorAccent.TrueColor = %q, want #c1121f", missioncontrol.ColorAccent.TrueColor)
+	}
+}
+
+func TestKnownEmptyCollectionsRenderEmptyNotUnknown(t *testing.T) {
+	name := "Cthulhu"
+	purpose := "Coordinate software delivery."
+	ram := uint64(1048576)
+	v := panel.ViewV1{
+		SchemaVersion: 1,
+		Product: panel.ProductV1{
+			Name:    panel.Sourced[*string]{Value: &name, Source: ".orq/PROYECTO.md#title"},
+			Purpose: panel.Sourced[*string]{Value: &purpose, Source: ".orq/PROYECTO.md#purpose"},
+		},
+		Priorities: panel.Sourced[[]string]{Value: []string{}, Source: "src/priorities"},
+		Backlog: panel.BacklogV1{
+			Items: panel.Sourced[[]panel.BacklogItemV1]{Value: []panel.BacklogItemV1{}, Source: "src/backlog"},
+		},
+		Workstreams: panel.Sourced[[]panel.WorkstreamV1]{Value: []panel.WorkstreamV1{}, Source: "src/workstreams"},
+		Decisions:   panel.Sourced[[]panel.DecisionV1]{Value: []panel.DecisionV1{}, Source: "src/decisions"},
+		Evidence:    panel.Sourced[[]panel.EvidenceV1]{Value: []panel.EvidenceV1{}, Source: "src/evidence"},
+		Resources: panel.ResourcesV1{
+			RAMFreeBytes:  panel.Sourced[*uint64]{Value: &ram, Source: "src/ram-free"},
+			RAMTotalBytes: panel.Sourced[*uint64]{Value: &ram, Source: "src/ram-total"},
+			LiveAgents:    panel.Sourced[[]panel.AgentV1]{Value: []panel.AgentV1{}, Source: "src/agents"},
+		},
+		Models: panel.Sourced[map[string]string]{Value: map[string]string{}, Source: "src/models"},
+		Ideas:  panel.Sourced[[]string]{Value: []string{}, Source: "src/ideas"},
+	}
+
+	m := missioncontrol.New(v, 100, 30)
+	listPlain := stripANSI(m.View())
+	if strings.Contains(listPlain, "unknown") {
+		t.Errorf("known-empty Focus List rendered 'unknown':\n%s", listPlain)
+	}
+
+	// Open Enter drill-down on Workstreams, Evidence, and Ideas: none may turn into unknown.
+	for i := 0; i < len(m.Rows()); i++ {
+		sec := m.Rows()[m.Cursor()].Section
+		m, _ = sendKey(m, "enter")
+		sheetPlain := stripANSI(m.View())
+		if strings.Contains(sheetPlain, "unknown") {
+			t.Errorf("known-empty drill-down for section %v rendered 'unknown':\n%s", sec, sheetPlain)
+		}
+		if !strings.Contains(sheetPlain, "none") {
+			t.Errorf("known-empty drill-down for section %v missing 'none':\n%s", sec, sheetPlain)
+		}
+		m, _ = sendKey(m, "esc")
+		m, _ = sendKey(m, "j")
+	}
+}
+
+func TestTCADDStageStripShowsOnlyRecordedPhase(t *testing.T) {
+	fixture := loadGoldenFixture(t)
+	fixture.Decisions.Value = []panel.DecisionV1{} // cursor starts on S-01 (State = VERIFICADO)
+	m := missioncontrol.New(fixture, 100, 30)
+	m, _ = sendKey(m, "enter")
+	sheet := stripANSI(m.View())
+
+	if !strings.Contains(sheet, "VERIFICADO") {
+		t.Fatalf("expected recorded phase VERIFICADO in sheet:\n%s", sheet)
+	}
+	for _, derived := range []string{
+		"[✓] D·Doc&Demo",
+		"[✓] T·Translate",
+		"[✓] C·Context",
+		"[✓] A·Analyze",
+		"[✓] D·Develop",
+	} {
+		if strings.Contains(sheet, derived) {
+			t.Errorf("stage strip derived unrecorded stage outcome %q:\n%s", derived, sheet)
+		}
+	}
+}
+
+func TestDossierCrimsonRuleAndBacklogStatusPrefixes(t *testing.T) {
+	tcRenderer := missioncontrol.NewPureRenderer(termenv.TrueColor)
+
+	fixture := loadGoldenFixture(t)
+	fixture.Evidence.Value = append(fixture.Evidence.Value, panel.EvidenceV1{
+		SHA:     panel.Sourced[*string]{Value: strPtr("deadbeef12345678"), Source: ".orq/recibos.jsonl#[].head"},
+		Verdict: panel.Sourced[*string]{Value: strPtr("fallo"), Source: ".orq/recibos.jsonl#[].resultado"},
+		Path:    panel.Sourced[*string]{Value: strPtr(".orq/salidas/fail.txt"), Source: ".orq/recibos.jsonl#[].artefacto"},
+	})
+
+	const crimsonSGR = "38;2;193;18;31"
+
+	// 1. Decision dossier heading must not render crimson without [!] or [✗].
+	m := missioncontrol.New(fixture, 100, 30, missioncontrol.WithRenderer(tcRenderer))
+	m, _ = sendKey(m, "enter")
+	for _, line := range strings.Split(m.View(), "\n") {
+		plain := stripANSI(line)
+		if strings.Contains(line, crimsonSGR) && !strings.Contains(plain, "[!]") && !strings.Contains(plain, "[✗]") && !strings.Contains(plain, "▌") {
+			t.Errorf("crimson applied to decision dossier line without [!]/[✗]: %q", plain)
+		}
+	}
+
+	// 2. Workstream dossier heading must not render crimson, and backlog tasks must carry bracketed prefixes.
+	m, _ = sendKey(m, "esc")
+	m, _ = sendKey(m, "tab") // S-01 workstream
+	m, _ = sendKey(m, "enter")
+	wsRaw := m.View()
+	wsPlain := stripANSI(wsRaw)
+	for _, line := range strings.Split(wsRaw, "\n") {
+		plain := stripANSI(line)
+		if strings.Contains(line, crimsonSGR) && !strings.Contains(plain, "[!]") && !strings.Contains(plain, "[✗]") && !strings.Contains(plain, "▌") {
+			t.Errorf("crimson applied to workstream dossier line without [!]/[✗]: %q", plain)
+		}
+	}
+	for _, wantTaskStatus := range []string{
+		"[✓] VERIFICADO",
+		"[✓] hecha",
+		"[?] unknown (.orq/planes/01.json)",
+	} {
+		if !strings.Contains(wsPlain, wantTaskStatus) {
+			t.Errorf("expected prefixed backlog task status %q in workstream dossier:\n%s", wantTaskStatus, wsPlain)
+		}
+	}
+
+	// 3. Failing evidence dossier heading must not render crimson.
+	m, _ = sendKey(m, "esc")
+	m, _ = sendKey(m, "tab") // Evidence[0]
+	m, _ = sendKey(m, "j")   // Evidence[1] (fallo)
+	m, _ = sendKey(m, "enter")
+	for _, line := range strings.Split(m.View(), "\n") {
+		plain := stripANSI(line)
+		if strings.Contains(line, crimsonSGR) && !strings.Contains(plain, "[!]") && !strings.Contains(plain, "[✗]") && !strings.Contains(plain, "▌") {
+			t.Errorf("crimson applied to evidence dossier line without [!]/[✗]: %q", plain)
+		}
+	}
+}
+
+func TestDrillDownSheetScrollsWithJKAt80x24(t *testing.T) {
+	fixture := loadGoldenFixture(t)
+	for i := 1; i <= 8; i++ {
+		fixture.Backlog.Items.Value = append(fixture.Backlog.Items.Value, panel.BacklogItemV1{
+			ID:     panel.Sourced[string]{Value: fmt.Sprintf("S-01/task-%02d", i), Source: ".orq/planes/01.json"},
+			Title:  panel.Sourced[*string]{Value: strPtr(fmt.Sprintf("Step %02d", i)), Source: ".orq/planes/01.json"},
+			Status: panel.Sourced[*string]{Value: strPtr("hecha"), Source: ".orq/planes/01.json"},
+		})
+	}
+
+	m := missioncontrol.New(fixture, 80, 24)
+	m, _ = sendKey(m, "tab") // move to S-01 workstream
+	wantCursor := m.Cursor()
+	m, _ = sendKey(m, "enter")
+
+	for i := 0; i < 10; i++ {
+		m, _ = sendKey(m, "j")
+	}
+	if m.Cursor() != wantCursor {
+		t.Errorf("j inside open sheet moved list cursor from %d to %d", wantCursor, m.Cursor())
+	}
+	afterDown := stripANSI(m.View())
+	if !strings.Contains(afterDown, "S-01/task-08") {
+		t.Errorf("expected scrolling sheet at 80x24 to reach S-01/task-08, got:\n%s", afterDown)
+	}
+}
+
+func TestOneLineViewportAndNarrowTerminalWidths(t *testing.T) {
+	fixture := loadGoldenFixture(t)
+
+	// Height 5 => 2-line compact masthead + 1-line body viewport + 2-line compact footer.
+	m := missioncontrol.New(fixture, 80, 5)
+	plain := stripANSI(m.View())
+	if !strings.Contains(plain, "▌ [!] S-01") {
+		t.Errorf("1-line viewport failed to display selected decision row:\n%s", plain)
+	}
+	m, _ = sendKey(m, "j")
+	plainAfterJ := stripANSI(m.View())
+	if !strings.Contains(plainAfterJ, "▌") || !strings.Contains(plainAfterJ, "S-01") {
+		t.Errorf("1-line viewport after j failed to display selected workstream row:\n%s", plainAfterJ)
+	}
+
+	// Narrow widths (< 5 columns) must never emit >= 5 cells per line.
+	for _, w := range []int{1, 2, 3, 4} {
+		mn := missioncontrol.New(fixture, w, 6)
+		lines := strings.Split(stripANSI(mn.View()), "\n")
+		if len(lines) != 6 {
+			t.Errorf("width=%d: line count = %d, want 6", w, len(lines))
+		}
+		for li, line := range lines {
+			if gotW := lipgloss.Width(line); gotW != w {
+				t.Errorf("width=%d line %d: visual width = %d, want %d (%q)", w, li+1, gotW, w, line)
+			}
+		}
+	}
+}
+
+func TestModelDropsStaleSequencedSnapshots(t *testing.T) {
+	fixture := loadGoldenFixture(t)
+	m := missioncontrol.New(fixture, 100, 30)
+
+	newer := fixture
+	newerName := "NewerSeq2"
+	newer.Product.Name.Value = &newerName
+
+	stale := fixture
+	staleName := "StaleSeq1"
+	stale.Product.Name.Value = &staleName
+
+	next, _ := m.Update(missioncontrol.SnapshotMsg{Seq: 2, View: newer})
+	m = next.(missioncontrol.Model)
+
+	next, _ = m.Update(missioncontrol.SnapshotMsg{Seq: 1, View: stale})
+	m = next.(missioncontrol.Model)
+
+	plain := stripANSI(m.View())
+	if !strings.Contains(plain, newerName) || strings.Contains(plain, staleName) {
+		t.Fatalf("expected Seq:2 snapshot to survive stale Seq:1 delivery:\n%s", plain)
 	}
 }
