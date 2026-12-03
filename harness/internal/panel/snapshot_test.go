@@ -141,3 +141,39 @@ func TestSnapshotIgnoresSymlinkedSources(t *testing.T) {
 		t.Fatalf("read a symlinked source: %+v", view.Models)
 	}
 }
+
+func TestSnapshotIgnoresSymlinkedGit(t *testing.T) {
+	repo := t.TempDir()
+	linked := filepath.Join(t.TempDir(), "linked")
+	for _, args := range [][]string{
+		{"init", "--quiet"},
+		{"commit", "--quiet", "--allow-empty", "-m", "Fixture"},
+		{"worktree", "add", "--quiet", "-b", "feat/linked", linked},
+	} {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=Panel Test", "-c", "user.email=panel@example.test", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = repo
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+
+	view, err := snapshot(linked, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := view.Workstreams.Value; len(got) != 1 || got[0].ID.Value != "refs/heads/feat/linked" {
+		t.Fatalf("linked worktree workstreams = %+v, want refs/heads/feat/linked", got)
+	}
+
+	root := t.TempDir()
+	if err := os.Symlink(filepath.Join(repo, ".git"), filepath.Join(root, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	view, err = snapshot(root, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := view.Workstreams.Value; got != nil {
+		t.Fatalf("workstreams from symlinked .git = %+v, want nil", got)
+	}
+}

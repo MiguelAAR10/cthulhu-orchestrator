@@ -262,7 +262,7 @@ func timeValue(ts time.Time, source string) Sourced[*string] {
 }
 
 func checkedOutBranches(root string) []string {
-	if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
+	if info, err := os.Lstat(filepath.Join(root, ".git")); err != nil || info.Mode()&os.ModeSymlink != 0 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
