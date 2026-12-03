@@ -1,11 +1,9 @@
 package missioncontrol
 
 import (
-	"io"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 )
 
 const (
@@ -21,27 +19,18 @@ const (
 // AER Noir style tokens (DESIGN.md §2.2 Noir and app/globals.css).
 // Only one chromatic hue (#c1121f) exists in the application, restricted to [!] and [✗].
 var (
-	ColorBG      = lipgloss.CompleteColor{TrueColor: "#0a0a09", ANSI256: "232", ANSI: "0"}
-	ColorSurface = lipgloss.CompleteColor{TrueColor: "#131313", ANSI256: "233", ANSI: "0"}
-	ColorText    = lipgloss.CompleteColor{TrueColor: "#e9e7e1", ANSI256: "255", ANSI: "15"}
-	ColorMuted   = lipgloss.CompleteColor{TrueColor: "#8b887f", ANSI256: "245", ANSI: "8"}
-	ColorAccent  = lipgloss.CompleteColor{TrueColor: CrimsonHex, ANSI256: "160", ANSI: "1"}
+	ColorBG     = lipgloss.CompleteColor{TrueColor: "#0a0a09", ANSI256: "232", ANSI: "0"}
+	ColorText   = lipgloss.CompleteColor{TrueColor: "#e9e7e1", ANSI256: "255", ANSI: "15"}
+	ColorMuted  = lipgloss.CompleteColor{TrueColor: "#8b887f", ANSI256: "245", ANSI: "8"}
+	ColorAccent = lipgloss.CompleteColor{TrueColor: CrimsonHex, ANSI256: "160", ANSI: "1"}
 )
 
-type silentEnviron struct{}
-
-func (silentEnviron) Environ() []string   { return nil }
-func (silentEnviron) Getenv(string) string { return "" }
-
-// NewPureRenderer builds a Lip Gloss renderer with a fixed colour profile and no environment or TTY probing.
-func NewPureRenderer(profile termenv.Profile) *lipgloss.Renderer {
-	r := lipgloss.NewRenderer(
-		io.Discard,
-		termenv.WithEnvironment(silentEnviron{}),
-		termenv.WithProfile(profile),
-		termenv.WithTTY(false),
-	)
-	r.SetColorProfile(profile)
+// NewPureRenderer provides a deterministic renderer for models without a terminal renderer.
+func NewPureRenderer() *lipgloss.Renderer {
+	// TrueColor is the zero color profile in the pinned Lip Gloss version.
+	const trueColorProfile = 0
+	r := &lipgloss.Renderer{}
+	r.SetColorProfile(trueColorProfile)
 	r.SetHasDarkBackground(true)
 	return r
 }
@@ -54,7 +43,7 @@ type Styles struct {
 // NewStyles returns a Styles set backed by r (or a pure TrueColor renderer when r is nil).
 func NewStyles(r *lipgloss.Renderer) Styles {
 	if r == nil {
-		r = NewPureRenderer(termenv.TrueColor)
+		r = NewPureRenderer()
 	}
 	return Styles{r: r}
 }
@@ -74,14 +63,10 @@ func IsCrimsonColor(c lipgloss.TerminalColor) bool {
 	return false
 }
 
-// RowStyle returns the Lip Gloss style for a Focus List row or Dossier line given its status prefix and surface state.
+// RowStyle returns the Lip Gloss style for a Focus List row or Dossier line given its status prefix.
 // Crimson (#c1121f) is applied strictly to [!] and [✗].
-func (s Styles) RowStyle(prefix string, surface bool) lipgloss.Style {
-	bg := ColorBG
-	if surface {
-		bg = ColorSurface
-	}
-	st := s.r.NewStyle().Background(bg)
+func (s Styles) RowStyle(prefix string) lipgloss.Style {
+	st := s.r.NewStyle().Background(ColorBG)
 	switch prefix {
 	case PrefixDecide, PrefixFail:
 		return st.Foreground(ColorAccent).Bold(true)
@@ -98,7 +83,7 @@ func (s Styles) CursorStyle(prefix string) lipgloss.Style {
 	if isUrgentPrefix(prefix) {
 		fg = ColorAccent
 	}
-	return s.r.NewStyle().Foreground(fg).Background(ColorSurface).Bold(isUrgentPrefix(prefix))
+	return s.r.NewStyle().Foreground(fg).Background(ColorBG).Bold(isUrgentPrefix(prefix))
 }
 
 func (s Styles) MastheadStyle() lipgloss.Style {

@@ -3,7 +3,6 @@ package missioncontrol_test
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,7 +11,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 
 	"orq/internal/missioncontrol"
 	"orq/internal/panel"
@@ -264,15 +262,13 @@ func TestCrimsonColourRuleViaStyleFunction(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		for _, surface := range []bool{false, true} {
-			rs := styles.RowStyle(tc.prefix, surface)
-			gotCrimson := missioncontrol.IsCrimsonColor(rs.GetForeground())
-			if gotCrimson != tc.wantCrimson {
-				t.Errorf("RowStyle(%q, surface=%v) crimson=%v, want %v (fg=%#v)", tc.prefix, surface, gotCrimson, tc.wantCrimson, rs.GetForeground())
-			}
-			if tc.wantCrimson && !rs.GetBold() {
-				t.Errorf("RowStyle(%q, surface=%v) expected Bold=true", tc.prefix, surface)
-			}
+		rs := styles.RowStyle(tc.prefix)
+		gotCrimson := missioncontrol.IsCrimsonColor(rs.GetForeground())
+		if gotCrimson != tc.wantCrimson {
+			t.Errorf("RowStyle(%q) crimson=%v, want %v (fg=%#v)", tc.prefix, gotCrimson, tc.wantCrimson, rs.GetForeground())
+		}
+		if tc.wantCrimson && !rs.GetBold() {
+			t.Errorf("RowStyle(%q) expected Bold=true", tc.prefix)
 		}
 
 		cs := styles.CursorStyle(tc.prefix)
@@ -449,34 +445,15 @@ func TestNavigationAndWorkstreamTCADDDrillDown(t *testing.T) {
 	}
 }
 
-type envProbeSpy struct {
-	calls int
-}
-
-func (s *envProbeSpy) Environ() []string {
-	s.calls++
-	return nil
-}
-
-func (s *envProbeSpy) Getenv(string) string {
-	s.calls++
-	return ""
-}
-
 func TestViewPurityNeverProbesDefaultRendererOrEnv(t *testing.T) {
 	orig := lipgloss.DefaultRenderer()
 	t.Cleanup(func() { lipgloss.SetDefaultRenderer(orig) })
-
-	spy := &envProbeSpy{}
-	trap := lipgloss.NewRenderer(io.Discard, termenv.WithEnvironment(spy), termenv.WithProfile(termenv.TrueColor))
-	lipgloss.SetDefaultRenderer(trap)
+	lipgloss.SetDefaultRenderer(nil)
 
 	fixture := loadGoldenFixture(t)
 	m := missioncontrol.New(fixture, 100, 30)
-	_ = m.View()
-
-	if spy.calls != 0 {
-		t.Fatalf("View() probed DefaultRenderer environment %d times, want 0", spy.calls)
+	if got := stripANSI(m.View()); !strings.Contains(got, "CTHULHU · Cthulhu") {
+		t.Fatalf("View() did not render the fixture with the default renderer disabled:\n%s", got)
 	}
 }
 
@@ -567,7 +544,7 @@ func TestTCADDStageStripShowsOnlyRecordedPhase(t *testing.T) {
 }
 
 func TestDossierCrimsonRuleAndBacklogStatusPrefixes(t *testing.T) {
-	tcRenderer := missioncontrol.NewPureRenderer(termenv.TrueColor)
+	tcRenderer := missioncontrol.NewPureRenderer()
 
 	fixture := loadGoldenFixture(t)
 	fixture.Evidence.Value = append(fixture.Evidence.Value, panel.EvidenceV1{

@@ -217,7 +217,7 @@ func (m Model) renderMasthead(w, h int) []StyledLine {
 	liveDetail, liveNull := formatAgentsNames(m.snapshot.Resources.LiveAgents)
 	feedTail := "read-only"
 	if m.lastErr != nil {
-		feedTail = m.lastErr.Error()
+		feedTail = "refresh error: " + m.lastErr.Error()
 	}
 	feedFull := "FEED  panel.Snapshot v1 · live: " + liveDetail + " · " + feedTail
 	if lipgloss.Width(feedFull) <= avail || !liveNull {
@@ -304,14 +304,14 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 			msg := PrefixUnknown + " " + formatUnknown(m.snapshot.Decisions.Source)
 			for _, part := range splitPreservingUnknown(msg, contentBudget, w >= 20) {
 				lines = append(lines, bodyLine{
-					line:   m.styleRowLine(false, false, PrefixUnknown, part+"  ", w),
+					line:   m.styleRowLine(false, PrefixUnknown, part+"  ", w),
 					rowIdx: -1,
 				})
 			}
 		} else {
 			msg := PrefixPass + " none (" + nonEmptySource(m.snapshot.Decisions.Source) + ")"
 			lines = append(lines, bodyLine{
-				line:   m.styleRowLine(false, false, PrefixPass, padCell(msg, contentBudget)+"  ", w),
+				line:   m.styleRowLine(false, PrefixPass, padCell(msg, contentBudget)+"  ", w),
 				rowIdx: -1,
 			})
 		}
@@ -372,7 +372,7 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 			inner := joinLeftRight(ir.row.Cells[0].Text, ir.row.Cells[1].Text, contentBudget) + "  "
 			selected := ir.idx == m.cursor
 			lines = append(lines, bodyLine{
-				line:   m.styleRowLine(selected, selected, ir.row.Prefix, inner, w),
+				line:   m.styleRowLine(selected, ir.row.Prefix, inner, w),
 				rowIdx: ir.idx,
 			})
 		} else {
@@ -397,7 +397,7 @@ func (m Model) renderRowBodyLines(idx int, row Row, baseWidths, donorOrder []int
 			flat = strings.Join(parts, "  ")
 		}
 		return []bodyLine{{
-			line:   m.styleRowLine(selected, selected, row.Prefix, flat, w),
+			line:   m.styleRowLine(selected, row.Prefix, flat, w),
 			rowIdx: idx,
 		}}
 	}
@@ -408,7 +408,7 @@ func (m Model) renderRowBodyLines(idx int, row Row, baseWidths, donorOrder []int
 		out := make([]bodyLine, 0, len(parts))
 		for i, p := range parts {
 			out = append(out, bodyLine{
-				line:   m.styleRowLine(selected, selected && i == 0, row.Prefix, padCell(p, contentBudget)+"  ", w),
+				line:   m.styleRowLine(selected && i == 0, row.Prefix, padCell(p, contentBudget)+"  ", w),
 				rowIdx: idx,
 			})
 		}
@@ -419,7 +419,7 @@ func (m Model) renderRowBodyLines(idx int, row Row, baseWidths, donorOrder []int
 	out := make([]bodyLine, 0, len(formatted))
 	for i, content := range formatted {
 		out = append(out, bodyLine{
-			line:   m.styleRowLine(selected, selected && i == 0, row.Prefix, content+"  ", w),
+			line:   m.styleRowLine(selected && i == 0, row.Prefix, content+"  ", w),
 			rowIdx: idx,
 		})
 	}
@@ -587,8 +587,8 @@ func (m Model) renderFocusListViewport(w, bodyHeight int) []StyledLine {
 	return out
 }
 
-func (m Model) styleRowLine(selected, showCursor bool, prefix, content string, w int) StyledLine {
-	rs := m.styles.RowStyle(prefix, selected)
+func (m Model) styleRowLine(showCursor bool, prefix, content string, w int) StyledLine {
+	rs := m.styles.RowStyle(prefix)
 	if w <= 0 {
 		return StyledLine{}
 	}
@@ -667,7 +667,7 @@ func (m Model) renderFooter(w, h int) []StyledLine {
 	}
 	focusStyle := m.styles.FooterValueStyle()
 	if isUrgentPrefix(focusPrefix) {
-		focusStyle = m.styles.RowStyle(focusPrefix, false)
+		focusStyle = m.styles.RowStyle(focusPrefix)
 	}
 	focusLine := m.formatFooterBarLine(focusStyle, "FOCUS   ", focusText, w)
 
@@ -767,7 +767,7 @@ func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
 		} else if len(m.snapshot.Evidence.Value) == 0 || row.Index < 0 || row.Index >= len(m.snapshot.Evidence.Value) {
 			add("", "· VERIFICATION EVIDENCE DOSSIER")
 			add("", "")
-			add(PrefixActive, fmt.Sprintf("Evidence  %s unknown (%s)", PrefixActive, nonEmptySource(m.snapshot.Evidence.Source)))
+			add(PrefixActive, fmt.Sprintf("Evidence  %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.Evidence.Source)))
 		} else {
 			ev := m.snapshot.Evidence.Value[row.Index]
 			p, vd := formatDossierStatus(ev.Verdict)
@@ -822,7 +822,7 @@ func (m Model) renderDrillDown(w, bodyHeight int, row Row) []StyledLine {
 		idx := start + i
 		if idx < len(items) {
 			item := items[idx]
-			st := m.styles.RowStyle(item.prefix, true)
+			st := m.styles.RowStyle(item.prefix)
 			if w < 5 {
 				out = append(out, singleSpanLine(st, strings.TrimSpace(item.text), w))
 			} else {
@@ -830,14 +830,14 @@ func (m Model) renderDrillDown(w, bodyHeight int, row Row) []StyledLine {
 				out = append(out, singleSpanLine(st, plain, w))
 			}
 		} else {
-			out = append(out, singleSpanLine(m.styles.RowStyle("", true), "", w))
+			out = append(out, singleSpanLine(m.styles.RowStyle(""), "", w))
 		}
 	}
 	return out
 }
 
 func formatTCADDStrip() string {
-	return "T·C·A·D·D   T·Translate · C·Context · A·Analyze · D·Develop · [✓] D·Doc&Demo"
+	return "T·C·A·D·D   T·Translate · C·Context · A·Analyze · D·Develop · D·Doc&Demo"
 }
 
 func relatedBacklogItems(backlog panel.BacklogV1, wsID string) []dossierItem {

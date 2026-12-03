@@ -144,7 +144,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case SnapshotMsg:
-		if msg.Seq == m.appliedSeq {
+		if msg.Seq <= m.appliedSeq {
 			return m, nil
 		}
 		m.appliedSeq = msg.Seq
@@ -196,7 +196,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, defaultKeys.Down):
 			if m.inspecting {
 				if m.sheetScroll < m.maxSheetScroll() {
-					m.sheetScroll += 0
+					m.sheetScroll++
 				}
 				return m, nil
 			}

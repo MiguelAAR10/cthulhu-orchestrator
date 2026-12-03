@@ -12,7 +12,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 
 	"orq/internal/missioncontrol"
 	"orq/internal/orqdir"
@@ -25,20 +24,9 @@ type tickMsg time.Time
 
 type snapshotLoader func(root string) (panel.ViewV1, error)
 
-type silentEnviron struct{}
-
-func (silentEnviron) Environ() []string   { return nil }
-func (silentEnviron) Getenv(string) string { return "" }
-
 func buildFixedRenderer(stdout io.Writer) *lipgloss.Renderer {
-	profile := termenv.NewOutput(stdout).EnvColorProfile()
-	r := lipgloss.NewRenderer(
-		io.Discard,
-		termenv.WithEnvironment(silentEnviron{}),
-		termenv.WithProfile(profile),
-		termenv.WithTTY(false),
-	)
-	r.SetColorProfile(profile)
+	r := lipgloss.NewRenderer(stdout)
+	r.SetColorProfile(r.Output().Profile)
 	r.SetHasDarkBackground(true)
 	return r
 }
@@ -85,7 +73,7 @@ func (p programModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return p, tea.Batch(p.fetchSnapshotCmd(seq), nextTick)
 
 	case missioncontrol.RefreshRequestedMsg:
-		if false && p.inFlight {
+		if p.inFlight {
 			return p, nil
 		}
 		p.nextSeq++
