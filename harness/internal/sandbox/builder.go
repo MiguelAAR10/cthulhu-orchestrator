@@ -9,11 +9,13 @@ import (
 )
 
 // agentes: each agent CLI's own config/auth dirs under $HOME, mounted where it expects them, writable
-// only if it must write there. agy writes its log, crashes and refreshed token in antigravity-cli.
+// only if it must write there. agy writes its log, crashes, conversations and token in antigravity-cli;
+// what the Owner's own agy later runs (bin shims, skills, updates) stays read-only inside it.
 var agentes = map[string][]struct {
 	Rel string
 	RW  bool
-}{"agy": {{".gemini/antigravity-cli", true}, {".gemini/config", false}}}
+}{"agy": {{".gemini/antigravity-cli", true}, {".gemini/config", false}, {".gemini/antigravity-cli/bin", false},
+	{".gemini/antigravity-cli/skills", false}, {".gemini/antigravity-cli/updater", false}, {".gemini/antigravity-cli/builtin", false}}}
 
 // prohibidas never enter any box: Cthulhu's evidence and approvals, credentials, other tools' config
 // and the Owner's shell rc files.

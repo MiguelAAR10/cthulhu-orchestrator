@@ -15,7 +15,7 @@ func hostBuilder(t *testing.T) (h host, clon, tickets string) {
 	h, tmp := hostFalso(t)
 	h.Sensibles = append(h.Sensibles, prohibidas(h.Home)...)
 	for _, d := range []string{"cthulhu-evidence/examen", "cthulhu-evidence/verificaciones", ".ssh", ".config/gh", "bin",
-		".gemini/antigravity-cli", ".gemini/config", ".local/bin", "worktrees/c/tickets"} {
+		".gemini/antigravity-cli/bin", ".gemini/config", ".local/bin", "worktrees/c/tickets"} {
 		mkdir(t, filepath.Join(h.Home, d))
 	}
 	for _, f := range []string{".zshrc", ".bashrc", ".local/bin/agy", ".gemini/oauth_creds.json"} {
@@ -51,10 +51,14 @@ func TestBuilderSinRutasProhibidas(t *testing.T) {
 	}
 	for _, want := range [][3]string{{"--bind", clon, clon}, {"--bind", cli, cli},
 		{"--ro-bind", filepath.Join(h.Home, ".gemini", "config"), filepath.Join(h.Home, ".gemini", "config")},
+		{"--ro-bind", filepath.Join(cli, "bin"), filepath.Join(cli, "bin")},
 		{"--ro-bind", filepath.Join(h.Home, ".local", "bin"), filepath.Join(h.Home, ".local", "bin")}} {
 		if par(a, want[0], want[1], want[2]) < 0 {
 			t.Errorf("missing %v: %v", want, a)
 		}
+	}
+	if par(a, "--bind", cli, cli) > par(a, "--ro-bind", filepath.Join(cli, "bin"), filepath.Join(cli, "bin")) {
+		t.Errorf("agy's bin shims are read-only over its writable dir: %v", a)
 	}
 	if !slices.Contains(a, "--share-net") {
 		t.Errorf("the model is remote: the builder needs network: %v", a)
