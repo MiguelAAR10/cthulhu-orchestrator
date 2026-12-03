@@ -144,7 +144,7 @@ fi
 guion_clon='o=$1
 git rev-parse --verify -q "HEAD^{commit}" > "$o/head" 2>/dev/null || exit 3
 git symbolic-ref --short -q HEAD > "$o/rama" 2>/dev/null
-git status --porcelain --untracked-files=normal > "$o/sucio" 2>&1
+git status --porcelain --untracked-files=normal > "$o/sucio" 2> "$o/sucio.err"; echo $? > "$o/sucio.rc"
 git bundle create "$o/entrega.bundle" HEAD > "$o/bundle.log" 2>&1 || exit 4'
 caja --ro "$wt" "${ro_git[@]}" --rw "$tmp/clon" --cwd "$wt" -- \
 	env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_OPTIONAL_LOCKS=0 LANG=C.UTF-8 \
@@ -184,6 +184,10 @@ rama=$(leer "$tmp/clon/rama" 300 | head -n 1 | LC_ALL=C tr -cd 'A-Za-z0-9._/-' |
 [ -n "$rama" ] || rama="detached"
 rama_arch=${rama//\//-}
 sucio=$(leer "$tmp/clon/sucio" 65536 | limpio)
+status_rc=$(leer "$tmp/clon/sucio.rc" 16 | limpio | tr -dc 0-9)
+# What the clone's git wrote to stderr in the box. A clean clone's git status is quiet: noise there
+# is config of the clone running something (a hook, an fsmonitor), so it fails on its own row.
+ruido=$(leer "$tmp/clon/sucio.err" 65536 | limpio)
 
 raiz=${VERIFICAR_SALIDA:-$HOME/cthulhu-evidence/verificaciones}
 out="$raiz/$(date +%F)-$rama_arch-$corto"
@@ -196,7 +200,9 @@ echo "verificar-entrega: $rama $corto -> $out"
 # The tree, as the clone's git answered inside the box. A dirty tree is a failure: the receipt is for
 # HEAD, and uncommitted work is not in it.
 arbol=0
-[ -z "$sucio" ] || arbol=1
+[ -z "$sucio" ] && [ "$status_rc" = 0 ] || arbol=1
+quieto=0
+[ -z "$ruido" ] || quieto=1
 
 # The base, from the trusted repo: the verifier's repo borrows its objects, read-only.
 bsha=$(git -C "$repo" rev-parse --verify -q "$base^{commit}" 2>/dev/null) || bsha=""
@@ -430,7 +436,7 @@ fi
 
 # 4. The receipt.
 total=0
-for rc in $arbol $clon $vet $test $build $corpus_rc $render_rc; do [ "$rc" -eq 0 ] || total=1; done
+for rc in $arbol $quieto $clon $vet $test $build $corpus_rc $render_rc; do [ "$rc" -eq 0 ] || total=1; done
 veredicto=PASS
 [ $total -eq 0 ] || veredicto=FAIL
 marca() { if [ "$1" -eq 0 ]; then echo pass; else echo "**FAIL**"; fi; }
@@ -462,7 +468,8 @@ commits=$(printf '%s\n' "$commits" | limpio)
 	echo "## Checks"
 	echo "| Step | Result | Detail |"
 	echo "|---|---|---|"
-	echo "| Clean tree | $(marca $arbol) | $( [ $arbol -eq 0 ] && echo 'nothing uncommitted' || printf '%s' "$sucio" | head -5 | tr '\n' ' ' ) |"
+	echo "| Clean tree | $(marca $arbol) | $( if [ $arbol -eq 0 ]; then echo 'nothing uncommitted'; elif [ "$status_rc" != 0 ]; then echo "git status in the box: exit ${status_rc:-none}"; else printf '%s' "$sucio" | head -5 | tr '\n' ' '; fi ) |"
+	echo "| Clone's git quiet | $(marca $quieto) | $( [ $quieto -eq 0 ] && echo 'git status wrote nothing to stderr in the box' || { printf 'the clone'"'"'s git wrote to stderr in the box (its config may run commands: fsmonitor, hooks): '; printf '%s' "$ruido" | head -4 | tr '\n' ' ' | tr '|' '/' | head -c 600; } ) |"
 	echo "| Delivery taken as data | $(marca $clon) | \`git bundle\` of HEAD made in a box (clone read-only, no network), verified and fetched with fsck into a fresh repo; checkout $corto |"
 	echo "| go vet ./... | $(marca $vet) | go vet: exit $vet |"
 	echo "| go test -count=1 ./... | $(marca $test) | go test: exit $test · packages: $pk_ok ok, $pk_fail failed, $pk_sin with no test files · $n_fallidos failed test(s) |"
