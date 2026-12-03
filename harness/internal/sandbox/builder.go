@@ -8,14 +8,19 @@ import (
 	"strings"
 )
 
-// agentes: each agent CLI's own config/auth dirs under $HOME, mounted where it expects them, writable
-// only if it must write there. agy writes its log, crashes, conversations and token in antigravity-cli;
-// what the Owner's own agy later runs (bin shims, skills, updates) stays read-only inside it.
-var agentes = map[string][]struct {
-	Rel string
-	RW  bool
-}{"agy": {{".gemini/antigravity-cli", true}, {".gemini/config", false}, {".gemini/antigravity-cli/bin", false},
-	{".gemini/antigravity-cli/skills", false}, {".gemini/antigravity-cli/updater", false}, {".gemini/antigravity-cli/builtin", false}}}
+// agentes: each agent CLI's own profile, a folder of PerfilAgy (or its like) mounted read-write where the
+// agent expects its state under $HOME. Never the Owner's own config: agy's live state holds his
+// conversations, brain/ and settings of other projects (Atena's condition 2).
+var agentes = map[string][]struct{ Rel, Destino string }{
+	"agy": {{"antigravity-cli", ".gemini/antigravity-cli"}, {"config", ".gemini/config"}},
+}
+
+// PerfilAgy is the builder-only agy profile: made by `orq2 builder perfil`, holding only what agy's
+// auth needs and, then, the builders' own agy state. agy hardcodes $HOME/.gemini, so the box mounts
+// it there.
+func PerfilAgy(home string) string {
+	return filepath.Join(home, ".local", "share", "cthulhu", "agy-builder")
+}
 
 // prohibidas never enter any box: Cthulhu's evidence and approvals, credentials, other tools' config
 // and the Owner's shell rc files.
@@ -54,15 +59,11 @@ func specBuilder(home, clon, tickets, agente string, ro []string) (Spec, error) 
 	clon = filepath.Clean(clon)
 	s := Spec{RW: []string{clon}, RO: ro, Cwd: clon, Net: true, HomeRO: true}
 	for _, d := range agentes[agente] {
-		p := filepath.Join(home, d.Rel)
-		if _, err := os.Stat(p); err != nil {
-			continue
+		p := filepath.Join(PerfilAgy(home), d.Rel)
+		if fi, err := os.Stat(p); err != nil || !fi.IsDir() {
+			return Spec{}, fmt.Errorf("sandbox: builder: no builder profile for %s (%s is missing); make it with `orq2 builder perfil %s`. The Owner's own state is never mounted", agente, p, agente)
 		}
-		if d.RW {
-			s.RW = append(s.RW, p)
-		} else {
-			s.RO = append(s.RO, p)
-		}
+		s.EnHome = append(s.EnHome, Vinculo{p, filepath.Join(home, d.Destino)})
 	}
 	if tickets != "" {
 		s.Vinculos = []Vinculo{{tickets, filepath.Join(clon, "tickets")}}

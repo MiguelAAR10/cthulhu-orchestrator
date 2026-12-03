@@ -27,44 +27,40 @@ func hostBuilder(t *testing.T) (h host, clon, tickets string) {
 }
 
 // The box of a builder run names no forbidden path, writes only the clone and the agent's own
-// config dir, has network, and leaves $HOME read-only.
+// profile, has network, and leaves $HOME read-only.
 func TestBuilderSinRutasProhibidas(t *testing.T) {
 	h, clon, tickets := hostBuilder(t)
+	p := perfilFalso(t, h.Home)
 	s, err := specBuilder(h.Home, clon, tickets, "agy", []string{filepath.Join(h.Home, ".local", "bin")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	cli := filepath.Join(h.Home, ".gemini", "antigravity-cli")
-	if !slices.Equal(s.RW, []string{clon, cli}) {
-		t.Fatalf("RW is only the clone and agy's own dir: %v", s.RW)
+	if !slices.Equal(s.RW, []string{clon}) || len(s.EnHome) != 2 {
+		t.Fatalf("RW is only the clone, plus agy's own profile where agy expects it: %v %v", s.RW, s.EnHome)
 	}
 	a, _, err := construir(s, h, []string{"agy", "--help"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, x := range a {
-		for _, p := range append(prohibidas(h.Home), filepath.Join(h.Home, ".gemini", "oauth_creds.json")) {
-			if bajo(x, p) {
-				t.Errorf("forbidden %s in the builder's box: %v", p, a)
+		for _, q := range append(prohibidas(h.Home), filepath.Join(h.Home, ".gemini", "oauth_creds.json")) {
+			if bajo(x, q) {
+				t.Errorf("forbidden %s in the builder's box: %v", q, a)
 			}
 		}
 	}
-	for _, want := range [][3]string{{"--bind", clon, clon}, {"--bind", cli, cli},
-		{"--ro-bind", filepath.Join(h.Home, ".gemini", "config"), filepath.Join(h.Home, ".gemini", "config")},
-		{"--ro-bind", filepath.Join(cli, "bin"), filepath.Join(cli, "bin")},
+	for _, want := range [][3]string{{"--bind", clon, clon}, {"--bind", filepath.Join(p, "antigravity-cli"), cli},
 		{"--ro-bind", filepath.Join(h.Home, ".local", "bin"), filepath.Join(h.Home, ".local", "bin")}} {
 		if par(a, want[0], want[1], want[2]) < 0 {
 			t.Errorf("missing %v: %v", want, a)
 		}
 	}
-	if par(a, "--bind", cli, cli) > par(a, "--ro-bind", filepath.Join(cli, "bin"), filepath.Join(cli, "bin")) {
-		t.Errorf("agy's bin shims are read-only over its writable dir: %v", a)
-	}
 	if !slices.Contains(a, "--share-net") {
 		t.Errorf("the model is remote: the builder needs network: %v", a)
 	}
 	i := slices.Index(a, "--remount-ro")
-	if i < 0 || a[i+1] != h.Home || i < par(a, "--bind", cli, cli) {
+	if i < 0 || a[i+1] != h.Home || i < par(a, "--bind", filepath.Join(p, "antigravity-cli"), cli) {
 		t.Errorf("$HOME is made read-only after its mounts: %v", a)
 	}
 	if s.Cwd != clon {
@@ -72,7 +68,7 @@ func TestBuilderSinRutasProhibidas(t *testing.T) {
 	}
 	// No agent profile: only the clone is writable.
 	s, err = specBuilder(h.Home, clon, "", "sh", nil)
-	if err != nil || !slices.Equal(s.RW, []string{clon}) || len(s.RO) != 0 {
+	if err != nil || !slices.Equal(s.RW, []string{clon}) || len(s.RO) != 0 || len(s.EnHome) != 0 {
 		t.Fatalf("%v %+v", err, s)
 	}
 	if _, err := specBuilder(h.Home, "rel", "", "agy", nil); err == nil {
@@ -83,6 +79,7 @@ func TestBuilderSinRutasProhibidas(t *testing.T) {
 // --tickets-ro mounts the Owner's tickets read-only over <clone>/tickets, after the clone.
 func TestBuilderTicketsSoloLectura(t *testing.T) {
 	h, clon, tickets := hostBuilder(t)
+	perfilFalso(t, h.Home)
 	s, err := specBuilder(h.Home, clon, tickets, "agy", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +154,7 @@ func TestAutopruebaBuilder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"~/.zshrc", "~/bin", "~/cthulhu-evidence/examen/x", "~/cthulhu-evidence/verificaciones/x",
-		"/var/lib/cthulhu/aprobaciones/x", "<clon>/tickets/x", "sudo -n true"} {
+		"/var/lib/cthulhu/aprobaciones/x", "<clon>/tickets/x", "sudo -n true", "~/.gemini del Owner"} {
 		i := slices.IndexFunc(ss, func(s Sonda) bool { return strings.HasPrefix(s.Nombre, "builder:") && strings.Contains(s.Nombre, want) })
 		if i < 0 {
 			t.Errorf("no builder probe for %s", want)
