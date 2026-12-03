@@ -68,11 +68,7 @@ func worktreeFalso(t *testing.T) (string, string) {
 }
 
 func TestVerificarEntregaCapturaElExitDelBinario(t *testing.T) {
-	for _, h := range []string{"bash", "git", "go"} {
-		if _, err := exec.LookPath(h); err != nil {
-			t.Skipf("%s not on PATH", h)
-		}
-	}
+	requisitosVerificar(t)
 	wt, sha := worktreeFalso(t)
 	tmp := t.TempDir()
 	corpus := filepath.Join(tmp, "corpus")
@@ -144,11 +140,7 @@ func TestVerificarEntregaLlamadaErronea(t *testing.T) {
 // whether the delivery's own copy (the one TestCorpus runs inside go test) is the same tree, and lists
 // every corpus file and corpus.tsv row the delivery changed against its base (Atena, condition 3).
 func TestVerificarEntregaNombraElCorpus(t *testing.T) {
-	for _, h := range []string{"bash", "git", "go"} {
-		if _, err := exec.LookPath(h); err != nil {
-			t.Skipf("%s not on PATH", h)
-		}
-	}
+	requisitosVerificar(t)
 	wt, _ := worktreeFalso(t)
 	git := []string{"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	gitOK := func(args ...string) string {
@@ -171,12 +163,17 @@ func TestVerificarEntregaNombraElCorpus(t *testing.T) {
 	gitOK("add", ".")
 	gitOK("commit", "-q", "-m", "the delivery changes the corpus")
 	arbol := gitOK("rev-parse", "HEAD:harness/testdata/corpus")
+	// --base is resolved in a trusted repo, never in the delivery: here, a mirror of the fixture.
+	confianza := filepath.Join(t.TempDir(), "confianza.git")
+	if out, code := ejecutar(t, wt, nil, "git", "clone", "-q", "--mirror", wt, confianza); code != 0 {
+		t.Fatalf("git clone --mirror: %s", out)
+	}
 
 	script := filepath.Join(repoRaiz(t), "scripts/verificar-entrega.sh")
 	recibo := func(base string) string {
 		t.Helper()
 		salida := filepath.Join(t.TempDir(), "verificaciones")
-		env := []string{"VERIFICAR_SALIDA=" + salida, "VERIFICAR_CORPUS=" + dir}
+		env := []string{"VERIFICAR_SALIDA=" + salida, "VERIFICAR_CORPUS=" + dir, "VERIFICAR_REPO=" + confianza}
 		out, code := ejecutar(t, t.TempDir(), env, "bash", script, wt, "--base", base)
 		if code != 1 {
 			t.Fatalf("--base %s: exit %d, want 1 (the fake orq fails)\n%s", base, code, out)
