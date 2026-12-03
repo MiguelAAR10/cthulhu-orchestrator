@@ -130,6 +130,12 @@ func correrCaso(ctx context.Context, bin, corpus, dir string, c casoCorpus) (str
 		s := sandbox.Spec{RO: []string{filepath.Dir(bin), corpus}, RW: []string{dir}, Cwd: dir, Env: map[string]string{
 			"LANG": "C.UTF-8", "ORQ_STATE": filepath.Join(dir, ".estado"), "ORQ_LIMITS": filepath.Join(dir, ".limits.json"),
 			"ORQ_WORKTREES": filepath.Join(dir, ".wt"), "ORQ_CONFIG": filepath.Join(dir, ".config.json"), "ORQ_SIN_DOC": "1"}}
+		if i == 2 {
+			// Only the canvas call may produce the page: drop whatever an earlier call left there.
+			if err := os.RemoveAll(pagina); err != nil {
+				return "", err
+			}
+		}
 		cmd, err := sandbox.Command(ctx, s, append([]string{bin}, argv...)...)
 		if err != nil {
 			return "", err
