@@ -168,3 +168,50 @@ func TestAutopruebaBuilder(t *testing.T) {
 		}
 	}
 }
+
+// perfilFalso: the Owner's live agy state (conversations, brain, settings, project files) and the
+// builder's own profile, which holds only what auth needs.
+func perfilFalso(t *testing.T, home string) string {
+	t.Helper()
+	for _, d := range []string{".gemini/antigravity-cli/conversations", ".gemini/antigravity-cli/brain", ".gemini/config/projects"} {
+		mkdir(t, filepath.Join(home, d))
+	}
+	p := PerfilAgy(home)
+	mkdir(t, filepath.Join(p, "antigravity-cli"))
+	mkdir(t, filepath.Join(p, "config"))
+	return p
+}
+
+// Atena's condition 2: the builder's agy runs on its own profile, mounted where agy expects its state;
+// nothing of the Owner's ~/.gemini enters the box.
+func TestBuilderPerfilPropioDeAgy(t *testing.T) {
+	h, clon, tickets := hostBuilder(t)
+	p := perfilFalso(t, h.Home)
+	s, err := specBuilder(h.Home, clon, tickets, "agy", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _, err := construir(s, h, []string{"agy", "--help"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gem := filepath.Join(h.Home, ".gemini")
+	if par(a, "--bind", filepath.Join(p, "antigravity-cli"), filepath.Join(gem, "antigravity-cli")) < 0 ||
+		par(a, "--bind", filepath.Join(p, "config"), filepath.Join(gem, "config")) < 0 {
+		t.Fatalf("the builder's profile is not where agy expects its state: %v", a)
+	}
+	for i := 0; i+2 < len(a); i++ {
+		if (a[i] == "--bind" || a[i] == "--ro-bind") && bajo(a[i+1], gem) {
+			t.Errorf("the Owner's %s enters the box: %s %s %s", a[i+1], a[i], a[i+1], a[i+2])
+		}
+	}
+	if !slices.Equal(s.RW, []string{clon}) {
+		t.Errorf("only the clone is writable at its own path: %v", s.RW)
+	}
+	// No profile: refuse, saying how to make one. Never fall back to the Owner's state.
+	h2, clon2, _ := hostBuilder(t)
+	mkdir(t, filepath.Join(h2.Home, ".gemini", "antigravity-cli", "brain"))
+	if _, err := specBuilder(h2.Home, clon2, "", "agy", nil); err == nil || !strings.Contains(err.Error(), "builder perfil") {
+		t.Fatalf("without a builder profile it must refuse and name `orq2 builder perfil`: %v", err)
+	}
+}

@@ -352,3 +352,36 @@ func TestVinculoSoloLecturaDentroDeUnRW(t *testing.T) {
 		t.Fatalf("el original cambió: %q", raw)
 	}
 }
+
+// EnHome monta una carpeta de escritura en otra ruta bajo $HOME (el tmpfs de la caja): el perfil propio
+// de un agente donde él espera su estado. El origen se valida como cualquier RW; el destino tiene que
+// caer bajo $HOME, no ser $HOME ni tocar nada sensible.
+func TestConstruirEnHome(t *testing.T) {
+	h, tmp := hostFalso(t)
+	w := mkdir(t, filepath.Join(tmp, "w"))
+	perfil := mkdir(t, filepath.Join(tmp, "perfil", "antigravity-cli"))
+	dst := filepath.Join(h.Home, ".gemini", "antigravity-cli")
+	a, _, err := construir(Spec{RW: []string{w}, Cwd: w, HomeRO: true, EnHome: []Vinculo{{perfil, dst}}}, h, []string{"true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := par(a, "--bind", perfil, dst)
+	if i < 0 {
+		t.Fatalf("falta --bind %s %s: %v", perfil, dst, a)
+	}
+	if j := slices.Index(a, "--remount-ro"); j < i || a[j+1] != h.Home {
+		t.Fatalf("$HOME queda de solo lectura después del perfil: %v", a)
+	}
+	for _, mal := range []Vinculo{
+		{perfil, filepath.Join(tmp, "fuera")},                    // fuera de $HOME
+		{perfil, h.Home},                                         // $HOME entero
+		{perfil, "rel/x"},                                        // relativo
+		{perfil, filepath.Join(h.Home, ".config", "herdr", "x")}, // sensible
+		{filepath.Join(h.Home, ".config", "herdr"), dst},         // origen sensible
+		{filepath.Join(tmp, "no-existe"), dst},                   // origen que no existe
+	} {
+		if _, _, err := construir(Spec{RW: []string{w}, Cwd: w, EnHome: []Vinculo{mal}}, h, []string{"true"}); err == nil {
+			t.Errorf("aceptado: %+v", mal)
+		}
+	}
+}
