@@ -16,7 +16,9 @@
 //
 // Who is told (Owner's decision, 02/12): what the Orchestrator can handle (a session dead, blocked
 // or stalled) goes to it, by a prompt in its pane; the Owner hears only what is his: sessions cut by
-// a shutdown, and the Orchestrator itself stopped or out of reach. The Owner's words name each
+// a shutdown, and the Orchestrator itself stopped or out of reach. The Orchestrator closed while
+// nothing is pending (no other record, no unhandled line in vida-orq-pendientes.md) ended normally:
+// the Owner is not told (Owner's correction, 02/12 night). The Owner's words name each
 // session by what it does for him (ParaOwner) and end in one action; the details stay in the
 // English reports.
 //
@@ -71,6 +73,7 @@ const (
 	DestinoOrquestador = "orchestrator"
 	DestinoArchivo     = "orchestrator's pending file only (it is blocked; Herdr refuses a prompt)"
 	DestinoOwner       = "owner"
+	DestinoNadie       = "nobody (the Orchestrator ended normally: nothing pending)"
 )
 
 // Registro is one session that should be alive.
@@ -279,13 +282,14 @@ const (
 
 // The Owner's texts (Spanish, at most two sentences, one action sequence). An Orchestrator that is
 // not running takes 2 or 3 steps to bring back (open a pane, start Claude, «retoma»): a one-step
-// relaunch is not built here. "10 minutos" is Umbral.
+// relaunch is not built here. "10 minutos" is Umbral. A stall is not a confirmed block (the
+// Orchestrator may be thinking): its action is conditional ("Si sigue igual, abre Herdr ...").
 const (
 	accionOrquestador = "Abre Herdr y dile al Orquestador «retoma»."
 	accionSinAgente   = "Abre su pestaña en Herdr, escribe «claude» y después «retoma»."
-	accionSinPanel    = "Abre una pestaña nueva en Herdr dentro de la carpeta de Cthulhu, escribe «claude» y después «retoma»."
+	accionSinPanel    = "Abre una pestaña nueva en Herdr en la carpeta cthulhu-orchestrator, escribe «claude» y después «retoma»."
 
-	TextoOrquestadorAtascado  = "El Orquestador lleva más de 10 minutos sin avanzar. Abre Herdr y escríbele «retoma» en su pestaña."
+	TextoOrquestadorAtascado  = "El Orquestador lleva más de 10 minutos sin actividad visible; puede estar pensando o detenido. Si sigue igual, abre Herdr y escríbele «retoma» en su pestaña."
 	TextoOrquestadorBloqueado = "El Orquestador espera tu respuesta desde hace más de 10 minutos. Abre Herdr y contesta lo que pregunta en su pestaña."
 	TextoOrquestadorSinAgente = "El Orquestador se cerró. " + accionSinAgente
 	TextoOrquestadorSinPanel  = "El Orquestador se cerró junto con su pestaña. " + accionSinPanel
@@ -634,6 +638,10 @@ func celda(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, "|
 //   - stall: Herdr says working and the transcript has not moved for longer than Umbral. The record
 //     keeps the transcript time it was notified at, so only a new write and a new silence notify again.
 //
+// The Orchestrator dead with nothing pending (no other record, no unhandled line in its pending
+// file) ended normally: nobody is told, its pending file gets no line, and the watch report says so
+// in one line. Its record keeps the death as notified, so it is not reported again.
+//
 // Idle and done sessions wait for someone and are never reported. Herdr unreadable: no verdict.
 // An unreadable record is left to the boot check, which reports it.
 func Vigilar(e Entorno) ([]Hallazgo, error) {
@@ -711,20 +719,28 @@ func Vigilar(e Entorno) ([]Hallazgo, error) {
 		return nil, e.guardarTodos(vistos)
 	}
 	reporte := filepath.Join(e.Raiz, ReporteAtascos)
-	if err := escribirAtomico(reporte, []byte(reporteAtascos(ahora, hallazgos))); err != nil {
-		return hallazgos, err
-	}
-	linea := lineaOrquestador(hallazgos, reporte, filepath.Join(e.Raiz, PendientesOrq))
-	// Kept for the Orchestrator as well as prompted: a notice it cannot take now is not lost.
-	if err := e.anotarOrquestador(ahora, linea); err != nil {
-		return hallazgos, err
-	}
-	destino, err := e.entregar(vs, hallazgos, linea)
-	if err != nil {
-		if errG := e.guardarTodos(vistos); errG != nil {
-			return hallazgos, errG
+	var destino string
+	if e.terminoNormal(vs, hallazgos) {
+		destino = DestinoNadie
+		if err := escribirAtomico(reporte, []byte(reporteAtascos(ahora, hallazgos)+finNormal)); err != nil {
+			return hallazgos, err
 		}
-		return hallazgos, fmt.Errorf("nobody was notified; the next pass tries again: %w", err)
+	} else {
+		if err := escribirAtomico(reporte, []byte(reporteAtascos(ahora, hallazgos))); err != nil {
+			return hallazgos, err
+		}
+		linea := lineaOrquestador(hallazgos, reporte, filepath.Join(e.Raiz, PendientesOrq))
+		// Kept for the Orchestrator as well as prompted: a notice it cannot take now is not lost.
+		if err := e.anotarOrquestador(ahora, linea); err != nil {
+			return hallazgos, err
+		}
+		destino, err = e.entregar(vs, hallazgos, linea)
+		if err != nil {
+			if errG := e.guardarTodos(vistos); errG != nil {
+				return hallazgos, errG
+			}
+			return hallazgos, fmt.Errorf("nobody was notified; the next pass tries again: %w", err)
+		}
 	}
 	for i := range hallazgos {
 		hallazgos[i].Destino = destino
@@ -746,6 +762,42 @@ func Vigilar(e Entorno) ([]Hallazgo, error) {
 	return hallazgos, e.guardarTodos(resto)
 }
 
+// finNormal is the watch report's line when the Orchestrator ended normally.
+const finNormal = "\nThe Orchestrator ended normally: nothing pending (no other record, no unhandled line in " + PendientesOrq + "); the Owner was not told.\n"
+
+// terminoNormal: the pass found only the Orchestrator dead (pane gone or no agent), no other record
+// exists, and its pending file holds no unhandled line. Called with the lock held, before this
+// pass's line is added to the pending file.
+func (e Entorno) terminoNormal(vs []Vista, hs []Hallazgo) bool {
+	if len(hs) != 1 || hs[0].Registro.Nombre != NombreOrquestador || hs[0].Tipo != TipoCaida {
+		return false
+	}
+	for _, v := range vs {
+		if v.Registro.Nombre != NombreOrquestador { // unreadable records count: they are pending too
+			return false
+		}
+	}
+	return !e.lineaPendiente()
+}
+
+// lineaPendiente: the Orchestrator's pending file holds a notice line ("- ...") not yet deleted. A
+// file that cannot be read counts as pending, so the Owner is told rather than not.
+func (e Entorno) lineaPendiente() bool {
+	raw, err := os.ReadFile(filepath.Join(e.Raiz, PendientesOrq))
+	if errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	if err != nil {
+		return true
+	}
+	for _, l := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "- ") {
+			return true
+		}
+	}
+	return false
+}
+
 func (e Entorno) guardarTodos(rs []Registro) error {
 	for _, r := range rs {
 		if err := e.guardar(r); err != nil {
@@ -757,7 +809,8 @@ func (e Entorno) guardarTodos(rs []Registro) error {
 
 // entregar gives the pass's notice to whoever it belongs to (Owner's decision, 02/12):
 //   - the Orchestrator itself is dead, blocked or stalled: the Owner, with the action for that
-//     state; the other findings wait in the Orchestrator's pending file;
+//     state; the other findings wait in the Orchestrator's pending file (dead with nothing pending
+//     never reaches here: Vigilar's terminoNormal);
 //   - no record named orquestador, its pane gone or without an agent: the Owner, with the step that
 //     brings the Orchestrator back;
 //   - the Orchestrator is blocked: Herdr refuses a prompt, so the pending file only (its own block,
