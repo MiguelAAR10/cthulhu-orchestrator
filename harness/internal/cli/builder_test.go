@@ -17,9 +17,20 @@ func TestParseBuilderRun(t *testing.T) {
 	if clon != "/c" || tickets != "/t" || !slices.Equal(argv, []string{"agy", "--clone", "x"}) {
 		t.Fatalf("%q %q %v", clon, tickets, argv)
 	}
-	clon, tickets, _, err = parseBuilderRun([]string{"--clone", "rel", "--", "true"})
+	clon, tickets, _, err = parseBuilderRun([]string{"--clone", "rel", "--sin-tickets", "--", "true"})
 	if err != nil || !filepath.IsAbs(clon) || tickets != "" {
-		t.Fatalf("a relative clone becomes absolute; tickets are optional: %q %q %v", clon, tickets, err)
+		t.Fatalf("a relative clone becomes absolute; --sin-tickets means no tickets bind: %q %q %v", clon, tickets, err)
+	}
+	// The launcher always protects tickets (Atena's condition 4): without --tickets-ro it refuses,
+	// unless --sin-tickets says the repo has none; both at once are a contradiction.
+	for _, mal := range [][]string{{"--clone", "/c", "--", "true"}, {"--clone", "/c", "--tickets-ro", "/t", "--sin-tickets", "--", "true"},
+		{"--clone", "/c", "--sin-tickets=x", "--", "true"}} {
+		if _, _, _, err := parseBuilderRun(mal); err == nil {
+			t.Errorf("must fail: %v", mal)
+		}
+	}
+	if _, _, _, err := parseBuilderRun([]string{"--clone", "/c", "--", "true"}); err == nil || !strings.Contains(err.Error(), "--tickets-ro") {
+		t.Errorf("the refusal names --tickets-ro: %v", err)
 	}
 	for _, mal := range [][]string{{"--", "true"}, {"--clone", "/c"}, {"--clone", "/c", "--"}, {"--clone"},
 		{"--clone", "/c", "--rw", "/x", "--", "true"}, {"--clone", "/c", "--red", "--", "true"}} {
@@ -47,5 +58,20 @@ func TestBuilderRunEscribeSoloElClon(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(tickets, "x")); err == nil {
 		t.Fatal("the builder wrote in the Owner's tickets")
+	}
+}
+
+// Without --tickets-ro or --sin-tickets nothing runs: the box is never opened.
+func TestBuilderRunSinTicketsSeNiega(t *testing.T) {
+	clon := t.TempDir()
+	var out, errb bytes.Buffer
+	if code := runBuilder([]string{"run", "--clone", clon, "--", "sh", "-c", "echo hola > hello.txt"}, nil, &out, &errb); code == 0 {
+		t.Fatalf("ran without --tickets-ro: %s", out.String())
+	}
+	if _, err := os.Stat(filepath.Join(clon, "hello.txt")); err == nil {
+		t.Fatal("the command ran")
+	}
+	if !strings.Contains(errb.String(), "--tickets-ro") || !strings.Contains(errb.String(), "--sin-tickets") {
+		t.Fatalf("the refusal says what to pass: %s", errb.String())
 	}
 }
