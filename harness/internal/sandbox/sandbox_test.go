@@ -249,9 +249,8 @@ func TestAutoprueba(t *testing.T) {
 
 func TestCommandDentroYFuera(t *testing.T) {
 	exigeBwrap(t)
-	if Dentro() {
-		t.Fatal("la prueba no debería correr dentro de una caja")
-	}
+	// Corre igual en el host y dentro de una caja (verificar-entrega corre las pruebas en una): lo que
+	// prueba es la caja anidada que abre Command.
 	w := t.TempDir()
 	cmd, err := Command(context.Background(), Spec{RW: []string{w}, Cwd: w}, "sh", "-c", `test -c /run/orq/sandbox && pwd > salida && exit 7`)
 	if err != nil {

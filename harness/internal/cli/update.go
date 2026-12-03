@@ -99,12 +99,16 @@ func runUpdate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return updateInstalar(c, stdin, stdout, stderr)
 }
 
+// enCaja says whether this process runs inside a box. A variable so the tests of update's logic run
+// the same on the host and in the verifier's exam box, and one test proves the refusal inside.
+var enCaja = sandbox.Dentro
+
 // soloOwner refuses anything that is not the Owner at a terminal.
 func soloOwner(stdin io.Reader) error {
 	if rol := os.Getenv("ORQ_ROL"); rol != "" {
 		return fmt.Errorf("es del Owner; este panel es de %s. Córrelo en la terminal del Owner, fuera de los paneles de agentes", rol)
 	}
-	if sandbox.Dentro() {
+	if enCaja() {
 		return errors.New("es del Owner; no corre dentro de la caja")
 	}
 	if cwd, err := os.Getwd(); err != nil || gate.IsWorker(cwd) {
@@ -136,7 +140,7 @@ func runRegistrarPuerta(c app.ConfUpdate, args []string, stdout, stderr io.Write
 		fmt.Fprintf(stderr, "orq2 update --registrar: es del Owner o del orquestador que integra; este panel es de %s\n", rol)
 		return 1
 	}
-	if sandbox.Dentro() {
+	if enCaja() {
 		fmt.Fprintln(stderr, "orq2 update --registrar: no corre dentro de la caja")
 		return 1
 	}
