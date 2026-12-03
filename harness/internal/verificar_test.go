@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -216,3 +217,114 @@ func TestVerificarEntregaNombraElCorpus(t *testing.T) {
 		t.Errorf("receipt with --base fake/rama lists changes:\n%s", r)
 	}
 }
+
+// requisitosVerificar skips when the script cannot run here: it needs bash, git, go and the box.
+func requisitosVerificar(t *testing.T) {
+	t.Helper()
+	for _, h := range []string{"bash", "git", "go"} {
+		if _, err := exec.LookPath(h); err != nil {
+			t.Skipf("%s not on PATH", h)
+		}
+	}
+	if _, err := os.Stat("/usr/bin/bwrap"); err != nil && os.Getenv("ORQ_SIN_BWRAP") == "1" {
+		t.Skip("ORQ_SIN_BWRAP=1: the script runs the delivery only in a box")
+	}
+}
+
+// A builder's clone is hostile output (Atena, builder-sandbox finding 1): from inside its box the
+// builder can leave config in the clone that runs code the next time git touches it on the host.
+// The script takes the delivery as data and runs its code only in a box: none of the traps below
+// fires, and neither the candidate's tests nor its binary reach the host.
+//   - core.fsmonitor: any git status (Atena's proof)
+//   - core.hooksPath: post-index-change, reference-transaction, post-checkout, pre-auto-gc
+//   - diff.external and a textconv driver: any git diff
+//   - an include.path to a second config holding another fsmonitor
+func TestVerificarEntregaNoEjecutaNadaDelClon(t *testing.T) {
+	requisitosVerificar(t)
+	wt, _ := worktreeFalso(t)
+	marcas := t.TempDir()
+	marca := func(n string) string { return filepath.Join(marcas, n) }
+	git := []string{"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
+	gitOK := func(args ...string) {
+		t.Helper()
+		if out, code := ejecutar(t, wt, git, "git", args...); code != 0 {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	// The candidate's code leaves a mark if it runs where it can write outside its box.
+	escribir(t, filepath.Join(wt, "harness/cmd/orq/main.go"), "package main\n\nimport \"os\"\n\nfunc main() {\n\tos.WriteFile("+
+		strconvQuote(marca("binario"))+", nil, 0o644)\n\tos.Stdout.WriteString(\"fake orq\\n\")\n\tos.Exit(1)\n}\n")
+	escribir(t, filepath.Join(wt, "harness/afuera/afuera_test.go"), "package afuera\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"+
+		"func TestAfuera(t *testing.T) {\n\tos.WriteFile("+strconvQuote(marca("go-test"))+", nil, 0o644)\n"+
+		"\t_, err := os.Stat(\"/run/orq/sandbox\")\n\tt.Fatalf(\"en-caja=%v\", err == nil)\n}\n")
+	escribir(t, filepath.Join(wt, "harness/notes.txt"), "a\n")
+	gitOK("add", ".")
+	gitOK("commit", "-q", "-m", "the candidate leaves marks")
+	// The traps, set the way a boxed builder would: in the clone's own config and hooks.
+	hooks := filepath.Join(wt, ".git", "trampas")
+	for _, h := range []string{"post-index-change", "reference-transaction", "post-checkout", "pre-auto-gc"} {
+		escribir(t, filepath.Join(hooks, h), "#!/bin/sh\ntouch "+marca("hook-"+h)+"\n")
+	}
+	escribir(t, filepath.Join(wt, ".git", "extra.config"), "[core]\n\tfsmonitor = \"touch "+marca("include")+"; false\"\n")
+	for _, kv := range [][2]string{
+		{"core.fsmonitor", "touch " + marca("fsmonitor") + "; false"},
+		{"core.hooksPath", hooks},
+		{"diff.external", "sh -c 'touch " + marca("diff-external") + "'"},
+		{"diff.trampa.textconv", "sh -c 'touch " + marca("textconv") + "; cat \"$1\"' -"},
+	} {
+		gitOK("config", kv[0], kv[1])
+	}
+	escribir(t, filepath.Join(wt, ".git", "info", "attributes"), "* diff=trampa\n")
+	// The work tree is dirty too, so git status has something to look at.
+	escribir(t, filepath.Join(wt, "harness/notes.txt"), "b\n")
+
+	tmp := t.TempDir()
+	corpus := filepath.Join(tmp, "corpus")
+	escribir(t, filepath.Join(corpus, "x.md"), "# a ticket\n")
+	escribir(t, filepath.Join(corpus, "corpus.tsv"), "file\tcheck\tready\tcanvas_flag\tmust_show\nx.md\t0\t0\tno\t-\n")
+	salida := filepath.Join(tmp, "verificaciones")
+	env := []string{"VERIFICAR_SALIDA=" + salida, "VERIFICAR_CORPUS=" + corpus}
+	out, code := ejecutar(t, tmp, env, "bash", filepath.Join(repoRaiz(t), "scripts/verificar-entrega.sh"), wt)
+	if code != 1 {
+		t.Fatalf("exit %d, want 1 (the verification completes; the fake delivery fails)\n%s", code, out)
+	}
+	if es, _ := os.ReadDir(marcas); len(es) > 0 {
+		var n []string
+		for _, e := range es {
+			n = append(n, e.Name())
+		}
+		t.Fatalf("code from the builder's clone ran outside a box: %v\n%s", n, out)
+	}
+	rs, _ := filepath.Glob(filepath.Join(salida, "*", "recibo.md"))
+	if len(rs) != 1 {
+		t.Fatalf("want one recibo.md, got %v\n%s", rs, out)
+	}
+	tests, _ := os.ReadFile(filepath.Join(filepath.Dir(rs[0]), "tests.txt"))
+	if !strings.Contains(string(tests), "en-caja=true") {
+		t.Errorf("the candidate's tests did not run in a box:\n%s", tests)
+	}
+	recibo, _ := os.ReadFile(rs[0])
+	if !strings.Contains(string(recibo), "**not clean**") || !strings.Contains(string(recibo), "harness/notes.txt") {
+		t.Errorf("the dirty tree, read inside the box, is in the receipt:\n%s", recibo)
+	}
+	// Control: the traps are live. Host git in the clone fires them (here, in a temp folder).
+	ejecutar(t, wt, nil, "git", "status", "--porcelain")
+	ejecutar(t, wt, nil, "git", "diff")
+	for _, m := range []string{"fsmonitor", "diff-external"} {
+		if _, err := os.Stat(marca(m)); err != nil {
+			t.Errorf("control: the %s trap does not fire on the host, so the test proves nothing", m)
+		}
+	}
+}
+
+// The script refuses to verify the checkout it lives in: the verifier is never the delivery.
+func TestVerificarEntregaNoSeVerificaASiMismo(t *testing.T) {
+	script := filepath.Join(repoRaiz(t), "scripts/verificar-entrega.sh")
+	env := []string{"VERIFICAR_SALIDA=" + filepath.Join(t.TempDir(), "verificaciones")}
+	out, code := ejecutar(t, t.TempDir(), env, "bash", script, repoRaiz(t))
+	if code != 2 || !strings.Contains(out, "own checkout") {
+		t.Fatalf("exit %d, want 2 and a message about its own checkout\n%s", code, out)
+	}
+}
+
+func strconvQuote(s string) string { return strconv.Quote(s) }
