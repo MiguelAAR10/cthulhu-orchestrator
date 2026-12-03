@@ -143,6 +143,55 @@ func TestBuilderPerfilAgy(t *testing.T) {
 	}
 }
 
+// The profile's antigravity-cli folder is mounted read-write in every builder's box, so a builder can
+// plant links there: the refresh must never write or chmod through them (Codex, builder.go:108). The
+// planted temp name and the token's own name both point at a host file; after the refresh the host
+// file is untouched and the token is a regular 0600 file.
+func TestBuilderPerfilAgyNoSigueEnlaces(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	token := []byte("SECRETO-token-de-prueba")
+	escribirT(t, filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"), token)
+	var out, errb bytes.Buffer
+	if code := runBuilder([]string{"perfil", "agy"}, nil, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	victimas := t.TempDir()
+	dir := filepath.Join(home, ".local", "share", "cthulhu", "agy-builder", "antigravity-cli")
+	dst := filepath.Join(dir, "antigravity-oauth-token")
+	for _, n := range []string{"tmp", "token"} {
+		v := filepath.Join(victimas, n)
+		if err := os.WriteFile(v, []byte("del host"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		os.Chmod(v, 0o644)
+	}
+	os.Remove(dst)
+	for enlace, v := range map[string]string{dst + ".tmp": "tmp", dst: "token"} {
+		if err := os.Symlink(filepath.Join(victimas, v), enlace); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code := runBuilder([]string{"perfil", "agy"}, nil, &out, &errb); code != 0 {
+		t.Fatalf("refresh with planted links: exit %d: %s", code, errb.String())
+	}
+	for _, n := range []string{"tmp", "token"} {
+		v := filepath.Join(victimas, n)
+		raw, _ := os.ReadFile(v)
+		fi, _ := os.Stat(v)
+		if string(raw) != "del host" || fi.Mode().Perm() != 0o644 {
+			t.Errorf("the refresh wrote or chmodded through a planted link: %s now %q mode %v", n, raw, fi.Mode().Perm())
+		}
+	}
+	fi, err := os.Lstat(dst)
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("the token must be a regular 0600 file: %v %v", fi, err)
+	}
+	if raw, _ := os.ReadFile(dst); !bytes.Equal(raw, token) {
+		t.Fatalf("token: %q", raw)
+	}
+}
+
 func escribirT(t *testing.T, p string, b []byte) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
