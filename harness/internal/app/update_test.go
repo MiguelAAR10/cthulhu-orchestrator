@@ -49,6 +49,13 @@ func TestRevisarEntornoUpdate(t *testing.T) {
 
 // H1: git and go run with a pinned PATH and without the variables that redirect git.
 func TestSanearEntornoUpdate(t *testing.T) {
+	// Restore the Git environment after exercising the process-wide sanitizer.
+	for _, entry := range os.Environ() {
+		key, value, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "GIT_") {
+			t.Setenv(key, value)
+		}
+	}
 	t.Setenv("PATH", "/malo/bin:/usr/bin")
 	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_GLOBAL", "GIT_EXEC_PATH", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG_COUNT"} {
 		t.Setenv(k, "/malo")

@@ -4,11 +4,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"orq/internal/testgit"
 )
 
 // Las pruebas nunca leen la configuración real del usuario: ORQ_CONFIG apunta a un archivo que no existe.
 // They also run from a temp directory outside any repository.
 func TestMain(m *testing.M) {
+	testgit.DisableMaintenance()
 	dir, err := os.MkdirTemp("", "orq-cli-test-")
 	if err != nil {
 		panic(err)

@@ -21,9 +21,11 @@ import (
 	"orq/internal/sysinfo"
 	"orq/internal/terminal"
 	"orq/internal/terminal/fake"
+	"orq/internal/testgit"
 )
 
 func TestMain(m *testing.M) {
+	testgit.DisableMaintenance()
 	dir, err := os.MkdirTemp("", "orq-app-test-")
 	if err != nil {
 		panic(err)
