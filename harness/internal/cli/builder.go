@@ -10,7 +10,7 @@ import (
 	"orq/internal/sandbox"
 )
 
-const usoBuilder = "uso: orq builder run --clone DIR [--tickets-ro DIR] -- CMD ARGS...\n"
+const usoBuilder = "uso: orq builder run --clone DIR (--tickets-ro DIR | --sin-tickets) -- CMD ARGS...\n"
 
 // runBuilder runs a builder (agy) in its box: see sandbox.Builder.
 func runBuilder(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -35,14 +35,28 @@ func runBuilder(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 1
 }
 
+// parseBuilderRun requires --tickets-ro DIR, or --sin-tickets for a repo with no tickets. The safer
+// default is to refuse: a builder run without the bind would leave <clone>/tickets writable, and a
+// forgotten flag must not be the way that happens (Atena's condition 4).
 func parseBuilderRun(args []string) (clon, tickets string, argv []string, err error) {
+	sinTickets := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
 			if clon == "" || i+1 >= len(args) {
 				return "", "", nil, errors.New("--clone DIR and a command after -- are required")
 			}
+			switch {
+			case tickets != "" && sinTickets:
+				return "", "", nil, errors.New("--tickets-ro and --sin-tickets contradict each other")
+			case tickets == "" && !sinTickets:
+				return "", "", nil, errors.New("--tickets-ro DIR (the Owner's tickets, mounted read-only on the clone's tickets/) is required; pass --sin-tickets only for a repo with no tickets")
+			}
 			return clon, tickets, args[i+1:], nil
+		}
+		if a == "--sin-tickets" {
+			sinTickets = true
+			continue
 		}
 		nombre, v, conIgual := strings.Cut(a, "=")
 		if nombre != "--clone" && nombre != "--tickets-ro" {

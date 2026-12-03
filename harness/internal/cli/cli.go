@@ -49,9 +49,12 @@ func uso() string {
 }
 
 // usoBuilderOrq2 is the usage of `orq2 builder run`, shown only under orq2.
-const usoBuilderOrq2 = `  orq2 builder run --clone DIR [--tickets-ro DIR] -- CMD ARGS...
+const usoBuilderOrq2 = `  orq2 builder run --clone DIR (--tickets-ro DIR | --sin-tickets) -- CMD ARGS...
                                  a builder (agy) in bubblewrap: writes only DIR and its own config, network on,
                                  $HOME read-only; --tickets-ro mounts the Owner's tickets read-only on DIR/tickets
+                                 and is required (--sin-tickets only for a repo with none). orq ticket check
+                                 --ready reads the Owner's copy, never DIR/tickets; the delivery leaves DIR only
+                                 through scripts/verificar-entrega.sh, run from the Orchestrator's checkout
 `
 
 // usoUpdateOrq2 is the usage of `orq2 update`, shown only under orq2: orq's usage is 1.0.0's.
