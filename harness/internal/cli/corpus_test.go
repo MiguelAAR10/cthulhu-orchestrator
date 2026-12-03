@@ -17,9 +17,6 @@ import (
 // do today. Every row runs through the same code paths as `orq ticket check`, `orq ticket check
 // --ready` and `orq ticket canvas`. A new attack is one file plus one row; see scripts/README-verificar.md.
 
-// marcaSuelto is the box the page opens with when it holds text it could not place ("no supo ubicar").
-const marcaSuelto = `<div class="suelto">`
-
 type filaCorpus struct {
 	linea      int
 	archivo    string

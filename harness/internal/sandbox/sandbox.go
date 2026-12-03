@@ -38,6 +38,9 @@ type Spec struct {
 	Red      Red    // RedProxy: own netns, out only through the proxy socket
 	Proxy    string // with RedProxy: the outside dir holding the proxy socket, mounted at DirRed
 	HomeRO   bool   // $HOME (tmpfs) read-only once its mounts are made: a builder writes only its mounts
+	// EnHome mounts Origen read-write at Destino, a path under $HOME (the box's tmpfs): an agent's own
+	// profile where the agent expects its state (agy: ~/.gemini/...), never the Owner's.
+	EnHome []Vinculo
 }
 
 // Vinculo es un montaje de solo lectura de Origen en Destino.
@@ -211,6 +214,25 @@ func validar(p string, rw bool, h host) (montaje, error) {
 	return montaje{src: real, dst: p, rw: rw}, nil
 }
 
+// enHome valida un montaje de EnHome: el origen como cualquier RW, el destino bajo $HOME, nunca $HOME
+// entero ni algo sensible.
+func enHome(v Vinculo, h host) (montaje, error) {
+	m, err := validar(v.Origen, true, h)
+	if err != nil {
+		return montaje{}, err
+	}
+	dst := filepath.Clean(v.Destino)
+	if !filepath.IsAbs(v.Destino) || dst == h.Home || !bajo(dst, h.Home) {
+		return montaje{}, fmt.Errorf("sandbox: %s debe montarse en una ruta bajo $HOME, no en %q", v.Origen, v.Destino)
+	}
+	for _, x := range h.Sensibles {
+		if bajo(dst, x) || bajo(x, dst) {
+			return montaje{}, fmt.Errorf("sandbox: el destino %s toca %s, que no puede entrar en la caja", dst, x)
+		}
+	}
+	return montaje{src: m.src, dst: dst, rw: true}, nil
+}
+
 // construir devuelve los argumentos de bwrap y el entorno con que arranca.
 func construir(s Spec, h host, argv []string) ([]string, []string, error) {
 	if len(argv) == 0 {
@@ -241,6 +263,13 @@ func construir(s Spec, h host, argv []string) ([]string, []string, error) {
 	ms = append(ms, rm...)
 	if s.Net && h.Resolv != "" {
 		ms = append(ms, montaje{src: h.Resolv, dst: h.Resolv})
+	}
+	for _, v := range s.EnHome {
+		m, err := enHome(v, h)
+		if err != nil {
+			return nil, nil, err
+		}
+		ms = append(ms, m)
 	}
 	// Un vínculo solo puede caer dentro de algo que el Spec ya dio como escribible: no tapa rutas del sistema.
 	for _, v := range s.Vinculos {

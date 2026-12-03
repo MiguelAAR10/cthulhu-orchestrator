@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -17,6 +16,7 @@ import (
 
 const usoSandbox = `uso: orq sandbox selftest
      orq sandbox exec [--rw DIR]... [--ro DIR]... [--red] [--cwd DIR] -- CMD ARGS...
+     orq sandbox corpus --bin BIN --corpus DIR --out FILE
 `
 
 func runSandbox(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -29,6 +29,8 @@ func runSandbox(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runSandboxSelftest(stdout, stderr)
 	case "exec":
 		return runSandboxExec(args[1:], stdin, stdout, stderr)
+	case "corpus":
+		return runSandboxCorpus(args[1:], stdout, stderr)
 	default:
 		fmt.Fprint(stderr, usoSandbox)
 		return 1
@@ -155,18 +157,10 @@ func correrEnCaja(s sandbox.Spec, argv []string, stdin io.Reader, stdout, stderr
 		return 1
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
-	err = cmd.Run()
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
-		return 0
-	case errors.As(err, &ee):
-		if st, ok := ee.Sys().(syscall.WaitStatus); ok && st.Signaled() {
-			return 128 + int(st.Signal())
-		}
-		return ee.ExitCode()
-	default:
+	code, err := codigoSalida(cmd.Run())
+	if err != nil {
 		fmt.Fprintf(stderr, "orq: sandbox: %v\n", err)
 		return 1
 	}
+	return code
 }

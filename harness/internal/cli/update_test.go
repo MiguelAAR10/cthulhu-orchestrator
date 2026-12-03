@@ -105,6 +105,10 @@ chmod 755 "$out"
 	viejo := esTerminal
 	esTerminal = func(io.Reader) bool { return true }
 	t.Cleanup(func() { esTerminal = viejo })
+	// The fixture is the host's world; the box is an input, tested in TestUpdateNoCorreEnLaCaja.
+	vieja := enCaja
+	enCaja = func() bool { return false }
+	t.Cleanup(func() { enCaja = vieja })
 	return f
 }
 
@@ -681,4 +685,17 @@ func TestUpdateVolverDiceQueRestauraYSeDeshace(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(f.bin, "orq2")); !bytes.Equal(got, nuevo) {
 		t.Fatalf("second --volver did not bring the newer binary back:\n%s", got)
 	}
+}
+
+// Inside a box neither `update` nor `update --registrar` runs, even for the Owner at a terminal.
+func TestUpdateNoCorreEnLaCaja(t *testing.T) {
+	f := nuevoFixUpdate(t)
+	f.registrar(t, f.punta)
+	enCaja = func() bool { return true }
+	for _, args := range [][]string{{"update"}, {"update", "--registrar", f.punta, "--revisor", "x", "--veredicto", app.VeredictoSinHigh, "--ci-exit", "0", "--ci-log", "x"}} {
+		if _, errs, code := runIn(t, args...); code == 0 || !strings.Contains(errs, "dentro de la caja") {
+			t.Fatalf("%v inside a box: %d %s", args, code, errs)
+		}
+	}
+	f.binIntacto(t)
 }
