@@ -1,0 +1,2 @@
+{"nn": "07", "intento": 1, "titulo": "Landing del edificio", "resultado": "aceptado", "abierto": "2026-11-17T09:00:00Z", "cerrado": "2026-11-17T10:10:00Z", "ruta": "slice"}
+{"nn": "08", "intento": 2, "titulo": "Bot de horarios", "resultado": "rechazado", "motivo": "no era lo pedido", "abierto": "2026-11-16T09:00:00Z", "cerrado": "2026-11-16T15:00:00Z", "ruta": "fix"}

@@ -1,0 +1,16 @@
+{"ts":"2026-11-20T02:28:35.411Z","op":"04b01ed18e09","tipo":"lanzamiento","paso":"intento","actor":"orquestador-ai-agent-realstate","datos":{"cwd":"/home/miguel/projects/MiguelAR10-Builder/AI-Edge-Runners/products/real-estate/AI-Agent-RealState","kind":"claude"}}
+{"ts":"2026-11-20T02:28:35.444Z","op":"04b01ed18e09","tipo":"lanzamiento","paso":"panel","actor":"orquestador-ai-agent-realstate","resultado":"ok","datos":{"panel":"w4E:p2","pestana":"w4E:t2"}}
+{"ts":"2026-11-20T02:28:42.357Z","op":"04b01ed18e09","tipo":"lanzamiento","paso":"arranque","actor":"orquestador-ai-agent-realstate","resultado":"ok","datos":{"panel":"w4E:p2"}}
+{"ts":"2026-11-20T02:28:42.677Z","tipo":"lanzamiento","paso":"arranque-rol","intento":1,"actor":"orquestador-ai-agent-realstate","resultado":"ok"}
+{"ts":"2026-11-20T02:29:56.003Z","op":"5bec5c591adb","tipo":"lanzamiento","paso":"intento","actor":"planificador-ai-agent-realstate","datos":{"cwd":"/home/miguel/projects/MiguelAR10-Builder/AI-Edge-Runners/products/real-estate/AI-Agent-RealState","kind":"claude"}}
+{"ts":"2026-11-20T02:29:56.027Z","op":"5bec5c591adb","tipo":"lanzamiento","paso":"panel","actor":"planificador-ai-agent-realstate","resultado":"ok","datos":{"panel":"w4E:p3","pestana":"w4E:t3"}}
+{"ts":"2026-11-20T02:30:01.397Z","op":"5bec5c591adb","tipo":"lanzamiento","paso":"arranque","actor":"planificador-ai-agent-realstate","resultado":"ok","datos":{"panel":"w4E:p3"}}
+{"ts":"2026-11-20T02:30:01.826Z","tipo":"lanzamiento","paso":"arranque-rol","intento":1,"actor":"planificador-ai-agent-realstate","resultado":"ok"}
+{"ts":"2026-11-20T02:36:38.868Z","op":"bf3783c1854c","tipo":"lanzamiento","paso":"intento","actor":"astra-ai-agent-realstate","datos":{"cwd":"/home/miguel/projects/MiguelAR10-Builder/AI-Edge-Runners/products/real-estate/AI-Agent-RealState","kind":"claude"}}
+{"ts":"2026-11-20T02:36:38.884Z","op":"bf3783c1854c","tipo":"lanzamiento","paso":"panel","actor":"astra-ai-agent-realstate","resultado":"ok","datos":{"panel":"w4E:p5","pestana":"w4E:t3"}}
+{"ts":"2026-11-20T02:36:43.779Z","op":"bf3783c1854c","tipo":"lanzamiento","paso":"arranque","actor":"astra-ai-agent-realstate","resultado":"ok","datos":{"panel":"w4E:p5"}}
+{"ts":"2026-11-20T02:36:44.092Z","tipo":"lanzamiento","paso":"arranque-rol","intento":1,"actor":"astra-ai-agent-realstate","resultado":"ok"}
+{"ts":"2026-11-20T02:45:00.145Z","tipo":"fase","slice":"01","intento":1,"ruta":"slice","a":"IMPLEMENTANDO"}
+{"ts":"2026-11-20T02:46:02.275Z","tipo":"tarjeta","slice":"01","intento":1,"ruta":"slice","resultado":"lista"}
+{"ts": "2026-11-19T10:30:00Z", "tipo": "fase", "slice": "02", "de": "IMPLEMENTANDO", "a": "BLOQUEADO", "resultado": "ok", "detalle": "sin progreso"}
+{this line is broken

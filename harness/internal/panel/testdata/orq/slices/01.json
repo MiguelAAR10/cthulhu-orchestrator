@@ -1,0 +1,69 @@
+{
+  "nn": "01",
+  "intento": 1,
+  "fase": "IMPLEMENTANDO",
+  "titulo": "Outreach controlado 10-20 prospectos salud con preview exacto",
+  "test": "tests/test_s01_controlled_outreach.py",
+  "bundle": [
+    "tests/test_s01_controlled_outreach.py"
+  ],
+  "cmd": "PYTHONPATH=src .venv/bin/python -m pytest tests/test_s01_controlled_outreach.py -p no:cacheprovider --junitxml=.orq-reporte-s01.xml",
+  "sano": "PYTHONPATH=src .venv/bin/python -m pytest -q -p no:cacheprovider --ignore=tests/test_s01_controlled_outreach.py --ignore=tests/test_send_test_inbound.py",
+  "base": "main",
+  "sha_rojo": "139fc2f96fd046da5062228727bc4a58b4660592",
+  "rama": "slice/01",
+  "worktree": "/tmp/fixture/ai-agent-realstate-s01",
+  "procedencia": "clon",
+  "host": "fixture-host",
+  "abierto": "2026-11-20T02:44:37Z",
+  "huella": "9aa05e4dc78bdee8a88db820a41cca944fedee3f5ef3d1dd68ff49dcf9698918",
+  "salida_rojo": "FAILED tests/test_s01_controlled_outreach.py (trimmed)",
+  "reporte": ".orq-reporte-s01.xml",
+  "formato": "junit",
+  "esquema": 2,
+  "vigilados": [
+    {
+      "ruta": "pyproject.toml",
+      "blob": "a7c165772d88ed3549de5cce2814070787f639e0"
+    }
+  ],
+  "pruebas_examen": [
+    "tests.test_s01_controlled_outreach › test_launch_overview_reports_outcome_per_launched_prospect",
+    "tests.test_s01_controlled_outreach › test_preview_is_blocked_when_template_not_approved"
+  ],
+  "alcance": [
+    "src/dante_os/domain/models.py",
+    "src/dante_os/api/config.py",
+    "src/dante_os/application/interfaces.py"
+  ],
+  "tarjeta": {
+    "historia": [
+      "El Owner de Rosales elige 10-20 prospectos de salud en /admin/lanzamiento y ve la plantilla exacta de cada uno (dry run).",
+      "Confirma con LANZAR y ve por prospecto: enviado, fallido o saltado, con motivo.",
+      "Después ve el resultado por prospecto: respondió, opted out o pidió visita."
+    ],
+    "fuera": [
+      "Foto a 3D, modelo espacial, scraping o enriquecimiento nuevo, cambios al prompt del vendedor, outreach masivo y UI para gestionar plantillas.",
+      "No se consulta a Kapso el estado de aprobación: OUTREACH_TEMPLATE_APPROVED lo activa el Owner.",
+      "Sin precios en los mensajes (se reutiliza _PRICE_RE de seller/guardrails.py)."
+    ],
+    "examen": [
+      "tests/test_s01_controlled_outreach.py (pytest, JUnit, 11 tests: 10 en rojo por assertion, 1 guarda LANZAR).",
+      "App FastAPI y KapsoChannel reales, HTTP simulado: preview con texto y variables exactos; BLOCKED sin config, sin aprobar o con precio.",
+      "Más de 20 = 422; envío real bloqueado = 409; Kapso recibe type=template con las variables del preview.",
+      "Resultado sent/failed/skipped por prospecto; launched con outcome; fetch_approved con opted_out=eq.false."
+    ],
+    "zonas": [
+      "back: T1 contrato (modelos, config, interfaz del repo, tipos TS) → T2 plantilla en Kapso, T3 use case + supabase_repo + fakes, T4 API admin + deps + supervision.",
+      "front: T5 LaunchBoard (selección, preview, BLOCKED, LANZAR, resultados, outcomes); se envían exactamente los dedup_keys previsualizados.",
+      "doc: T6 HANDOFF/STATUS (variables de entorno, demo, gates humanos)."
+    ],
+    "preguntas": [
+      "Gates humanos, se muestran y no se esquivan: aprobación de la plantilla Meta en Kapso, estado del deploy a prod, login de Google del dashboard, migración de visitas 20260830090000.",
+      "\"Pidió visita\" = conversation_stage interested o enrollment visited, porque commercial_visits no está en prod. ¿Le basta al Owner para la demo?"
+    ],
+    "lista": "2026-11-20T02:46:02.275Z",
+    "aprobada": "0001-01-01T00:00:00Z"
+  },
+  "historia": "outreach"
+}

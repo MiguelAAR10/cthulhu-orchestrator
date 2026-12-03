@@ -1,0 +1,91 @@
+{
+  "slice": "01",
+  "debatido": true,
+  "tareas": [
+    {
+      "id": "T1",
+      "zona": "back",
+      "rutas": [
+        "src/dante_os/domain/models.py",
+        "src/dante_os/api/config.py"
+      ],
+      "dificultad": "baja",
+      "que": "Contract: OutreachTemplate(name,language,body,variables,approved) + optional OutreachMessage.template(+variables); LaunchItem/TemplateStatus dataclasses with the exact fields of tests/test_s01_controlled_outreach.py docstring; ApiSettings OUTREACH_TEMPLATE_NAME/LANGUAGE/BODY/VARIABLES(csv)/APPROVED from env with defaults (existing ApiSettings(**kw) callers keep working); ProspectRepository.fetch_approved(city, limit, *, dedup_keys=None); TS mirror types in dashboard/lib/launch-types.ts",
+      "estado": "hecha",
+      "worker": "worker-back-s01"
+    },
+    {
+      "id": "T2",
+      "zona": "back",
+      "rutas": [
+        "src/dante_os/infrastructure/kapso_channel.py",
+        "tests/test_kapso_template.py"
+      ],
+      "depende_de": [
+        "T1"
+      ],
+      "dificultad": "media",
+      "que": "KapsoChannel.send posts Meta type=template {name, language:{code}, components:[{type:body, parameters:[{type:text,text}...]}]} when message.template is set; text path unchanged; keeps biz_opaque_callback_data; unit test on payload",
+      "estado": "pendiente"
+    },
+    {
+      "id": "T3",
+      "zona": "back",
+      "rutas": [
+        "src/dante_os/application/outreach_use_case.py",
+        "src/dante_os/infrastructure/supabase_repo.py"
+      ],
+      "depende_de": [
+        "T1"
+      ],
+      "dificultad": "alta",
+      "que": "run_pilot(..., dedup_keys=None, template=...) returns per-item results: renders {{n}} with ordered variables from the row; template blocked if unconfigured/unapproved/missing variable or contains a price (reuse _PRICE_RE from src/dante_os/seller/guardrails.py:65, no other price module exists); selected keys fetch_approved does not return -> skipped 'no elegible', rows failing phone validation -> skipped 'telefono invalido' (no second query to explain exclusions); dry run writes/sends nothing; real send sends only ready items as template, record_send only on success, failed carries channel error; Supabase fetch_approved adds opted_out=eq.false and dedup_key=in.(...) when given; fake mirrors it",
+      "estado": "pendiente"
+    },
+    {
+      "id": "T4",
+      "zona": "back",
+      "rutas": [
+        "src/dante_os/api/routers/admin.py",
+        "src/dante_os/api/dependencies.py"
+      ],
+      "depende_de": [
+        "T1"
+      ],
+      "dificultad": "media",
+      "que": "POST /admin/api/launch accepts dedup_keys (1..20, >20 -> 422), keeps confirm=LANZAR 403, real send with blocked template -> 409 before any send, response {dry_run, template, items, attempted, sent, failed,...}; get_outreach_use_case builds the template from settings; GET /admin/api/launch adds launched[{dedup_key,name,outcome}] (opted_out > visit_requested[stage interested|enrollment visited] > replied[responded|engaged] > failed[delivery_status failed] > sent); codes against T1 contract, e2e green once T3 lands; settings must stay re-read per request (dependencies.py:54-55): never lru_cache settings nor build the template at startup",
+      "estado": "pendiente"
+    },
+    {
+      "id": "T5",
+      "zona": "front",
+      "rutas": [
+        "dashboard/components/LaunchBoard.tsx",
+        "dashboard/app/admin/lanzamiento/page.tsx"
+      ],
+      "depende_de": [
+        "T1"
+      ],
+      "dificultad": "alta",
+      "que": "/admin/lanzamiento: pick 10-20 ready prospects (checkboxes, cap 20), 'Vista previa' calls dry_run with dedup_keys and shows each prospect's exact preview_text + template name/lang, visible BLOCKED banner with reason (launch disabled), 'Lanzar' asks typed LANZAR, then per-prospect sent/failed/skipped + reason table, and a launched list with outcome badges (sent/replied/opted_out/visit_requested) linking to the lead timeline; proxies pass dedup_keys; pure logic in lib/launch-selection.ts with vitest; real send posts exactly the dedup_keys the Owner previewed (drop batch_size=20 post at LaunchBoard.tsx:176 and the queue cap at :157), so preview and send cannot drift",
+      "estado": "pendiente"
+    },
+    {
+      "id": "T6",
+      "zona": "doc",
+      "rutas": [
+        "HANDOFF.md",
+        "STATUS.md"
+      ],
+      "depende_de": [
+        "T2",
+        "T3",
+        "T4",
+        "T5"
+      ],
+      "dificultad": "baja",
+      "que": "Document OUTREACH_TEMPLATE_* env, the 3-step Owner demo, and human gates (Meta template approval in Kapso then OUTREACH_TEMPLATE_APPROVED=true, prod deploy, Google login, visits migration 20260830090000)",
+      "estado": "pendiente"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "intento": 1,
+  "test": "tests/test_x.py",
+  "bundle": [
+    "tests/test_x.py"
+  ],
+  "cmd": "pytest tests/test_x.py",
+  "base": "main",
+  "rama": "slice/05",
+  "worktree": "/tmp/fixture/wt",
+  "procedencia": "clon",
+  "host": "fixture-host",
+  "huella": "h",
+  "salida_rojo": "",
+  "esquema": 2,
+  "nn": "05",
+  "fase": "IMPLEMENTANDO",
+  "ruta": "fix",
+  "titulo": "Arreglar tilde en el saludo",
+  "sha_rojo": "eeee5555",
+  "abierto": "2026-11-20T03:00:00Z"
+}

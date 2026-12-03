@@ -1,0 +1,21 @@
+{
+  "intento": 1,
+  "test": "tests/test_x.py",
+  "bundle": [
+    "tests/test_x.py"
+  ],
+  "cmd": "pytest tests/test_x.py",
+  "base": "main",
+  "rama": "slice/04",
+  "worktree": "/tmp/fixture/wt",
+  "procedencia": "clon",
+  "host": "fixture-host",
+  "huella": "h",
+  "salida_rojo": "",
+  "esquema": 2,
+  "nn": "04",
+  "fase": "RARO",
+  "titulo": "Fase que el panel no conoce",
+  "sha_rojo": "dddd4444",
+  "abierto": "2026-11-19T09:00:00Z"
+}
