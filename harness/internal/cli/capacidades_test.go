@@ -11,15 +11,15 @@ import (
 	"orq/internal/ticket"
 )
 
-// skills/cthulhu/capacidades.json is well formed. Only a malformed file fails here: a changed
-// digest of an external skill is a warning of `orq ticket check --capacidades`, never a failure.
+// skills/cthulhu/capabilities.json is well formed. Only a malformed file fails here: a changed
+// digest of an external skill is a warning of `orq ticket check --capabilities`, never a failure.
 func TestCapacidadesJSONBienFormado(t *testing.T) {
-	cs, err := ticket.LeerCapacidades([]byte(leerFuente(t, "../../../skills/cthulhu/capacidades.json")))
+	cs, err := ticket.LeerCapacidades([]byte(leerFuente(t, "../../../skills/cthulhu/capabilities.json")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(cs) == 0 {
-		t.Fatal("capacidades.json lists no external skill")
+		t.Fatal("capabilities.json lists no external skill")
 	}
 }
 
@@ -49,7 +49,7 @@ func TestTicketCheckCapacidadesDeriva(t *testing.T) {
 	os.MkdirAll(skill, 0o755)
 	os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("v1\n"), 0o644)
 	sum := sha256.Sum256([]byte("v1\n"))
-	js := filepath.Join(dir, "capacidades.json")
+	js := filepath.Join(dir, "capabilities.json")
 	os.WriteFile(js, []byte(`{"skills":[{"name":"ext","path":"`+skill+`","origin":"someone/skills","sha256":"`+hex.EncodeToString(sum[:])+`","recorded":"2026-11-24"},
 		{"name":"gone","path":"`+filepath.Join(dir, "gone")+`","origin":"x","sha256":"`+strings.Repeat("b", 64)+`","recorded":"2026-11-24"}]}`), 0o644)
 	out, errs, code := run(t, "ticket", "check", "--capacidades", js)

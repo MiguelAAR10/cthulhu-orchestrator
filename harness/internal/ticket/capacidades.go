@@ -15,7 +15,7 @@ import (
 )
 
 // Capacidad is one external skill the entry uses and never edits, with where it came from and the
-// digest of its SKILL.md when it was recorded (skills/cthulhu/capacidades.json).
+// digest of its SKILL.md when it was recorded (skills/cthulhu/capabilities.json).
 type Capacidad struct {
 	Name     string `json:"name"`
 	Path     string `json:"path"`             // its folder (or its SKILL.md), absolute or ~/…
@@ -27,7 +27,7 @@ type Capacidad struct {
 
 var hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// LeerCapacidades parses capacidades.json. Malformed means: not JSON, an unknown field, or an entry
+// LeerCapacidades parses capabilities.json. Malformed means: not JSON, an unknown field, or an entry
 // without name, path, a 64-hex sha256 or a real recorded date. A changed digest is not malformed.
 func LeerCapacidades(raw []byte) ([]Capacidad, error) {
 	var doc struct {
