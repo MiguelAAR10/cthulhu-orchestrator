@@ -71,9 +71,9 @@ While you talk, launch **up to 3** read-only scouts (Agent tool, `run_in_backgro
 ## 6 · The interview: reused, not ours
 Cthulhu keeps only its own logic here: classification, greenfield or brownfield, ceremony, the ticket file and its check, models. The interview itself is external.
 1. Read `ceremonies.md` (next to this file) for what each ceremony needs and the ticket layout. Create `tickets/NN.md` (NN = highest number in `tickets/` + 1, two digits) from that layout with `Status` `draft`, and delete the sections the ceremony does not need. A ticket holds no HTML comment, not even guidance (that is in `ceremonies.md`): `orq ticket check` fails on each one and names its line; remove it.
-2. **Clear fix** (the five criteria hold, "right" is known): skip the interview. Ask only what `orq ticket check tickets/NN.md` says is missing, three questions or fewer.
+2. **Clear fix** (the five criteria hold, "right" is known), **or the Owner wrote the ticket**: skip the interview; one read-back (§8) replaces it and `orq2 ticket check --ready` stays the gate. A clear fix asks only what `orq ticket check tickets/NN.md` says is missing, three questions or fewer.
 3. **Slice or project: challenge the premise before the interview.** Once the scouts are back, load `$CTHULHU/criteria/product.md` and apply `~/.agents/skills/principle-attack-the-premise/SKILL.md` to the request: write the one sentence it assumes and test it against the scouts' facts. Then one message to the Owner: the real problem in one line, 2–3 options (the references' adopted patterns among them), your recommendation and its trade-offs. Every option lands in `## Trade-offs`, chosen or rejected with its reason; on a project the rejected ones also go to `docs/PRODUCT.md` §4, drafted before «aprobado» (`ceremonies.md` § Delivery chain step 3).
-4. **Relevant uncertainty** (an open product decision, an unclear "right", or a slice or project): hand the interview to Matt Pocock's `grill-with-docs`. Read `~/.agents/skills/grill-with-docs/SKILL.md` and follow it (it calls `grilling` and `domain-modeling`). Never copy it into this skill and never edit it. Before using it, run `orq ticket check --capabilities <this folder>/capabilities.json`: a warning means an external skill changed since it was recorded; re-read it, tell the Owner in one line, and go on. Where it conflicts with this skill, this skill wins:
+4. **Relevant uncertainty** (an open product decision, an unclear "right", or a slice or project the Owner did not write as a ticket): hand the interview to Matt Pocock's `grill-with-docs`. Read `~/.agents/skills/grill-with-docs/SKILL.md` and follow it (it calls `grilling` and `domain-modeling`). Never copy it into this skill and never edit it. Before using it, run `orq ticket check --capabilities <this folder>/capabilities.json`: a warning means an external skill changed since it was recorded; re-read it, tell the Owner in one line, and go on. Where it conflicts with this skill, this skill wins:
    - **Cadence:** `grilling` builds a frontier of open decisions. Take one item at a time from that frontier and ask it as one question per message, in Spanish, plain, with the scouts' facts as options; never the whole frontier in one round.
    - **Memory:** `domain-modeling` may propose glossary or ADR changes, but writes nothing without the Owner's OK: propose the change in one line, write it only after a yes. The ticket stays the handoff.
    - **Missing:** if an external skill is missing or unreadable, fall back to your own short interview (the phases of its ceremony in `ceremonies.md`, one question per message) and tell the Owner in one line that you do so.
@@ -96,20 +96,20 @@ Models are a policy, not an assignment. Run `orq models` (or `orq models --json`
 5. Any edit after approval makes it stale: put it back to `draft` until a new «aprobado».
 
 ## 9 · After «aprobado»: the delivery chain
-When `--ready` exits 0, the Orchestrator runs `ceremonies.md` § Delivery chain, steps 4–13, scaled by this table; steps 1–3 ran before «aprobado» (§5, §6.3), so check they are on record. Trust boundary: the builder (any CLI coding agent, its model chosen by the client) works only on its own branch, in its clone or worktree; the Orchestrator does every host step (push, PR, receipt, evidence, exam). You keep two jobs downstream: the verify skill, created or maintained on the host and written into the builder's workspace; and the doc diff, which the builder writes as the last commit of the deliverable's last PR (only a change found after integration is your own `docs(<NN>): …` commit). The Orchestrator never edits the docs.
+When `--ready` exits 0, the Orchestrator runs `ceremonies.md` § Delivery chain, steps 4–13, scaled by this table; steps 1–3 ran before «aprobado» (§5, §6.3), so check they are on record. Trust boundary: the builder (any CLI coding agent, its model chosen by the client) works only on its own branch, in its clone or worktree; the Orchestrator does every host step (push, PR, receipt, evidence, exam). You keep two jobs downstream: the verify skill, created or maintained on the host and written into the builder's workspace; and the doc diff, which the builder writes in the deliverable's last PR, as its own last commit or not (only a change found after integration is your own `docs(<NN>): …` commit). The Orchestrator never edits the docs.
 
 | Step | fix | slice | project |
 |---|---|---|---|
 | 1 References | — | when a product or UX decision is open | same |
 | 2 Premise, 2–3 options | — | yes (§6.3) | yes, discards to `docs/PRODUCT.md` §4 |
 | 3 Discovery docs | — | cite the ones that exist | `docs/PRODUCT.md`, `CONTEXT.md` |
-| 4 Architecture, boundary guard | module map + ≥1 guard only when it touches a boundary or adds a module | same | always: `ARCHITECTURE.md`, `CONSTRAINTS.md`, ADRs + ≥1 guard |
+| 4 Architecture, boundary guard | module map only when it touches a boundary or adds a module; a new guard only when the ticket names a forbidden import | same | always: `ARCHITECTURE.md`, `CONSTRAINTS.md`, ADRs + ≥1 guard |
 | 5 Backlog | — | — | `docs/BACKLOG.md` |
 | 6 Spec | — (the ticket is the contract) | `delivery-spec.md` | same |
-| 7 Plan, fronts, plan review | — (one task) | `plan.md` at ≥2 tasks, reviewed before any build | same |
+| 7 Plan, fronts, plan review | — (one task) | `plan.md` at ≥2 tasks; reviewed before any build when it has ≥2 fronts | same |
 | 8 Build | one builder, one PR | one builder and one PR per front; a deliverable may span stacked PRs | same |
 | 9 Receipt | builder runs the existing verify skill, or lists commands and journeys | you create or maintain the skill on the host; the builder runs it | same |
-| 10 Blind exam | — | once per deliverable, hashed, run boxed on its last PR's head | same |
+| 10 Blind exam | — | once per deliverable, hashed, run boxed on its last PR's head; a one-command, one-value acceptance needs no separate Examiner | same |
 | 11 Rubric review | Spec and Standards blocking lists, apart, on the PR: CONSTRAINTS/spec when present; otherwise the ticket contract | each PR (the plan in step 7) | same |
 | 12 Integration | always | stacked PRs in order | same |
 | 13 Close | one recap line + one lesson | recap, metrics, docs, lesson | same |

@@ -44,15 +44,16 @@ Each with options and a recommendation, so the Owner answers in one line.
 ## Sources
 Diff `<base>..<sha>` · ticket `tickets/<NN>.md` · receipt `<PR comment or evidence path>` · exam `<evidence path>` · review `<path>` · spec and plan `<paths, when they exist>`
 
-## Metrics for this slice (fill in at close; they feed the V1 pass marks in CTHULHU.md §6)
+## Metrics for this slice (fill in at close; they feed the V1 pass marks in CTHULHU.md §6; the reviewer blocks on an empty row)
 | Metric | Value | Source |
 |---|---|---|
-| Owner minutes (discovery + acceptance) | | Owner's one-line minutes |
+| **Headline:** hours from the «aprobado» commit to the merge commit (must not rise across the 3 V1 slices) | | `git log -1 --format=%cI <aprobado sha>` and `<merge sha>` |
+| Acceptance command failing on the parent of the first builder commit (else the slice does not count) | yes / no, with the output path | `git rev-parse <first builder commit>^` and the run |
+| Owner minutes: the three looks only (≤ 10) | | Owner's one-line minutes |
 | Owner's three looks: plan, receipt, riskiest hunk (`path:line`) | read / not read, each | Owner's one-line minutes |
 | What the Owner did not read | <files, hunks or checks left unread; "nothing" only if true> | Owner's one-line minutes |
 | Owner interventions | | Orchestrator log |
 | Blockers in the first review | | review file |
 | Repair rounds (builder) | | branch history |
 | Orchestrator product commits (must be 0) | | `git log --author` on the branch |
-| Cycle time (order → integration) | | etapas / git timestamps |
 | Verification receipt from the product's verify skill | yes / no | receipt path |

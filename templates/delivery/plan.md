@@ -7,8 +7,8 @@ builder per front, any CLI coding agent, its model chosen by the client (in a gi
 `orq2 builder run --clone <clone> --tickets-ro <tickets> -- agy ...`). Builders execute it task by task
 inside their clone or worktree and never change a decision silently: a new decision is added to
 §Decisions and reported. Builders only commit; the Orchestrator, on the host, pushes, opens each PR, posts
-the receipt and runs the exam. The "docs up to date" task applies Atena's doc diff as the last commit of
-the deliverable's last PR; the Orchestrator never edits docs.
+the receipt and runs the exam. The "docs up to date" task applies Atena's doc diff in the deliverable's last
+PR (as its own last commit or not); the Orchestrator never edits docs.
 Keep it short: interfaces and steps, not full code.
 -->
 # Delivery <NN> · <title> · plan
@@ -43,7 +43,7 @@ Not in the spec: taken here, reported in the final message, and carried back by 
 Tasks whose files are disjoint are separate fronts. One front = one branch = one PR = one builder, in
 parallel; nothing merges commits across fronts. Tasks sharing a file are one front, in order. A front that
 depends on another is a PR stacked on that front's branch; the stack is integrated in order. A deliverable
-may span several PRs. The "docs up to date" task is the last commit of the deliverable's last PR.
+may span several PRs. The "docs up to date" task lands in the deliverable's last PR; its own last commit is optional.
 | Front | Tasks | Branch | Stacked on | Builder and workspace |
 |---|---|---|---|---|
 | A | 1, 2 | `feat/<NN>-a-<slug>` | `<base>` | `<agent · worktree path>` |
@@ -62,14 +62,14 @@ may span several PRs. The "docs up to date" task is the last commit of the deliv
 
 ### Task <N-1>: Docs up to date
 **Files:** `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/CONSTRAINTS.md`, `CONTEXT.md`, `docs/adr/`, the delivery spec.
-- [ ] Apply Atena's doc diff: every "Changes §X" of the spec, plus §Decisions above. The builder of the deliverable's last PR commits it as that PR's last commit, so it is reviewed on its SHA.
+- [ ] Apply Atena's doc diff: every "Changes §X" of the spec, plus §Decisions above. The builder of the deliverable's last PR commits it in that PR (its own last commit is optional), so it is reviewed on its SHA.
 - [ ] Write §10 "Decisions taken while planning" in the spec from §Decisions above.
 - [ ] Commit `docs(<NN>): docs up to date with the plan`.
 
 ### Task <N>: Gate
 Per PR, on its head SHA: red test → implementation → receipt → final review → integration. The blind exam
-runs once per deliverable, on its last PR, between that receipt and that review. This plan was reviewed
-(risks only) before any builder started.
+runs once per deliverable, on its last PR, between that receipt and that review. With more than one front, this plan
+was reviewed (risks only) before any builder started; with a single front that review is optional.
 - [ ] Builder, in its workspace: focused unit, integration and e2e commands of every task, plus typecheck and lint. Record exit codes.
 - [ ] Builder, in its workspace: run `.agents/skills/verify-<product>/SKILL.md` on the final commit; receipt to `.cthulhu/receipt.md`, never committed.
 - [ ] Orchestrator, on the host: fetch the branch (boxed builder) or take it from the worktree, push it, open the PR, put the receipt in its body, copy it to `<evidence>/<product>/<NN>/receipt-<short sha>.md`.
