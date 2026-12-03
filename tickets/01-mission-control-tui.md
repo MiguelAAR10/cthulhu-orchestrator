@@ -119,7 +119,7 @@ Rojo de partida, observado el 2026-12-03: en la base `harness-v2` (`7a6af11`) no
 
 ## Ceremony
 slice: an existing product gains a new binary and a new package, more than three files change, and it is the first delivery through the full gate, so the five fix criteria do not hold.
-The risk flag below is for the three third-party modules, the harness's first. What stays unproven after this ticket, stated plainly: the keyboard journeys of A9 are builder-written tests, not blind checks; the PR gate, the product verify skill and the boxed exam have never run on this repo, so the first run may stall on the gate itself rather than on the code; the builder runs through `agy`, whose fix round is still open; live agents and RAM come from the host, so they are checked for shape, not for value; no person has yet looked at the screen in a real 80-column terminal, and the receipt must carry that screenshot or an honest "not run".
+The risk flag below is for the three third-party modules, the harness's first. What stays unproven after this ticket, stated plainly: the keyboard journeys of A9 are builder-written tests, not blind checks; the PR gate, the product verify skill and the boxed exam have never run on this repo, so the first run may stall on the gate itself rather than on the code; the builder changed mid-slice from Gemini (`agy`, quota stop) to Codex, which inherits an open fix round; live agents and RAM come from the host, so they are checked for shape, not for value; no person has yet looked at the screen in a real 80-column terminal, and the receipt must carry that screenshot or an honest "not run".
 Risk: external
 
 ## Greenfield or brownfield
@@ -127,11 +127,12 @@ brownfield: `harness/go.mod`, `harness/cmd/orq`, `harness/internal/panel`, `harn
 
 ## Models per role
 - plan: none · one front and one task, so no plan and no plan review
-- build: none · the existing Gemini builder (`agy`) finishes its own fix round; no new builder unless a second receipt fails
+- build: codex · `gpt-6.2-sol` at high effort, the strongest Go builder available; it takes over the existing branch from the Gemini builder, whose quota stopped the fix round, and fixes the open findings under the same fix brief; decided by the Owner («top models to close it well»)
 - scout: none · the facts were read directly
-- review: opus · a fresh read-only session of another vendor than the Gemini builder; keeping Codex, which reviewed round 1, is a key decision for the Owner
+- review: opus · Claude Opus 5.5, a fresh read-only session of another vendor than the Codex builder, frozen for the whole deliverable
+- exam: none · the hashed acceptance script is deterministic; Grok runs one adversarial read of the PR head after the exam, as findings for the reviewer, not as a gate
 
 ## Status
 approved
 Approved by: Miguel, 2026-12-03
-Approved revision: 9d3dfb53f1a776add765c92bcba57e7ff180ee196dfb3eee58563aa18b36e6b7
+Approved revision: cc62e9364a610cd2ba5919f179223b9dc678329e815227f00edf55843fbfeecd
