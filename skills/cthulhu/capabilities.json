@@ -38,7 +38,7 @@
       "origin": "backnotprop/pstack (github, skills/create-verification-skill/SKILL.md; ~/.agents/.skill-lock.json)",
       "sha256": "bba612e8b81a02df0f49e6f6911f3b543c8c7d9f1f3c13ae6c0e2d58cc8c3ad3",
       "recorded": "2026-12-03",
-      "used_for": "a product's first delivery: the builder creates .agents/skills/verify-<product>/, the source of the verification receipt"
+      "used_for": "a product's first delivery: Atena writes .agents/skills/verify-<product>/ on the host, into the builder's workspace, before the build; the builder only runs it for the verification receipt. The first verify skill may be one command, e.g. `go test` of the touched packages"
     },
     {
       "name": "maintain-verification-skill",

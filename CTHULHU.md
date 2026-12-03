@@ -17,7 +17,7 @@ Cthulhu is a software factory. It turns an idea into integrated, verified softwa
 | **Orchestrator** | Runs the chain after «aprobado» and every host step: prepares each builder's clone, fetches and pushes its branch, opens the PR, posts the receipt and copies it to evidence, runs the exam, integrates, watches resources | Write product code or docs, or add clauses to a contract |
 | **Planner** | Writes the architecture, the delivery spec and `plan.md` with its file map and fronts; proposes architecture ADRs | Write product code or change the approved ticket |
 | **Scouts** | Research references, map the code, check facts | Write, except the reference scout's one file, `docs/deliveries/NN/references.md` |
-| **Builder** | Any CLI coding agent. Owns one front's commits, on its own branch in its clone or worktree only: red test, implementation, its own findings, the doc diff as the deliverable's last commit, a run of the product's verify skill whose receipt it leaves at `.cthulhu/receipt.md` (excluded from git) | Push, open a PR, touch evidence, or work outside its branch |
+| **Builder** | Any CLI coding agent. Owns one front's commits, on its own branch in its clone or worktree only: red test, implementation, its own findings, the doc diff in the deliverable's last PR, a run of the product's verify skill whose receipt it leaves at `.cthulhu/receipt.md` (excluded from git) | Push, open a PR, touch evidence, or work outside its branch |
 | **Examiner** | Writes a blind exam from the frozen contract while the build runs; the Orchestrator hashes it and runs it boxed on the PR head after the receipt. An adversarial attacker may probe the same head | Look at the code or the builder's tests |
 | **Reviewer** | Checks the change against the product's CONSTRAINTS, the rubric and the blocking conditions of `criteria/` | Give generic "be critical" feedback |
 
@@ -34,10 +34,10 @@ Commands are in English; each Spanish name still works as an alias (`life` = `vi
 |---|---|---|---|---|---|
 | **answer** | answer directly | — | — | — | — |
 | **fix** | one line of value | read the code | the ticket is the contract | red test → one builder → the existing verify skill's receipt → review on blocking conditions → integration | one recap line, one lesson |
-| **slice** | premise + 2–3 options, after the references | references scout (if UX/product) + code map | approved ticket → module map, spec "Changes §X", plan with fronts | plan review (when a plan exists) → one builder and one PR per front (red test → implementation → receipt) ∥ exam written → exam run → rubric review → integration, stacked PRs in order | recap from diff, doc diff landed, metrics |
+| **slice** | premise + 2–3 options, after the references | references scout (if UX/product) + code map | approved ticket → module map, spec "Changes §X", plan with fronts | plan review (when a plan has 2 or more fronts) → one builder and one PR per front (red test → implementation → receipt) ∥ exam written → exam run → rubric review → integration, stacked PRs in order | recap from diff, doc diff landed, metrics |
 | **project** | discovery: problem, users, options, discards; `docs/PRODUCT.md` and `CONTEXT.md` drafted | references + repo map | approved ticket → `ARCHITECTURE.md`, `CONSTRAINTS.md`, ADRs → `BACKLOG.md` of vertical slices | same as slice, per slice; disjoint fronts run in parallel | same, plus backlog re-prioritised |
 
-Translation, Context and the ticket happen before the Owner's «aprobado»; everything after it waits for `orq ticket check --ready`. Order: references → premise → interview → ticket → «aprobado» → architecture → backlog → spec → plan → plan review → build (plan and plan review only at 2 or more tasks). The steps and their owners live in `skills/cthulhu/ceremonies.md` § Delivery chain; `SKILL.md` §9 scales them per ceremony. This manual is only the map.
+Translation, Context and the ticket happen before the Owner's «aprobado»; everything after it waits for `orq ticket check --ready`. Order: references → premise → interview (or one read-back when the Owner wrote the ticket) → ticket → «aprobado» → architecture → backlog → spec → plan → plan review → build (plan and plan review only at 2 or more tasks). The steps and their owners live in `skills/cthulhu/ceremonies.md` § Delivery chain; `SKILL.md` §9 scales them per ceremony. This manual is only the map.
 
 ## 3. Artefacts (the sources of truth; the canvas only renders the ticket)
 | What | Where |
@@ -63,34 +63,36 @@ Every product path is relative to the product repo. A brownfield doc that alread
 ## 4. Guarantees (keep: these are the proven part)
 - **Contract integrity.** The ticket is versioned. The approval pins its revision, and editing it afterwards voids the approval (`orq ticket check --ready`).
 - **Builder sandbox (agy only).** `orq2 builder run --clone DIR --tickets-ro DIR -- agy …` gives an agy builder bwrap with a read-only ticket and no credential except a builder-only agy profile. Prerequisite once per machine: sign in to agy, then `orq2 builder profile agy`. Proven in S2 with agy only. **Known limit: box profiles for other CLIs are not built yet** (`orq2 builder profile` supports only agy), so Claude, Codex or any other builder works in its own git worktree, outside the box, on its own branch; there the boundary is its brief alone. The exam box (`-- bash`) needs no profile and works whatever the builder.
-- **Blind exam.** Once per deliverable. The Examiner writes `exam.sh` from the frozen contract; the Orchestrator records its sha256 before the build finishes, re-checks it, and runs it with `orq2 builder run` on a clean clone of the last PR's head, with a read-only copy of `tickets/` from that SHA. A check that needs files outside the box is reported apart (S2: "28/29 in the box + 1 external"). Blindness rests on the brief and the folder, not on a box.
+- **Blind exam.** Once per deliverable. The Examiner writes `exam.sh` from the frozen contract (optional when acceptance is one command with one expected value: the Orchestrator writes that command as `exam.sh`; the Examiner is kept for journeys); the Orchestrator records its sha256 before the build finishes, re-checks it, and runs it with `orq2 builder run` on a clean clone of the last PR's head, with a read-only copy of `tickets/` from that SHA. A check that needs files outside the box is reported apart (S2: "28/29 in the box + 1 external"). Blindness rests on the brief and the folder, not on a box.
 - **Harness verifier.** `scripts/verificar-entrega.sh` verifies deliveries to this repo only: it takes a plain clone, builds `harness/cmd/orq` in a clean box, runs the corpus with the trusted `orq` and writes its own `recibo.md`. A product's receipt comes from its own verify skill.
 - **Cross-vendor review.** On notetaker S2, Codex rejected 5 versions with real defects and accepted the 6th.
 - **Liveness (Herdr only).** `orq life register NAME --panel ID --purpose "…" --for-owner "…"` registers a session that runs in a Herdr pane; `orq life` alone lists them. A plain-terminal session is not registered.
 
 ## 5. Delivery rules
 - Trust boundary: the builder, boxed or in a worktree, works only on its own branch; every host step (push, PR, receipt, evidence, exam) is the Orchestrator's, as a delivery operation, not product code.
-- One front = one branch `feat|fix|refactor|test|chore/<NN>-<slug>` = one PR = one builder, with conventional commits. A deliverable may span stacked PRs, integrated in order. Atena's doc diff is the last commit of its last PR.
+- One front = one branch `feat|fix|refactor|test|chore/<NN>-<slug>` = one PR = one builder, with conventional commits. A deliverable may span stacked PRs, integrated in order. Atena's doc diff lands in its last PR, as its own last commit or not.
 - A fix brief, for a fix ceremony or a repair round, holds only the goal (for a repair, the finding and the contract quoted verbatim), an effort cap and the verify command. It adds no clause.
 - Red evidence: the builder pastes the failing red run into its findings before implementing. A test is deleted or disabled only with a note the reviewer must accept.
 - The review keeps two blocking lists apart, never one blended score: **Spec** (built the right thing; each finding quotes the ticket; behaviour the ticket did not name blocks, on slices as on fixes) and **Standards** (built right; each finding cites a constraint or a criteria id).
 - A second failed receipt on one front: the Orchestrator starts a fresh builder from the ticket, the red test and a failure summary, never from the old thread.
 - A lesson recorded twice becomes a check (linter, type, test or guard), or its lesson line says why not.
-- Gate order, on one SHA: red test → implementation → receipt → (blind exam) → final review → integration. When a plan exists (2 or more tasks), its review comes before any build. Integration happens only on that exact head, with checks green, dependencies met and approval recorded.
+- Gate order, on one SHA: red test → implementation → receipt → (blind exam) → final review → integration. When a plan exists (2 or more tasks), its review comes before any build; with a single front it is optional. Integration happens only on that exact head, with checks green, dependencies met and approval recorded.
 - Tests are chosen by risk: static and architecture rules → unit/domain → contract/integration → e2e only for user journeys → agent evals (golden set, tool-call checks, held-out cases) for agent products.
 - Resources: run `orq2 doctor --ram` before browsers or parallel builders. If there is no room, queue the work. Ask the Owner only about priority, spend or infrastructure.
 
 ## 6. How Cthulhu is judged (V1 close)
+**Headline metric:** the hours from the «aprobado» commit (the inputs commit of the approved ticket) to the merge commit, taken from git, must not rise across the 3 slices. A slice counts only if its acceptance command was shown failing on the parent of the first builder commit.
+
 It passes when 3 slices in a row meet all of these:
 - **≤ 1 blocker** in the first review;
 - **0 product commits** by the Orchestrator;
 - the verification receipt comes from the product's own verify skill on the reviewed SHA (never from `scripts/verificar-entrega.sh`, which is the harness's);
-- the boundary guards are green, with a new one whenever the delivery touches a boundary or adds a module (always in a project);
+- the existing boundary guards are green, with a new one when the ticket names a forbidden import (always in a project);
 - the docs are cited and up to date;
-- **≤ 10 Owner minutes** and **≤ 2 interventions** per slice. Within those minutes the Owner looks at three things: the plan, the receipt and the riskiest hunk of the diff; the recap records what was not read;
-- the cost of each next slice does not grow.
+- **≤ 10 Owner minutes** and **≤ 2 interventions** per slice. The clock counts only the Owner's three looks: the plan, the receipt and the riskiest hunk of the diff; the recap records what was not read. When the Owner wrote the ticket, one read-back replaces the interview, and `orq2 ticket check --ready` stays the gate;
+- the recap's metric rows are filled (the reviewer blocks on an empty one).
 
-Record the Owner minutes, repair rounds and cycle time at every close.
+Record the headline hours, the red-on-parent check, the three looks and the repair rounds at every close (`recap-slice.md`).
 
 ## 7. Frozen until a real product needs them
 - G0–G7 hardening;

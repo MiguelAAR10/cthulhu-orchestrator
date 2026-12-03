@@ -29,6 +29,7 @@ Spec and Standards are judged separately and never merged into one score: a pass
 - [ ] A CONSTRAINTS rule (when present) is broken, or a guard got an exception instead of a rule change
 - [ ] Data loss, a migration that cannot be rolled back, or an irreversible action without confirmation
 - [ ] Secret in code or logs, missing permission check on a write, or untrusted input reaching a shell, query or prompt
+- [ ] (slice, project, at close) a metric row of `recap-slice.md` is empty
 - [ ] The verification receipt is missing, or the SHA it names is not the PR head (a fix on a product with no verification skill: the receipt lists the commands it ran and the journeys from the ticket)
 - [ ] A blocking condition of another criteria file whose trigger fired holds, with no waiver approved with the ticket: cite its id (`FE`, `BE`, `AI`, `QT`, `OP`, `HS` + number) and its principle
 
