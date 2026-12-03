@@ -20,7 +20,7 @@ var comandos = map[string][]string{
 	"sesion":   {"ver", "abrir", "cerrar", "reenviar"},
 	"plan":     {"cargar", "ver", "hecha", "soltar", "revisar", "debatido"},
 	"aprender": {"ver", "add", "confirmar", "refutar", "promover"},
-	"sandbox":  {"selftest", "exec"},
+	"sandbox":  {"selftest", "exec", "corpus"},
 	"vida":     {"registrar", "cerrar", "ver", "arranque", "vigilar"},
 	"builder":  {"run", "perfil"}, // orq2 only
 	"skill":    {"eval", "notas", "comparar", "atena", "orquestador", "planificador", "astra", "scout", "worker", "verificador"},
