@@ -177,8 +177,10 @@ ruido=$(leer "$tmp/clon/ruido" 65536 | limpio)
 # Whether the tree is clean, answered by the verifier's git, never by the clone's: its own repo and
 # config, a fresh index of the bundle's commit, and the clone's files seen read-only in a box. The
 # clone's index, excludes and config (assume-unchanged, an fsmonitor) have no say in it (Codex, :144).
+# --ignore-submodules=all: otherwise git status runs a child git in each populated submodule, which reads
+# that nested repo's own config (an fsmonitor there would run in this box and could forge the answer).
 G -C "$tmp/repo" update-ref --no-deref HEAD "$sha" >> "$tmp/repo.txt" 2>&1
-guion_arbol='git read-tree "$1" && git status --porcelain --untracked-files=normal > "$2/sucio"'
+guion_arbol='git read-tree "$1" && git status --porcelain --untracked-files=normal --ignore-submodules=all > "$2/sucio"'
 caja --ro "$wt" --ro "$tmp/repo" --rw "$tmp/arbol" --cwd "$tmp/arbol" -- \
 	env GIT_DIR="$tmp/repo/.git" GIT_WORK_TREE="$wt" GIT_INDEX_FILE="$tmp/arbol/index" GIT_CONFIG_NOSYSTEM=1 \
 	GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0 LANG=C.UTF-8 \
