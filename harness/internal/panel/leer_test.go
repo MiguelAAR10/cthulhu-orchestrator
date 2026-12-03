@@ -57,6 +57,9 @@ func CopiaFixture(t *testing.T) string {
 		if d.IsDir() {
 			return os.MkdirAll(dst, 0o755)
 		}
+		if strings.HasPrefix(d.Name(), ".env") {
+			return nil
+		}
 		raw, err := os.ReadFile(p)
 		if err != nil {
 			return err

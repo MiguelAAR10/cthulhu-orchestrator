@@ -1,6 +1,5 @@
 // Package panel builds a read-only board of a project's slices from what is already in .orq/.
-// Construir is pure (no I/O, no clock, no env); Leer is the only reader of disk; the text and
-// HTML outputs render the same Vista that --json prints, so there is one data path.
+// Construir builds the text and HTML board. Snapshot reads the Mission Control JSON model.
 package panel
 
 import (
@@ -15,7 +14,7 @@ import (
 	"orq/internal/slice"
 )
 
-// Esquema is the version of the --json contract. Bump it on any breaking change to Vista.
+// Esquema identifies the legacy board model.
 const Esquema = 1
 
 // SinDato is what every output prints for a Dato that is not known. A missing number is never 0.
@@ -57,7 +56,7 @@ func (d Dato) Texto() string {
 	return d.Valor
 }
 
-// Vista is the --json contract (esquema 1). Every field is a string, a bool, a list or a Dato.
+// Vista is the model for the text and HTML board.
 type Vista struct {
 	Esquema   int        `json:"esquema"`
 	Generado  string     `json:"generado"` // RFC 3339

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	"orq/internal/diario"
 	"orq/internal/plan"
@@ -22,6 +23,7 @@ const (
 	MaxEventosLeer = 200
 	MaxRegistros   = 100
 	MaxCanal       = 400
+	maxDirEntries  = 1024
 )
 
 // Leer reads what the board needs from orqDir. It only opens files read-only: it never calls
@@ -33,6 +35,9 @@ func Leer(orqDir string) (Fuentes, []string) {
 		Historias: map[string]slice.Historia{},
 		Planes:    map[string]plan.Plan{},
 		Reportes:  map[string]bool{},
+	}
+	if !directorio(orqDir) {
+		return f, nil
 	}
 	var avisos []string
 	aviso := func(format string, a ...any) { avisos = append(avisos, fmt.Sprintf(format, a...)) }
@@ -145,22 +150,57 @@ func rel(base, p string) string {
 
 // archivos lists dir/*ext sorted, without following anything outside dir.
 func archivos(dir, ext string) []string {
-	ents, err := os.ReadDir(dir)
+	paths, _ := archivosAcotados(dir, ext)
+	return paths
+}
+
+func directorio(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir()
+}
+
+func archivosAcotados(dir, ext string) ([]string, error) {
+	fh, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	var out []string
+	defer fh.Close()
+	ents, err := fh.ReadDir(maxDirEntries + 1)
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	if len(ents) > maxDirEntries {
+		return nil, fmt.Errorf("directory exceeds %d entries", maxDirEntries)
+	}
+	out := []string{}
 	for _, e := range ents {
-		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), ext) {
+		if e.Type().IsRegular() && !strings.HasPrefix(e.Name(), ".") && strings.HasSuffix(e.Name(), ext) {
 			out = append(out, filepath.Join(dir, e.Name()))
 		}
 	}
 	sort.Strings(out)
-	return out
+	return out, nil
+}
+
+func abrirRegular(path string) (*os.File, error) {
+	fh, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := fh.Stat()
+	if err != nil {
+		fh.Close()
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		fh.Close()
+		return nil, fmt.Errorf("not a regular file")
+	}
+	return fh, nil
 }
 
 func leerAcotado(p string, max int64) ([]byte, error) {
-	fh, err := os.Open(p)
+	fh, err := abrirRegular(p)
 	if err != nil {
 		return nil, err
 	}
@@ -185,10 +225,15 @@ func leerJSON(p string, v any) error {
 
 // cola returns up to n complete lines from the last MaxCola bytes of p. A missing file is no lines.
 func cola(p string, n int) ([][]byte, error) {
-	fh, err := os.Open(p)
+	lines, err := colaAcotada(p, n)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
+	return lines, err
+}
+
+func colaAcotada(p string, n int) ([][]byte, error) {
+	fh, err := abrirRegular(p)
 	if err != nil {
 		return nil, err
 	}
