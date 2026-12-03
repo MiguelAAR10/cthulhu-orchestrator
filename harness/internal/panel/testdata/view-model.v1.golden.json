@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "product": {
+    "name": {
+      "value": "Cthulhu",
+      "source": ".orq/PROYECTO.md#title"
+    },
+    "purpose": {
+      "value": "Coordinate software delivery.",
+      "source": ".orq/PROYECTO.md#Qué es"
+    }
+  },
+  "priorities": {
+    "value": null,
+    "source": "unrecorded"
+  },
+  "backlog": {
+    "items": {
+      "value": [
+        {
+          "id": {
+            "value": "S-01",
+            "source": ".orq/slices/01.json"
+          },
+          "title": {
+            "value": "Mission Control",
+            "source": ".orq/slices/01.json"
+          },
+          "status": {
+            "value": "VERIFICADO",
+            "source": ".orq/slices/01.json"
+          },
+          "dependencies": {
+            "value": null,
+            "source": "unrecorded"
+          }
+        },
+        {
+          "id": {
+            "value": "S-01/reader",
+            "source": ".orq/planes/01.json"
+          },
+          "title": {
+            "value": "Read the sources",
+            "source": ".orq/planes/01.json"
+          },
+          "status": {
+            "value": "hecha",
+            "source": ".orq/planes/01.json"
+          },
+          "dependencies": {
+            "value": [],
+            "source": ".orq/planes/01.json#tareas[].depende_de"
+          }
+        },
+        {
+          "id": {
+            "value": "S-01/ui",
+            "source": ".orq/planes/01.json"
+          },
+          "title": {
+            "value": "Render the view",
+            "source": ".orq/planes/01.json"
+          },
+          "status": {
+            "value": null,
+            "source": ".orq/planes/01.json"
+          },
+          "dependencies": {
+            "value": [
+              "S-01/reader"
+            ],
+            "source": ".orq/planes/01.json#tareas[].depende_de"
+          }
+        },
+        {
+          "id": {
+            "value": "S-02",
+            "source": ".orq/slices.jsonl"
+          },
+          "title": {
+            "value": "Panel",
+            "source": ".orq/slices.jsonl"
+          },
+          "status": {
+            "value": "aceptado",
+            "source": ".orq/slices.jsonl"
+          },
+          "dependencies": {
+            "value": null,
+            "source": "unrecorded"
+          }
+        },
+        {
+          "id": {
+            "value": "tickets/control.md",
+            "source": "tickets/control.md"
+          },
+          "title": {
+            "value": "Mission Control ticket",
+            "source": "tickets/control.md"
+          },
+          "status": {
+            "value": "draft",
+            "source": "tickets/control.md#Status"
+          },
+          "dependencies": {
+            "value": null,
+            "source": "unrecorded"
+          }
+        }
+      ],
+      "source": "tickets/*.md + .orq/slices/*.json + .orq/slices.jsonl + .orq/planes/*.json"
+    }
+  },
+  "workstreams": {
+    "value": [
+      {
+        "id": {
+          "value": "S-01",
+          "source": ".orq/slices/01.json"
+        },
+        "name": {
+          "value": "Mission Control",
+          "source": ".orq/slices/01.json#titulo"
+        },
+        "branch": {
+          "value": "feat/engineering",
+          "source": ".orq/slices/01.json#rama"
+        },
+        "ownerRole": {
+          "value": null,
+          "source": "unrecorded"
+        },
+        "state": {
+          "value": "VERIFICADO",
+          "source": ".orq/slices/01.json#fase"
+        },
+        "lastActivity": {
+          "value": "2026-12-03T11:00:00Z",
+          "source": ".orq/diario.jsonl#ts"
+        }
+      },
+      {
+        "id": {
+          "value": "refs/heads/feat/documentation",
+          "source": "git worktree list --porcelain -z"
+        },
+        "name": {
+          "value": "feat/documentation",
+          "source": "git worktree list --porcelain -z"
+        },
+        "branch": {
+          "value": "feat/documentation",
+          "source": "git worktree list --porcelain -z"
+        },
+        "ownerRole": {
+          "value": "worker",
+          "source": ".orq/slices/01.json#equipo"
+        },
+        "state": {
+          "value": null,
+          "source": "unrecorded"
+        },
+        "lastActivity": {
+          "value": null,
+          "source": "unrecorded"
+        }
+      }
+    ],
+    "source": ".orq/slices/*.json + git worktree list --porcelain -z"
+  },
+  "decisions": {
+    "value": [
+      {
+        "workstreamId": {
+          "value": "S-01",
+          "source": ".orq/slices/01.json"
+        },
+        "kind": {
+          "value": "acceptOrReject",
+          "source": ".orq/slices/01.json#fase"
+        }
+      }
+    ],
+    "source": ".orq/slices/*.json"
+  },
+  "evidence": {
+    "value": [
+      {
+        "sha": {
+          "value": "0123456789abcdef0123456789abcdef01234567",
+          "source": ".orq/recibos.jsonl#[].head"
+        },
+        "verdict": {
+          "value": "paso",
+          "source": ".orq/recibos.jsonl#[].resultado"
+        },
+        "path": {
+          "value": ".orq/salidas/exam.txt",
+          "source": ".orq/recibos.jsonl#[].artefacto"
+        }
+      }
+    ],
+    "source": ".orq/recibos.jsonl + .orq/slices/*.json#recibo"
+  },
+  "resources": {
+    "ramFreeBytes": {
+      "value": 1048576,
+      "source": "/proc/meminfo#MemFree"
+    },
+    "ramTotalBytes": {
+      "value": 4194304,
+      "source": "/proc/meminfo#MemTotal"
+    },
+    "liveAgents": {
+      "value": [
+        {
+          "name": {
+            "value": "builder",
+            "source": "orq vida: vivos/builder.json#name"
+          },
+          "lastSeen": {
+            "value": "2026-12-03T09:30:00Z",
+            "source": "orq vida: vivos/builder.json#last_seen"
+          }
+        }
+      ],
+      "source": "orq vida: vivos/*.json + herdr pane list"
+    }
+  },
+  "models": {
+    "value": {
+      "verificador": "sonnet"
+    },
+    "source": ".orq/config.json#roles.*.modelo"
+  },
+  "ideas": {
+    "value": null,
+    "source": "unrecorded"
+  }
+}
