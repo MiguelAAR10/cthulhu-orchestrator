@@ -1,0 +1,74 @@
+# Brownfield recovery criteria
+
+Read by Atena and the Planner when Cthulhu takes over a repo it did not build, and by the Reviewer when a delivery changes behaviour whose authority is disputed. The goal is to regain control without a rewrite: rebuild the system's knowledge before touching its code.
+
+## When it applies
+- The repo was inherited, or it holds docs, tests or branches no current ticket explains.
+- Sources disagree: a doc contradicts the code, a test contradicts the domain, an ADR was abandoned, a branch holds unmerged work.
+- Not for a repo whose living docs are current and whose last deliveries went through this chain: use the normal chain.
+
+## Decisions to make
+| # | Decision | Options | Criterion | Default and threshold | Not when |
+|---|---|---|---|---|---|
+| 1 | Discover | full audit · touched area only | Inventory branches, worktrees, modules, docs, tests and environments with read-only scouts (`radiografia`, the ProjectAudit). Each module gets: exists, branch, integrated, tested, observed working | The area the first ticket touches, plus every branch ahead of main | A repo under ~5k lines: audit it all |
+| 2 | Reconstruct | write the map · trust the docs | Rebuild the real module map, domain terms and capabilities from the code and `git log`, then fill `templates/product/` (ARCHITECTURE, CONTEXT, PRODUCT) marked `Recovered <date>`. Existing docs are evidence, not the map | Recovered map, each claim with `path:line` or a commit | The docs pass a spot check of 5 claims against the code: adopt them and say so |
+| 3 | Reconcile | resolve · record the conflict | For each disagreement between sources, write one conflict row (see below). Resolve only what the authority table settles; the rest is a product decision for the Owner | Record; resolve by authority | — |
+| 4 | Stabilize | characterize first · change first | Before changing a behaviour, pin it with a characterization test that passes on today's code, and run it in the product's verify skill. A behaviour the Owner calls wrong is pinned as "current, disputed" and changed by its own ticket | Characterize the critical journeys the first ticket touches | Behaviour already covered by a passing test that asserts it |
+| 5 | Align | backlog from evidence · from wishes | `docs/BACKLOG.md` is rebuilt from the recovered map: unmerged branches each get keep, rebase or drop with the reason; disputed behaviours each become a decision row | Every branch ahead of main and every open conflict has a row | — |
+| 6 | Evolve | incremental · rewrite | Deliver through the normal chain, one vertical slice at a time, characterization tests staying green | Incremental | A rewrite needs a project ticket with the Owner's «aprobado» and a measured reason |
+| 7 | Branch of unknown value | merge · drop · analyse | Read its diff and log; name what it adds, whether main already has it, and its cost to rebase. Never delete unread | Analyse, then keep/rebase/drop with the reason in BACKLOG | — |
+
+**Asked to the Owner:** which behaviour is intended when sources disagree and authority does not settle it (decision 3), and whether a rewrite is worth its cost (decision 6). Never asked: how to read the code.
+
+### Source of truth: who settles which question
+| Question | Authoritative source | Its limit |
+|---|---|---|
+| What the system does today | the code at the integrated SHA, plus runtime observation | it may be a bug |
+| What it was meant to do | the Owner, then an accepted ADR or approved ticket | an ADR may be abandoned; the Owner may not know details |
+| When and why it changed | `git log`, `git blame`, PR descriptions | history rarely says why |
+| What is verified | a test that fails on the parent and passes now, or a receipt on the SHA | tests can be incomplete or encode a wrong expectation |
+| What users need | users and product metrics | needs can conflict |
+| Docs and wikis | declared model, evidence only | often stale |
+
+No single source is authoritative for everything. A question goes to the row above; when that row is missing or contradicted, the question is a conflict.
+
+### The conflict row
+`Conflict · <subject> · code says <x> (path:line) · docs say <y> (path) · tests say <z> (test) · history: <commit that changed it, date, message> · authority: <row above, or "unresolved product decision"> · recommendation: <option and why>`
+
+Rule: **preserve the discrepancy, trace its history, recommend.** Never silently align the code to the docs or the docs to the code; never edit a test to match the code without the authority row.
+
+## References to gather
+| Where | Extract |
+|---|---|
+| `git branch -a`, `git log --oneline main..<branch>`, `git worktree list` | unmerged work and its age |
+| `git log -S<term>`, `git blame` on disputed lines | when and why a behaviour changed |
+| Tests, CI history | what is verified and what is skipped |
+| Docs, ADRs, tickets, READMEs | declared intent and its date |
+| A run of the main journeys | observed behaviour, with output saved as evidence |
+| The Owner | intended behaviour, only for unresolved conflicts |
+
+## Skills to load
+| Skill (`~/.agents/skills/…`, or `~/.claude-alt/skills/` for `radiografia`) | For |
+|---|---|
+| `radiografia` | decision 1, the ProjectAudit |
+| `improve-codebase-architecture`, `codebase-design` | decision 2, the recovered module map |
+| `domain-modeling` | decision 2, recovered CONTEXT terms |
+| `create-verification-skill` | decision 4, the first verify skill pinning current behaviour |
+| `principle-fix-root-causes` | decision 3, tracing a conflict to its origin |
+| `principle-migrate-callers-then-delete-legacy-apis` | decision 6, replacing a module without breaking callers |
+
+## Blocking conditions
+| Id | Condition | Principle |
+|---|---|---|
+| BF1 | A delivery changes behaviour that a source disputes, with no conflict row naming its authority | single source of truth |
+| BF2 | Code, docs or a test was changed to match another source with no authority row | preserve the discrepancy |
+| BF3 | A behaviour changed with no characterization test pinning its previous state | test behavior, not implementation |
+| BF4 | A branch was deleted or dropped without a recorded reading of its diff | never destroy unread work |
+| BF5 | A recovered doc claim carries no `path:line` or commit | prove it works |
+| BF6 | A rewrite started without a project ticket approved by the Owner | subtract before you add |
+
+## Test or evidence that proves it
+- The ProjectAudit file exists with every module classified and every branch listed.
+- Each conflict row cites three sources and one history line; open ones appear in the ticket read-back as product questions.
+- Characterization tests pass on the parent SHA of the first builder commit, and stay green on every delivery.
+- `docs/BACKLOG.md` has a row for every branch ahead of main.
