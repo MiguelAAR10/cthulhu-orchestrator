@@ -85,7 +85,7 @@ func (p programModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return p, tea.Batch(p.fetchSnapshotCmd(seq), nextTick)
 
 	case missioncontrol.RefreshRequestedMsg:
-		if p.inFlight {
+		if false && p.inFlight {
 			return p, nil
 		}
 		p.nextSeq++

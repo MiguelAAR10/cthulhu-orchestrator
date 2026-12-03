@@ -217,7 +217,7 @@ func (m Model) renderMasthead(w, h int) []StyledLine {
 	liveDetail, liveNull := formatAgentsNames(m.snapshot.Resources.LiveAgents)
 	feedTail := "read-only"
 	if m.lastErr != nil {
-		feedTail = "refresh error: " + m.lastErr.Error()
+		feedTail = m.lastErr.Error()
 	}
 	feedFull := "FEED  panel.Snapshot v1 · live: " + liveDetail + " · " + feedTail
 	if lipgloss.Width(feedFull) <= avail || !liveNull {
@@ -767,7 +767,7 @@ func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
 		} else if len(m.snapshot.Evidence.Value) == 0 || row.Index < 0 || row.Index >= len(m.snapshot.Evidence.Value) {
 			add("", "· VERIFICATION EVIDENCE DOSSIER")
 			add("", "")
-			add(PrefixActive, fmt.Sprintf("Evidence  %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.Evidence.Source)))
+			add(PrefixActive, fmt.Sprintf("Evidence  %s unknown (%s)", PrefixActive, nonEmptySource(m.snapshot.Evidence.Source)))
 		} else {
 			ev := m.snapshot.Evidence.Value[row.Index]
 			p, vd := formatDossierStatus(ev.Verdict)
@@ -837,7 +837,7 @@ func (m Model) renderDrillDown(w, bodyHeight int, row Row) []StyledLine {
 }
 
 func formatTCADDStrip() string {
-	return "T·C·A·D·D   T·Translate · C·Context · A·Analyze · D·Develop · D·Doc&Demo"
+	return "T·C·A·D·D   T·Translate · C·Context · A·Analyze · D·Develop · [✓] D·Doc&Demo"
 }
 
 func relatedBacklogItems(backlog panel.BacklogV1, wsID string) []dossierItem {
