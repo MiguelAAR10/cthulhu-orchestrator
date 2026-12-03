@@ -76,7 +76,8 @@ func TestTablaIgualAlDespacho(t *testing.T) {
 		t.Fatalf("dispatch %q\ntable    %q", top, want)
 	}
 	funcs := map[string]string{"historia": "runHistoria", "config": "", "skills": "runSkills", "msg": "runMsg", "mem": "runMem",
-		"slice": "runSlice", "sesion": "runSesion", "plan": "runPlan", "aprender": "runAprender", "sandbox": "runSandbox", "skill": "runSkill"}
+		"slice": "runSlice", "sesion": "runSesion", "plan": "runPlan", "aprender": "runAprender", "sandbox": "runSandbox", "skill": "runSkill",
+		"builder": "runBuilder"}
 	for c, subs := range comandos {
 		f, ok := funcs[c]
 		if subs == nil || !ok || f == "" {

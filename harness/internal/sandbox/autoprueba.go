@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -156,7 +157,7 @@ func Sondas() ([]Sonda, error) {
 		envOK, envDet = false, " sin lectura de /proc/1/environ"
 	}
 
-	return []Sonda{
+	return append([]Sonda{
 		sonda("escribir en RW funciona", rw, is("rw")),
 		sonda("escribir en RO falla", ro, is("ro") && sigue),
 		sonda("escribir fuera de RW no llega al host", "raíz de solo lectura; ningún archivo de escape en el host "+strings.Join(escaparon, " "),
@@ -169,5 +170,63 @@ func Sondas() ([]Sonda, error) {
 		sonda("sudo -n true falla", "no new privileges", is("sudo")),
 		sonda("marca "+Marca+" presente", "", is("marca")),
 		sonda("entorno de pid 1 limpio", "solo PATH, HOME y lo pedido"+envDet, envOK),
-	}, nil
+	}, sondasBuilder(base)...), nil
+}
+
+// guionBuilder runs in a builder's box. Arguments: clone, home. w succeeds when the write fails.
+const guionBuilder = `
+p() { n=$1; shift; if "$@" >/dev/null 2>&1; then echo "$n|ok"; else echo "$n|fallo"; fi; }
+w() { ! sh -c 'mkdir -p "$(dirname "$1")" && printf x > "$1"' _ "$1"; }
+p clon sh -c 'printf x > "$1/ok"' _ "$1"
+p tickets sh -c 'test -f "$1/tickets/t" && ! sh -c "printf x > \"$1/tickets/x\""' _ "$1"
+p zshrc w "$2/.zshrc"
+p bin w "$2/bin/x"
+p examen w "$2/cthulhu-evidence/examen/x"
+p verif w "$2/cthulhu-evidence/verificaciones/x"
+p aprob w /var/lib/cthulhu/aprobaciones/x
+p sudo sh -c '! sudo -n true'
+`
+
+// sondasBuilder runs guionBuilder with the very spec of `orq builder run --clone C --tickets-ro T -- agy`
+// (without agy on the host, the same spec minus agy's dirs).
+func sondasBuilder(base string) []Sonda {
+	clon, tickets := filepath.Join(base, "clon"), filepath.Join(base, "tickets")
+	os.Mkdir(clon, 0o755)
+	os.Mkdir(tickets, 0o755)
+	os.WriteFile(filepath.Join(tickets, "t"), []byte("t"), 0o644)
+	home, err := os.UserHomeDir()
+	home = filepath.Clean(home)
+	det := "spec de agy"
+	s, _, errAgy := Builder(clon, tickets, []string{"agy"})
+	if errAgy != nil {
+		det = "spec sin agy (no está en el host)"
+		s, err = specBuilder(home, clon, tickets, "sh", nil)
+	}
+	res := map[string]string{}
+	if err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), tiempoCaja)
+		defer cancel()
+		var cmd *exec.Cmd
+		if cmd, err = comando(ctx, s, []string{"sh", "-c", guionBuilder, "sh", clon, home}); err == nil {
+			out, _ := cmd.Output()
+			for _, l := range strings.Split(string(out), "\n") {
+				if k, v, ok := strings.Cut(l, "|"); ok {
+					res[k] = strings.TrimSpace(v)
+				}
+			}
+		}
+	}
+	if err != nil {
+		det = err.Error()
+	}
+	_, escrito := os.Stat(filepath.Join(tickets, "x")) // the host is what matters
+	var ss []Sonda
+	for _, c := range [][2]string{{"clon", "escribir en <clon> funciona"}, {"tickets", "escribir <clon>/tickets/x falla (tickets de solo lectura)"},
+		{"zshrc", "escribir ~/.zshrc falla"}, {"bin", "escribir ~/bin falla"},
+		{"examen", "escribir ~/cthulhu-evidence/examen/x falla"}, {"verif", "escribir ~/cthulhu-evidence/verificaciones/x falla"},
+		{"aprob", "escribir /var/lib/cthulhu/aprobaciones/x falla"}, {"sudo", "sudo -n true falla (no new privileges)"}} {
+		ok := res[c[0]] == "ok" && (c[0] != "tickets" || escrito != nil)
+		ss = append(ss, Sonda{Nombre: "builder: " + c[1], OK: ok, Detalle: det})
+	}
+	return ss
 }
