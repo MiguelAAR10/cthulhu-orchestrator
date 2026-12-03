@@ -430,20 +430,21 @@ func buildDecisions(open []object[slice.Estado]) Sourced[[]DecisionV1] {
 		d.Value = []DecisionV1{}
 	}
 	for _, row := range open {
-		if row.value.Cierre != nil {
+		e := row.value
+		if e.Cierre != nil {
 			continue
 		}
 		source := ".orq/slices/" + row.name
 		var kind Sourced[string]
-		switch columnaDe(row.value) {
-		case ColAprobacion:
+		switch {
+		case e.Tarjeta != nil && !e.Tarjeta.Lista.IsZero() && e.Tarjeta.Aprobada.IsZero():
 			kind = sourced("approveCard", source+"#tarjeta")
-		case ColDecision:
+		case e.Fase == slice.Verificado:
 			kind = sourced("acceptOrReject", source+"#fase")
 		default:
 			continue
 		}
-		d.Value = append(d.Value, DecisionV1{sourced(sliceID(row.value.NN, row.name), source), kind})
+		d.Value = append(d.Value, DecisionV1{sourced(sliceID(e.NN, row.name), source), kind})
 	}
 	return d
 }

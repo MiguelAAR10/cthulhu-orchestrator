@@ -78,6 +78,33 @@ func TestSnapshotV1Golden(t *testing.T) {
 	}
 }
 
+func TestSnapshotOffersApprovalForReadyCard(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state string
+	}{
+		{"blocked slice", `{"nn":"01","fase":"BLOQUEADO","tarjeta":{"lista":"2026-12-03T09:00:00Z"}}`},
+		{"fix", `{"nn":"01","fase":"IMPLEMENTANDO","ruta":"fix","tarjeta":{"lista":"2026-12-03T09:00:00Z"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			const source = ".orq/slices/01.json"
+			writeSnapshotFixture(t, root, map[string]string{source: tc.state})
+			view, err := snapshot(root, "", "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := DecisionV1{
+				WorkstreamID: sourced("S-01", source),
+				Kind:         sourced("approveCard", source+"#tarjeta"),
+			}
+			if got := view.Decisions.Value; len(got) != 1 || got[0] != want {
+				t.Fatalf("decisions = %+v, want [%+v]", got, want)
+			}
+		})
+	}
+}
+
 func TestSnapshotMissingSourceKeepsProvenance(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CTHULHU_ESTADO", filepath.Join(root, "state"))
