@@ -44,7 +44,7 @@ func uso() string {
 	if identidad.EsOrq2() {
 		u := strings.Replace(usage, "orq "+Version+" ·", "orq2 "+VersionOrq2+" ·", 1)
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
-		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+"  orq version\n", 1)
+		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+"  orq version\n", 1)
 	}
 	return usage
 }
@@ -181,6 +181,7 @@ const usage = `orq ` + Version + ` · harness de orquestador-2
 // Run devuelve el código de salida. En `gate`, cualquier pánico termina en 2 (bloquear).
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	slice.Version = identidad.Nombre() + " " + Version
+	crudo := stdout // panel --json prints data, not text to rewrite
 	stdout, stderr = identidad.Escritor(stdout), identidad.Escritor(stderr)
 	if len(args) == 0 {
 		fmt.Fprint(stderr, uso())
@@ -264,6 +265,12 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		return runVida(args[1:], stdout, stderr)
 	case "modelos":
 		return runModelos(args[1:], stdout, stderr)
+	case "panel":
+		if identidad.EsOrq2() { // orq 1.0.0 has no panel: same usage error as any unknown command
+			return runPanel(args[1:], stdout, crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
 	case "version":
 		fmt.Fprintln(stdout, versionLine(debug.ReadBuildInfo()))
 		return 0

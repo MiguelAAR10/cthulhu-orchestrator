@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>orq2 panel</title>
+<style>
+:root{
+  --paper:#f4efe4; --card:#fffdf8; --fg:#1b1712; --muted:#6b6257; --line:#1b1712;
+  --done:#2f9e5b; --doing:#2563eb; --you:#d9342b; --todo:#e3a008; --later:#7c3aed; --never:#6b6257;
+  --tint-done:#e3f4ea; --tint-doing:#e2eafc; --tint-you:#fbe4e2; --tint-todo:#fcf1d6; --tint-later:#efe6fd; --tint-never:#ece8e1;
+  --shadow:rgba(27,23,18,.35);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --paper:#14120f; --card:#1e1b17; --fg:#f4efe4; --muted:#a89f92; --line:#f4efe4;
+  --tint-done:#163324; --tint-doing:#172443; --tint-you:#3d1715; --tint-todo:#3a2c0c; --tint-later:#2a1a45; --tint-never:#2a2621; --shadow:rgba(0,0,0,.6);
+}}
+:root[data-theme="dark"]{
+  --paper:#14120f; --card:#1e1b17; --fg:#f4efe4; --muted:#a89f92; --line:#f4efe4;
+  --tint-done:#163324; --tint-doing:#172443; --tint-you:#3d1715; --tint-todo:#3a2c0c; --tint-later:#2a1a45; --tint-never:#2a2621; --shadow:rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+html,body{overflow-x:hidden}
+body{margin:0;background:var(--paper);color:var(--fg);font:15px/1.5 "Space Grotesk",system-ui,sans-serif}
+.wrap{max-width:1560px;margin:0 auto;padding:24px 16px 60px}
+h1{font:700 clamp(32px,6vw,56px)/1 ui-monospace,"Jersey 10",monospace;margin:0 0 6px}
+h1 em{font-style:normal;color:var(--you)}
+.sub{color:var(--muted);margin:0 0 18px;overflow-wrap:anywhere}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+button{font-family:inherit;color:var(--fg)}
+.btn{font:700 13px ui-monospace,monospace;background:var(--card);border:2px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+.aviso{background:var(--tint-todo);border:2px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 12px;overflow-wrap:anywhere}
+.pausa{background:var(--tint-you)}
+.ctrls{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:6px 0 14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:600 13px inherit;border:2px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--fg);color:var(--paper)}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.col{border:2px solid var(--line);border-radius:14px;padding:10px;min-height:120px;min-width:0}
+.col h3{margin:0 0 4px;font:700 16px ui-monospace,monospace;display:flex;justify-content:space-between;gap:6px}
+.col p.hint{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.c-done{background:var(--tint-done)} .c-doing{background:var(--tint-doing)} .c-you{background:var(--tint-you)}
+.c-todo{background:var(--tint-todo)} .c-later{background:var(--tint-later)} .c-never{background:var(--tint-never)}
+.k{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:9px;border-left-width:7px;cursor:pointer;transition:transform .12s, box-shadow .12s;overflow-wrap:anywhere}
+.k:hover,.k:focus-visible{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--shadow);outline:none}
+.c-done .k{border-left-color:var(--done)} .c-doing .k{border-left-color:var(--doing)} .c-you .k{border-left-color:var(--you)}
+.c-todo .k{border-left-color:var(--todo)} .c-later .k{border-left-color:var(--later)} .c-never .k{border-left-color:var(--never)}
+.k .id{font:700 11px ui-monospace,monospace;color:var(--muted)}
+.k b{display:block;font-size:14px;line-height:1.3}
+.tags{margin-top:6px;display:flex;gap:4px;flex-wrap:wrap}
+.tag{font:600 11px inherit;border:1.5px solid var(--line);border-radius:5px;padding:0 5px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tag.nd{border-style:dashed;color:var(--muted)}
+.mas{font-size:12.5px;color:var(--muted)}
+.cmd{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap}
+code{font:12.5px ui-monospace,monospace;background:var(--paper);border:1.5px solid var(--line);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere;user-select:all}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none}
+.scrim.on{display:block}
+aside{position:fixed;top:0;right:0;height:100%;width:min(520px,100%);background:var(--card);border-left:3px solid var(--line);padding:20px 18px 40px;overflow-y:auto;transform:translateX(105%);transition:transform .2s;visibility:hidden;overflow-wrap:anywhere}
+aside.on{transform:none;visibility:visible}
+aside h2{font:700 26px/1.1 ui-monospace,monospace;margin:4px 40px 10px 0}
+aside h4{font:700 14px ui-monospace,monospace;margin:16px 0 6px}
+aside .close{position:absolute;top:12px;right:12px}
+aside ol,aside ul{margin:0;padding-left:20px}
+aside ol li{margin-bottom:4px;list-style:none;margin-left:-20px}
+.explain{background:var(--paper);border:2px dashed var(--line);border-radius:10px;padding:10px 12px}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px}
+.meta dt{font-weight:700}
+.meta dd{margin:0;min-width:0}
+.nd{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:4px 6px;border-bottom:1px solid var(--muted);text-align:left;vertical-align:top}
+footer{margin-top:30px;color:var(--muted);font-size:12.5px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{aside,.scrim{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top">
+  <div>
+    <h1>orq2 · <em>panel</em></h1>
+    <p class="sub">real-estate-fixture · generado 2026-11-20T04:49:00Z · solo lectura de .orq/ · toca una tarjeta para ver qué es, sus pasos y su evidencia</p>
+  </div>
+  <button class="btn" id="theme" type="button">◐ tema</button>
+</div><p class="aviso">aviso: diario.jsonl: 1 líneas ilegibles</p>
+<div class="ctrls"><div class="chips" role="group" aria-label="Filtrar por tipo">
+  <button class="chip" type="button" data-tipo="" aria-pressed="true">todos</button>
+  <button class="chip" type="button" data-tipo="slice" aria-pressed="false">slice</button>
+  <button class="chip" type="button" data-tipo="fix" aria-pressed="false">fix</button>
+  <button class="chip" type="button" data-tipo="historia" aria-pressed="false">historia</button>
+</div></div>
+<div class="board">
+<section class="col c-todo" data-col="historia">
+  <h3><span>Historia acordada</span><span>1</span></h3>
+  <p class="hint">sin slice abierto todavía</p>
+  <button class="k" type="button" data-open="d-09" data-tipo="historia">
+    <span class="id">S-09</span>
+    <b>STORY S-09 — Recordatorio de visita por WhatsApp</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">#09</span>
+      <span class="tag">historia</span>
+      <span class="tag nd" title="dificultad del plan">sin dato</span>
+      <span class="tag nd">sin dato</span>
+      <span class="tag">sin recibo</span>
+    </span>
+  </button>
+</section>
+<section class="col c-you" data-col="aprobacion">
+  <h3><span>Tu aprobación</span><span>1</span></h3>
+  <p class="hint">la tarjeta espera tu sí</p>
+  <button class="k" type="button" data-open="d-01" data-tipo="slice">
+    <span class="id">S-01</span>
+    <b>Outreach controlado 10-20 prospectos salud con preview exacto</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">#01</span>
+      <span class="tag">slice</span>
+      <span class="tag" title="dificultad del plan">alta</span>
+      <span class="tag">lleva 2h04m</span>
+      <span class="tag">sin recibo</span><span class="tag">Primer contacto con clínicas</span>
+    </span>
+  </button>
+</section>
+<section class="col c-doing" data-col="construccion">
+  <h3><span>En construcción</span><span>1</span></h3>
+  <p class="hint">agentes trabajando</p>
+  <button class="k" type="button" data-open="d-05" data-tipo="fix">
+    <span class="id">S-05</span>
+    <b>Arreglar tilde en el saludo</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">#05</span>
+      <span class="tag">fix</span>
+      <span class="tag nd" title="dificultad del plan">sin dato</span>
+      <span class="tag">lleva 1h49m</span>
+      <span class="tag">sin recibo</span>
+    </span>
+  </button>
+</section>
+<section class="col c-later" data-col="bloqueado">
+  <h3><span>Bloqueado</span><span>1</span></h3>
+  <p class="hint">vuelve al Orquestador</p>
+  <button class="k" type="button" data-open="d-02" data-tipo="slice">
+    <span class="id">S-02</span>
+    <b>Importar inventario desde Sheets</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">#02</span>
+      <span class="tag">slice</span>
+      <span class="tag nd" title="dificultad del plan">sin dato</span>
+      <span class="tag">lleva 18h49m</span>
+      <span class="tag">sin recibo</span>
+    </span>
+  </button>
+</section>
+<section class="col c-you" data-col="decision">
+  <h3><span>Tu decisión</span><span>1</span></h3>
+  <p class="hint">verificado: aceptar o rechazar</p>
+  <button class="k" type="button" data-open="d-03" data-tipo="slice">
+    <span class="id">S-03</span>
+    <b>Respuesta automática a &lt;script&gt;alert(1)&lt;/script&gt; visitas</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">#03</span>
+      <span class="tag">slice</span>
+      <span class="tag nd" title="dificultad del plan">sin dato</span>
+      <span class="tag">lleva 20h49m</span>
+      <span class="tag">5 ejecutados · 0 fallidos</span>
+    </span>
+  </button>
+</section>
+<section class="col c-doing" data-col="cerrando">
+  <h3><span>Cerrando</span><span>1</span></h3>
+  <p class="hint">integrando y limpiando</p>
+  <button class="k" type="button" data-open="d-06" data-tipo="slice">
+    <span class="id">S-06</span>
+    <b>Panel de métricas</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">#06</span>
+      <span class="tag">slice</span>
+      <span class="tag nd" title="dificultad del plan">sin dato</span>
+      <span class="tag">lleva 43h49m</span>
+      <span class="tag">sin conteo · tests/test_x.py</span>
+    </span>
+  </button>
+</section>
+<section class="col c-done" data-col="cerrado">
+  <h3><span>Cerrado</span><span>2</span></h3>
+  <p class="hint">con registro</p>
+  <button class="k" type="button" data-open="d-07" data-tipo="slice">
+    <span class="id">S-07</span>
+    <b>Landing del edificio</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">#07</span>
+      <span class="tag">slice</span><span class="tag">aceptado</span>
+      <span class="tag nd" title="dificultad del plan">sin dato</span>
+      <span class="tag">tomó 1h10m</span>
+      <span class="tag nd">sin dato</span>
+    </span>
+  </button>
+  <button class="k" type="button" data-open="d-08" data-tipo="fix">
+    <span class="id">S-08</span>
+    <b>Bot de horarios</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">#08</span>
+      <span class="tag">fix</span><span class="tag">rechazado</span>
+      <span class="tag nd" title="dificultad del plan">sin dato</span>
+      <span class="tag">tomó 6h00m</span>
+      <span class="tag nd">sin dato</span>
+    </span>
+  </button>
+</section>
+<section class="col c-never" data-col="sin_dato">
+  <h3><span>Sin dato</span><span>1</span></h3>
+  <p class="hint">fase desconocida</p>
+  <button class="k" type="button" data-open="d-04" data-tipo="slice">
+    <span class="id">S-04</span>
+    <b>Fase que el panel no conoce</b>
+    <span class="tags">
+      <span class="tag" title="orden de apertura">#04</span>
+      <span class="tag">slice</span>
+      <span class="tag nd" title="dificultad del plan">sin dato</span>
+      <span class="tag">lleva 19h49m</span>
+      <span class="tag">sin recibo</span>
+    </span>
+  </button>
+</section>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside id="d-09" role="dialog" aria-modal="true" aria-labelledby="t-09" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">S-09 · historia</span>
+  <h2 id="t-09">STORY S-09 — Recordatorio de visita por WhatsApp</h2>
+  <h4>¿Qué es?</h4>
+  <div class="explain"><p>STORY S-09 — Recordatorio de visita por WhatsApp
+El Owner quiere que el agente recuerde la visita un día antes.</p></div>
+  <h4>¿Por qué importa?</h4><p class="nd">sin dato</p>
+  <h4>Pasos</h4>
+  <ol><li>✅ Historia</li><li>👉 Plan debatido</li><li>⬜ Examen en rojo</li><li>⬜ Tarjeta lista</li><li>⬜ Tu aprobación</li><li>⬜ Workers</li><li>⬜ Verificación</li><li>⬜ Tu decisión</li></ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>sin historia</dd>
+    <dt>dificultad</dt><dd>sin dato <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>sin dato</dd>
+    <dt>estimado</dt><dd class="nd">sin dato</dd>
+    <dt>examen</dt><dd>sin dato</dd>
+    <dt>rojo</dt><dd>sin dato</dd>
+    <dt>reporte</dt><dd>sin dato</dd>
+  </dl>
+</aside>
+<aside id="d-01" role="dialog" aria-modal="true" aria-labelledby="t-01" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">S-01 · aprobacion · IMPLEMENTANDO</span>
+  <h2 id="t-01">Outreach controlado 10-20 prospectos salud con preview exacto</h2><h4>Comando</h4>
+  <div class="cmd"><code>orq2 slice aprobar 01</code><button class="btn" type="button" data-cmd="orq2 slice aprobar 01">copiar</button></div>
+  <h4>¿Qué es?</h4>
+  <div class="explain"><p>El Owner de Rosales elige 10-20 prospectos de salud en /admin/lanzamiento y ve la plantilla exacta de cada uno (dry run).</p><p>Confirma con LANZAR y ve por prospecto: enviado, fallido o saltado, con motivo.</p><p>Después ve el resultado por prospecto: respondió, opted out o pidió visita.</p></div>
+  <h4>¿Por qué importa?</h4><p class="nd">sin dato</p><h4>Fuera</h4><ul><li>Foto a 3D, modelo espacial, scraping o enriquecimiento nuevo, cambios al prompt del vendedor, outreach masivo y UI para gestionar plantillas.</li><li>No se consulta a Kapso el estado de aprobación: OUTREACH_TEMPLATE_APPROVED lo activa el Owner.</li><li>Sin precios en los mensajes (se reutiliza _PRICE_RE de seller/guardrails.py).</li></ul><h4>Preguntas</h4><ul><li>Gates humanos, se muestran y no se esquivan: aprobación de la plantilla Meta en Kapso, estado del deploy a prod, login de Google del dashboard, migración de visitas 20260830090000.</li><li>&#34;Pidió visita&#34; = conversation_stage interested o enrollment visited, porque commercial_visits no está en prod. ¿Le basta al Owner para la demo?</li></ul>
+  <h4>Pasos</h4>
+  <ol><li>✅ Historia</li><li>✅ Plan debatido</li><li>✅ Examen en rojo</li><li>✅ Tarjeta lista</li><li>👉 Tu aprobación</li><li>⬜ Workers <span class="nd">· 1/6 hechas</span></li><li>⬜ Verificación</li><li>⬜ Tu decisión</li></ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>outreach · Primer contacto con clínicas</dd>
+    <dt>dificultad</dt><dd>alta <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>lleva 2h04m</dd>
+    <dt>estimado</dt><dd class="nd">sin dato</dd>
+    <dt>examen</dt><dd>tests/test_s01_controlled_outreach.py</dd>
+    <dt>rojo</dt><dd>139fc2f96fd046da5062228727bc4a58b4660592</dd>
+    <dt>reporte</dt><dd>reportes/s01.xml</dd>
+  </dl><h4>Plan</h4>
+  <table><tr><th>id</th><th>zona</th><th>dificultad</th><th>estado</th><th>worker</th></tr><tr><td>T1</td><td>back</td><td>baja</td><td>hecha</td><td>worker-back-s01</td></tr><tr><td>T2</td><td>back</td><td>media</td><td>pendiente</td><td>sin dato</td></tr><tr><td>T3</td><td>back</td><td>alta</td><td>pendiente</td><td>sin dato</td></tr><tr><td>T4</td><td>back</td><td>media</td><td>pendiente</td><td>sin dato</td></tr><tr><td>T5</td><td>front</td><td>alta</td><td>pendiente</td><td>sin dato</td></tr><tr><td>T6</td><td>doc</td><td>baja</td><td>pendiente</td><td>sin dato</td></tr></table><h4>Últimos eventos</h4><ul><li>2026-11-20T02:46:02Z · tarjeta · lista</li><li>2026-11-20T02:45:00Z · fase</li></ul>
+</aside>
+<aside id="d-05" role="dialog" aria-modal="true" aria-labelledby="t-05" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">S-05 · construccion · IMPLEMENTANDO</span>
+  <h2 id="t-05">Arreglar tilde en el saludo</h2><h4>Comando</h4>
+  <div class="cmd"><code>orq2 slice estado</code><button class="btn" type="button" data-cmd="orq2 slice estado">copiar</button></div>
+  <h4>¿Qué es?</h4>
+  <div class="explain"><span class="nd">sin dato</span></div>
+  <h4>¿Por qué importa?</h4><p class="nd">sin dato</p>
+  <h4>Pasos</h4>
+  <ol><li>⬜ Historia <span class="nd">· sin dato</span></li><li>✅ Plan debatido <span class="nd">· un fix no lleva plan</span></li><li>✅ Examen en rojo</li><li>✅ Tarjeta lista <span class="nd">· un fix no la pide</span></li><li>✅ Tu aprobación <span class="nd">· un fix no la pide</span></li><li>👉 Workers <span class="nd">· un worker</span></li><li>⬜ Verificación</li><li>⬜ Tu decisión</li></ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>sin historia</dd>
+    <dt>dificultad</dt><dd>sin dato <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>lleva 1h49m</dd>
+    <dt>estimado</dt><dd class="nd">sin dato</dd>
+    <dt>examen</dt><dd>tests/test_x.py</dd>
+    <dt>rojo</dt><dd>eeee5555</dd>
+    <dt>reporte</dt><dd>sin dato</dd>
+  </dl>
+</aside>
+<aside id="d-02" role="dialog" aria-modal="true" aria-labelledby="t-02" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">S-02 · bloqueado · BLOQUEADO</span>
+  <h2 id="t-02">Importar inventario desde Sheets</h2><h4>Motivo</h4><p>2 reparaciones sin progreso</p>
+  <h4>¿Qué es?</h4>
+  <div class="explain"><span class="nd">sin dato</span></div>
+  <h4>¿Por qué importa?</h4><p class="nd">sin dato</p>
+  <h4>Pasos</h4>
+  <ol><li>⬜ Historia <span class="nd">· sin dato</span></li><li>⬜ Plan debatido <span class="nd">· sin dato</span></li><li>✅ Examen en rojo</li><li>👉 Tarjeta lista</li><li>⬜ Tu aprobación</li><li>⬜ Workers <span class="nd">· sin dato</span></li><li>⬜ Verificación</li><li>⬜ Tu decisión</li></ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>sin historia</dd>
+    <dt>dificultad</dt><dd>sin dato <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>lleva 18h49m</dd>
+    <dt>estimado</dt><dd class="nd">sin dato</dd>
+    <dt>examen</dt><dd>tests/test_x.py</dd>
+    <dt>rojo</dt><dd>aaaa1111</dd>
+    <dt>reporte</dt><dd>sin dato</dd>
+  </dl><h4>Últimos eventos</h4><ul><li>2026-11-19T10:30:00Z · fase · ok · sin progreso</li></ul>
+</aside>
+<aside id="d-03" role="dialog" aria-modal="true" aria-labelledby="t-03" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">S-03 · decision · VERIFICADO</span>
+  <h2 id="t-03">Respuesta automática a &lt;script&gt;alert(1)&lt;/script&gt; visitas</h2><h4>Comando</h4>
+  <div class="cmd"><code>orq2 slice decidir 03</code><button class="btn" type="button" data-cmd="orq2 slice decidir 03">copiar</button></div>
+  <div class="cmd"><code>orq2 slice cerrar --slice 03 --aceptado</code><button class="btn" type="button" data-cmd="orq2 slice cerrar --slice 03 --aceptado">copiar</button></div>
+  <h4>¿Qué es?</h4>
+  <div class="explain"><p>El Owner ve las visitas pedidas.</p></div>
+  <h4>¿Por qué importa?</h4><p class="nd">sin dato</p><h4>Fuera</h4><ul><li>Sin pagos.</li></ul>
+  <h4>Pasos</h4>
+  <ol><li>✅ Historia</li><li>⬜ Plan debatido <span class="nd">· sin dato</span></li><li>✅ Examen en rojo</li><li>✅ Tarjeta lista</li><li>✅ Tu aprobación</li><li>✅ Workers</li><li>✅ Verificación</li><li>👉 Tu decisión</li></ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>sin historia</dd>
+    <dt>dificultad</dt><dd>sin dato <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>lleva 20h49m</dd>
+    <dt>estimado</dt><dd class="nd">sin dato</dd>
+    <dt>examen</dt><dd>tests/test_x.py</dd>
+    <dt>rojo</dt><dd>bbbb2222</dd>
+    <dt>reporte</dt><dd>sin dato</dd>
+  </dl>
+  <h4>Recibo</h4>
+  <dl class="meta">
+    <dt>resultado</dt><dd>paso · exit 0</dd>
+    <dt>pruebas</dt><dd>5 ejecutadas · 0 fallidas</dd>
+    <dt>cuándo</dt><dd>2026-11-19T11:00:00Z · cccc3333</dd>
+    <dt>comando</dt><dd><code>pytest tests/test_x.py</code></dd>
+    <dt>salida</dt><dd>5 passed</dd>
+  </dl><h4>Demo</h4><ol><li>▸ abrir /admin/visitas</li></ol>
+</aside>
+<aside id="d-06" role="dialog" aria-modal="true" aria-labelledby="t-06" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">S-06 · cerrando · INTEGRANDO</span>
+  <h2 id="t-06">Panel de métricas</h2>
+  <h4>¿Qué es?</h4>
+  <div class="explain"><span class="nd">sin dato</span></div>
+  <h4>¿Por qué importa?</h4><p class="nd">sin dato</p>
+  <h4>Pasos</h4>
+  <ol><li>⬜ Historia <span class="nd">· sin dato</span></li><li>⬜ Plan debatido <span class="nd">· sin dato</span></li><li>✅ Examen en rojo</li><li>⬜ Tarjeta lista <span class="nd">· sin dato</span></li><li>⬜ Tu aprobación <span class="nd">· sin dato</span></li><li>✅ Workers</li><li>✅ Verificación</li><li>👉 Tu decisión</li></ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>sin historia</dd>
+    <dt>dificultad</dt><dd>sin dato <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>lleva 43h49m</dd>
+    <dt>estimado</dt><dd class="nd">sin dato</dd>
+    <dt>examen</dt><dd>tests/test_x.py</dd>
+    <dt>rojo</dt><dd>ffff6666</dd>
+    <dt>reporte</dt><dd>sin dato</dd>
+  </dl>
+  <h4>Recibo</h4>
+  <dl class="meta">
+    <dt>resultado</dt><dd>paso · exit 0</dd>
+    <dt>pruebas</dt><dd>sin dato ejecutadas · sin dato fallidas</dd>
+    <dt>cuándo</dt><dd>2026-11-18T12:00:00Z · 9999</dd>
+    <dt>comando</dt><dd><code>pytest</code></dd>
+    <dt>salida</dt><dd>ok</dd>
+  </dl>
+</aside>
+<aside id="d-07" role="dialog" aria-modal="true" aria-labelledby="t-07" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">S-07 · cerrado</span>
+  <h2 id="t-07">Landing del edificio</h2>
+  <h4>¿Qué es?</h4>
+  <div class="explain"><span class="nd">sin dato</span></div>
+  <h4>¿Por qué importa?</h4><p class="nd">sin dato</p>
+  <h4>Pasos</h4>
+  <ol><li>⬜ Historia <span class="nd">· sin dato</span></li><li>⬜ Plan debatido <span class="nd">· sin dato</span></li><li>⬜ Examen en rojo <span class="nd">· sin dato</span></li><li>⬜ Tarjeta lista <span class="nd">· sin dato</span></li><li>⬜ Tu aprobación <span class="nd">· sin dato</span></li><li>⬜ Workers <span class="nd">· sin dato</span></li><li>⬜ Verificación <span class="nd">· sin dato</span></li><li>✅ Tu decisión</li></ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>sin historia</dd>
+    <dt>dificultad</dt><dd>sin dato <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>tomó 1h10m</dd>
+    <dt>estimado</dt><dd class="nd">sin dato</dd>
+    <dt>examen</dt><dd>sin dato</dd>
+    <dt>rojo</dt><dd>sin dato</dd>
+    <dt>reporte</dt><dd>sin dato</dd>
+  </dl>
+</aside>
+<aside id="d-08" role="dialog" aria-modal="true" aria-labelledby="t-08" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">S-08 · cerrado</span>
+  <h2 id="t-08">Bot de horarios</h2><h4>Motivo</h4><p>no era lo pedido</p>
+  <h4>¿Qué es?</h4>
+  <div class="explain"><span class="nd">sin dato</span></div>
+  <h4>¿Por qué importa?</h4><p class="nd">sin dato</p>
+  <h4>Pasos</h4>
+  <ol><li>⬜ Historia <span class="nd">· sin dato</span></li><li>⬜ Plan debatido <span class="nd">· sin dato</span></li><li>⬜ Examen en rojo <span class="nd">· sin dato</span></li><li>⬜ Tarjeta lista <span class="nd">· sin dato</span></li><li>⬜ Tu aprobación <span class="nd">· sin dato</span></li><li>⬜ Workers <span class="nd">· sin dato</span></li><li>⬜ Verificación <span class="nd">· sin dato</span></li><li>✅ Tu decisión</li></ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>sin historia</dd>
+    <dt>dificultad</dt><dd>sin dato <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>tomó 6h00m</dd>
+    <dt>estimado</dt><dd class="nd">sin dato</dd>
+    <dt>examen</dt><dd>sin dato</dd>
+    <dt>rojo</dt><dd>sin dato</dd>
+    <dt>reporte</dt><dd>sin dato</dd>
+  </dl>
+</aside>
+<aside id="d-04" role="dialog" aria-modal="true" aria-labelledby="t-04" tabindex="-1">
+  <button class="btn close" type="button" data-close>✕ Esc</button>
+  <span class="id">S-04 · sin_dato · RARO</span>
+  <h2 id="t-04">Fase que el panel no conoce</h2>
+  <h4>¿Qué es?</h4>
+  <div class="explain"><span class="nd">sin dato</span></div>
+  <h4>¿Por qué importa?</h4><p class="nd">sin dato</p>
+  <h4>Pasos</h4>
+  <ol><li>⬜ Historia <span class="nd">· sin dato</span></li><li>⬜ Plan debatido <span class="nd">· sin dato</span></li><li>✅ Examen en rojo</li><li>👉 Tarjeta lista</li><li>⬜ Tu aprobación</li><li>⬜ Workers <span class="nd">· sin dato</span></li><li>⬜ Verificación</li><li>⬜ Tu decisión</li></ol>
+  <h4>Datos</h4>
+  <dl class="meta">
+    <dt>historia</dt><dd>sin historia</dd>
+    <dt>dificultad</dt><dd>sin dato <span class="nd">(del plan)</span></dd>
+    <dt>tiempo</dt><dd>lleva 19h49m</dd>
+    <dt>estimado</dt><dd class="nd">sin dato</dd>
+    <dt>examen</dt><dd>tests/test_x.py</dd>
+    <dt>rojo</dt><dd>dddd4444</dd>
+    <dt>reporte</dt><dd>sin dato</dd>
+  </dl>
+</aside>
+<footer>Archivo local generado por orq2 panel. Lee .orq/ sin escribir. Esquema de datos 1 (también en orq2 panel --json).</footer>
+</div>
+<script>
+(function(){
+  var root=document.documentElement, scrim=document.getElementById('scrim'), abierto=null, origen=null;
+  try{var t=localStorage.getItem('orq2-panel-tema'); if(t) root.dataset.theme=t;}catch(e){}
+  document.getElementById('theme').onclick=function(){
+    var osc=matchMedia('(prefers-color-scheme: dark)').matches, cur=root.dataset.theme||(osc?'dark':'light');
+    root.dataset.theme=cur==='dark'?'light':'dark';
+    try{localStorage.setItem('orq2-panel-tema',root.dataset.theme);}catch(e){}
+  };
+  function abrir(id,btn){cerrar(); abierto=document.getElementById(id); if(!abierto) return;
+    origen=btn; abierto.classList.add('on'); scrim.classList.add('on'); abierto.focus();}
+  function cerrar(){if(!abierto) return; abierto.classList.remove('on'); scrim.classList.remove('on');
+    abierto=null; if(origen) origen.focus(); origen=null;}
+  document.querySelectorAll('[data-open]').forEach(function(b){b.onclick=function(){abrir(b.dataset.open,b);};});
+  document.querySelectorAll('[data-close]').forEach(function(b){b.onclick=cerrar;});
+  scrim.onclick=cerrar;
+  document.addEventListener('keydown',function(e){if(e.key==='Escape') cerrar();});
+  document.querySelectorAll('.chip').forEach(function(c){c.onclick=function(){
+    document.querySelectorAll('.chip').forEach(function(x){x.setAttribute('aria-pressed',x===c?'true':'false');});
+    document.querySelectorAll('.k').forEach(function(k){k.hidden=!!c.dataset.tipo&&k.dataset.tipo!==c.dataset.tipo;});
+  };});
+  function marcar(b,txt){var o=b.textContent; b.textContent=txt; setTimeout(function(){b.textContent=o;},1500);}
+  document.querySelectorAll('[data-cmd]').forEach(function(b){b.onclick=function(){
+    var code=b.previousElementSibling;
+    function plan(){var r=document.createRange(); r.selectNodeContents(code); var s=getSelection();
+      s.removeAllRanges(); s.addRange(r); marcar(b,'seleccionado: Ctrl+C');}
+    if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(b.dataset.cmd).then(function(){marcar(b,'copiado');},plan);}
+    else plan();
+  };});
+})();
+</script>
+</body>
+</html>
