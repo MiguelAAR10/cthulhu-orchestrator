@@ -281,6 +281,40 @@ func TestDeliverRefusesOutsideZone(t *testing.T) {
 	f.call(1, "refused scope: outside.txt")
 }
 
+func TestDeliverRefusesProtectedPathWithReplaceRef(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryTicket, nil)
+	gitT(t, f.root, "switch", "-qc", "benign", f.base)
+	f.write(filepath.Join(f.root, deliveryChange), "candidate change\n")
+	gitT(t, f.root, "add", deliveryChange)
+	gitT(t, f.root, "commit", "-qm", "in-zone candidate")
+	gitT(t, f.root, "replace", f.sha, "HEAD")
+	gitT(t, f.root, "switch", "-q", "main")
+
+	f.call(1, "refused protected-path: "+deliveryTicket)
+	if f.calls("pr ") != 0 || gitT(t, f.root, "--git-dir="+f.remote, "branch", "--list", deliveryBranch) != "" {
+		t.Fatal("a protected-path change must be refused before publication")
+	}
+}
+
+func TestDeliverChecksRealAncestryWithGrafts(t *testing.T) {
+	for _, mechanism := range []string{"replace graft", "legacy graft file"} {
+		t.Run(mechanism, func(t *testing.T) {
+			f := newDeliveryFixture(t, deliveryChange, nil)
+			if mechanism == "replace graft" {
+				gitT(t, f.root, "replace", "--graft", f.base, f.sha)
+			} else {
+				gitT(t, f.root, "config", "advice.graftFileDeprecated", "false")
+				f.write(filepath.Join(f.root, ".git/info/grafts"), f.base+" "+f.sha+"\n")
+			}
+
+			f.call(1, "refused exam-missing:", "--merge")
+			if f.calls("pr merge ") != 0 || gitT(t, f.root, "--git-dir="+f.remote, "rev-parse", "main") != f.base {
+				t.Fatal("a graft must not change or prove integration into the remote base")
+			}
+		})
+	}
+}
+
 func TestDeliverZonesComeFromBaseTicket(t *testing.T) {
 	f := newDeliveryFixture(t, deliveryChange, func(raw string) string {
 		return strings.Split(raw, "## Status")[0] + "## Status\ndraft\n"
@@ -409,6 +443,34 @@ func TestDeliverUncertainMergeIsNeverRepeated(t *testing.T) {
 	}
 	gitT(t, f.root, "--git-dir="+f.remote, "update-ref", "refs/heads/main", f.sha)
 	f.call(0, "integrated "+f.sha+" · already integrated", "--merge")
+}
+
+func TestDeliverSameSHAUnderAnotherBranchKeepsMergeIntent(t *testing.T) {
+	for _, tt := range []struct{ name, prs string }{
+		{"no PR", `[]`},
+		{"open PR", `[{"number":8,"state":"OPEN"}]`},
+		{"closed PR", `[{"number":8,"state":"CLOSED"}]`},
+		{"merged PR", `[{"number":8,"state":"MERGED"}]`},
+		{"unreadable PR list", `invalid`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newDeliveryFixture(t, deliveryChange, nil)
+			f.ready()
+			t.Setenv("GH_NOOP", "1")
+			want := "unknown merge-state: pr 7 " + f.sha
+			f.call(3, want, "--merge")
+			branch := "feat/01-alias"
+			gitT(t, f.root, "branch", branch, f.sha)
+			f.write(filepath.Join(f.dir, "pr"), tt.prs)
+			f.call(3, want, "--merge", "--branch", branch)
+			if f.calls("pr merge ") != 1 || f.calls("pr create ") != 1 || f.calls("pr edit ") != 0 {
+				t.Fatal("a prior intent must prevent further PR writes for the same SHA")
+			}
+			if gitT(t, f.root, "--git-dir="+f.remote, "branch", "--list", branch) != "" {
+				t.Fatal("a prior intent must prevent publication under the new branch")
+			}
+		})
+	}
 }
 
 func TestDeliverConcurrentRunsMergeOnce(t *testing.T) {

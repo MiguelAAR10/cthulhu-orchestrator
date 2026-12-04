@@ -88,7 +88,7 @@ func TestDeliveryExamRecordVerdict(t *testing.T) {
 	}
 }
 
-func TestDeliveryIntentUsesBranchAndSHA(t *testing.T) {
+func TestDeliveryIntentUsesSHA(t *testing.T) {
 	d := delivery{
 		DeliverOptions: DeliverOptions{Branch: "feat/demo", SHA: strings.Repeat("a", 40)},
 		root:           t.TempDir(), baseSHA: strings.Repeat("b", 40), revision: strings.Repeat("c", 64),
@@ -104,12 +104,11 @@ func TestDeliveryIntentUsesBranchAndSHA(t *testing.T) {
 	}
 	write("entrega", "refused", d.Branch, d.SHA, 8)
 	write("review", "merge_requested", d.Branch, d.SHA, 9)
-	write("entrega", "merge_requested", "feat/other", d.SHA, 10)
 	write("entrega", "merge_requested", d.Branch, d.baseSHA, 11)
 	if got, err := d.mergeIntent(); err != nil || got != nil {
 		t.Fatalf("unrelated journal events yielded an intent: %+v, %v", got, err)
 	}
-	write("entrega", "merge_requested", d.Branch, d.SHA, d.pr)
+	write("entrega", "merge_requested", "feat/other", d.SHA, d.pr)
 	write("entrega", "unknown", d.Branch, d.SHA, 12)
 	got, err := d.mergeIntent()
 	want := mergeIntentRecord{d.baseSHA, d.revision, d.reviewHash, d.pr}

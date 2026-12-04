@@ -118,18 +118,27 @@ func TestDeliveryProtectionRequiresAllSettings(t *testing.T) {
 	}
 }
 
-func TestDeliveryChecksRequireMatchingSuccessfulEntry(t *testing.T) {
-	var p prChecks
-	for _, check := range []struct{ Name, Status, Conclusion string }{
-		{"lint", "COMPLETED", "SUCCESS"}, {"ci", "PENDING", "SUCCESS"}, {"ci", "COMPLETED", "SKIPPED"},
+func TestDeliveryChecksRequireEveryMatchingEntryToSucceed(t *testing.T) {
+	type check = struct{ Name, Status, Conclusion string }
+	green := check{"ci", "COMPLETED", "SUCCESS"}
+	other := check{"lint", "COMPLETED", "FAILURE"}
+	for _, tt := range []struct {
+		name   string
+		checks []check
+		want   bool
+	}{
+		{"ci missing", []check{{"lint", "COMPLETED", "SUCCESS"}}, false},
+		{"ci skipped", []check{{"ci", "COMPLETED", "SKIPPED"}}, false},
+		{"ci green", []check{green, other}, true},
+		{"both green", []check{green, green}, true},
+		{"earlier failure", []check{{"ci", "COMPLETED", "FAILURE"}, green}, false},
+		{"later pending", []check{green, {"ci", "PENDING", "SUCCESS"}}, false},
 	} {
-		p.StatusCheckRollup = append(p.StatusCheckRollup, check)
-		if p.successful("ci") {
-			t.Fatalf("nonqualifying check %v passed", check)
-		}
-	}
-	p.StatusCheckRollup = append(p.StatusCheckRollup, struct{ Name, Status, Conclusion string }{"ci", "COMPLETED", "SUCCESS"})
-	if !p.successful("ci") {
-		t.Fatal("successful ci check is present")
+		t.Run(tt.name, func(t *testing.T) {
+			p := prChecks{StatusCheckRollup: tt.checks}
+			if got := p.successful("ci"); got != tt.want {
+				t.Fatalf("ci success = %t, want %t for %v", got, tt.want, tt.checks)
+			}
+		})
 	}
 }
