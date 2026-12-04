@@ -1,0 +1,30 @@
+ ▄████▄   CTHULHU · Cthulhu                                      RAM 1.0/4.0M free · AGENTS 1 LIVE  
+██▄██▄██  NOW   unknown (unrecorded) · PURPOSE Coordinate software delivery.                        
+▀▄▀▄▄▀▄▀  FEED  panel.Snapshot v1 · live: builder · read-only                                       
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ! NEEDS YOU (1)                 ACTION              SOURCE                                        
+  ▌ [!] S-01  Mission Control     acceptOrReject      .orq/slices/01.json#fase                      
+                                                                                                    
+  · WORKSTREAMS (2)           BRANCH                OWNER                 STATE                     
+    S-01  Mission Control     feat/engineering      unknown (unrecorded)  [!] VERIFICADO            
+    feat/documentation        feat/documentation    worker                [?] unknown (unrecorded)  
+                                                                                                    
+  · VERIFICATION EVIDENCE (1)   ARTIFACT                                  VERDICT                   
+    0123456789ab                .orq/salidas/exam.txt                     [✓] paso                  
+                                                                                                    
+  · IDEA INBOX                                                                                      
+    [?] unknown (unrecorded)                                                                        
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  MODELS  verificador:sonnet (.orq/config.json#roles.*.modelo)                                      
+  FOCUS   [!] S-01 Mission Control · acceptOrReject (.orq/slices/01.json#fase)                      
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  j/k move · Tab · Enter sheet · Esc · g/G · r refresh · q quit                          READ-ONLY  
