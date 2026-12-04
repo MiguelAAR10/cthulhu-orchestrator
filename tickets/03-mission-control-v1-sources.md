@@ -192,4 +192,6 @@ brownfield: `harness/internal/panel/snapshot.go`, `harness/internal/panel/view_v
 - exam: none · the hashed acceptance script is deterministic
 
 ## Status
-draft
+approved
+Approved by: Miguel, 2026-12-03
+Approved revision: 2722df0af2d575a5d768920d367c179e8ce57f5a885346c1f0d96f043675a605

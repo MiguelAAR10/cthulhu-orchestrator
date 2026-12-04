@@ -170,4 +170,6 @@ brownfield: `harness/internal/cli/metricas.go`, `harness/internal/slice/metricas
 - exam: none · the hashed acceptance script is deterministic
 
 ## Status
-draft
+approved
+Approved by: Miguel, 2026-12-03
+Approved revision: 42c832fe0329f8b5791b7137ea0a3c1ea4f1eb987a22a1eeedeceba0d6e7e528

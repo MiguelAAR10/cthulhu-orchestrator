@@ -245,4 +245,6 @@ brownfield: `harness/internal/gitx/gitx.go`, `harness/internal/slice/cierre.go`,
 - exam: none · the hashed acceptance script is deterministic
 
 ## Status
-draft
+approved
+Approved by: Miguel, 2026-12-03
+Approved revision: f418689965170784d0af361d6871489d62c2f8b04dfa87a2d932eccec7455565

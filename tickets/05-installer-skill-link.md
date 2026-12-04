@@ -123,4 +123,6 @@ brownfield: `scripts/install-cthulhu.sh`, `Makefile`, `CTHULHU.md`, `skills/cthu
 - exam: none · the acceptance block is deterministic and runs on the host, because the installer needs tools the box does not have
 
 ## Status
-draft
+approved
+Approved by: Miguel, 2026-12-03
+Approved revision: b96a8779dfc62f86d68fb2be61b87dda7b0c90e5cac9c6e23bbc3939f283d694
