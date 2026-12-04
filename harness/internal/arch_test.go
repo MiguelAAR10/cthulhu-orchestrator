@@ -4,11 +4,31 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+func TestCthulhuArtifactsStayUntracked(t *testing.T) {
+	const root = "../.."
+	if _, err := os.Stat(filepath.Join(root, ".git")); os.IsNotExist(err) {
+		t.Skip("requires a Git checkout")
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("git", "ls-files", "--", ".cthulhu/")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if len(out) != 0 {
+		t.Fatalf("tracked .cthulhu artifacts:\n%s", out)
+	}
+}
 
 // Capas de orq. Un paquete solo importa paquetes de su capa o de una más baja:
 //

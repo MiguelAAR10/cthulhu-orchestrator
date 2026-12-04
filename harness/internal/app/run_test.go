@@ -217,6 +217,199 @@ func TestRunNoRepiteEscritorNiIntento(t *testing.T) {
 	runCheckRefusal(t, err, "attempt")
 }
 
+func TestRunRechazaOtroTicketEnLaMismaRama(t *testing.T) {
+	s := runTestStore(t, 8)
+	runTestTicket(t, s)
+	raw, err := os.ReadFile(filepath.Join(s.root, "tickets", "01-mission-control-tui.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.root, "tickets", "03-other.md"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first := runTestAdmit(t, s, runTestSpec(t, s, "01", "topic", "build", 1))
+	spec := runTestSpec(t, s, "03", "topic", "build", 1)
+	spec.Provider = "claude"
+	next, err := s.admit(context.Background(), spec, nil)
+	if err == nil {
+		_ = next.cmd.Process.Kill()
+		_ = next.cmd.Wait()
+		next.close()
+	}
+	runCheckRefusal(t, err, "branch-locked")
+	if !strings.Contains(err.Error(), first.start.Op) {
+		t.Fatalf("lock holder absent from %v", err)
+	}
+}
+
+func TestRunSupervivienteDelSupervisorMuertoBloqueaHastaCancelar(t *testing.T) {
+	if root := os.Getenv("ORQ_TEST_RUN_SUPERVISOR"); root != "" {
+		s := runStore{
+			root: root, life: vida.Entorno{Raiz: RaizVida(), Ahora: time.Now},
+			machine: func() (sysinfo.Maquina, error) {
+				return sysinfo.Maquina{MemDisponibleGB: 8, CPUs: 16}, nil
+			},
+			scopeAvailable: func() bool { return false },
+		}
+		spec := RunSpec{Ticket: "01", Attempt: 1, Role: "build", Provider: "codex", Branch: "topic",
+			Worktree: root, Log: filepath.Join(s.life.Raiz, "first.log"),
+			Command: []string{"sh", "-c", `cd / && touch "$1" && exec sleep 30`, "sh", filepath.Join(root, "ready")}}
+		a, err := s.admit(context.Background(), spec, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer a.close()
+		_, err = s.supervise(a, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	s := runTestStore(t, 8)
+	runTestTicket(t, s)
+	t.Setenv("ORQ_ROOT", s.root)
+	t.Setenv("CTHULHU_ESTADO", s.life.Raiz)
+	supervisor := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
+	supervisor.Env = append(os.Environ(), "ORQ_TEST_RUN_SUPERVISOR="+s.root)
+	supervisor.Stderr = os.Stderr
+	if err := supervisor.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = supervisor.Process.Kill()
+		if supervisor.ProcessState == nil {
+			_ = supervisor.Wait()
+		}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(s.root, "ready")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the agent never left the worktree")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	runs, err := s.readRuns()
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("initial runs: %+v, %v", runs, err)
+	}
+	first := runs[0]
+	t.Cleanup(func() { _ = sysinfo.Senalar(first.agent(), syscall.SIGKILL) })
+	if err := supervisor.Process.Signal(syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	if err := supervisor.Wait(); err == nil || !supervisor.ProcessState.Sys().(syscall.WaitStatus).Signaled() {
+		t.Fatalf("expected a supervisor killed by signal, got %v", err)
+	}
+	if !sysinfo.Vivo(first.agent()) {
+		t.Fatal("the recorded agent should survive SIGKILL of its supervisor")
+	}
+
+	spec := runTestSpec(t, s, "01", "topic", "build", 2)
+	next, err := s.admit(context.Background(), spec, nil)
+	if err == nil {
+		_ = next.cmd.Process.Kill()
+		_ = next.cmd.Wait()
+		next.close()
+	}
+	runCheckRefusal(t, err, "front-unknown")
+	if !strings.Contains(err.Error(), fmt.Sprintf("%s: %d ", first.start.Op, first.agent().PID)) {
+		t.Fatalf("recorded survivor absent from %v", err)
+	}
+	op := first.start.Op
+	if out, err := CancelRun(op); err != nil || !strings.HasPrefix(out, "cancelled "+op+":") {
+		t.Fatalf("cancel survivor: %q, %v", out, err)
+	}
+	if sysinfo.Vivo(first.agent()) {
+		t.Fatal("the recorded agent survived cancel")
+	}
+	runs, err = s.readRuns()
+	if err != nil || len(runs) != 1 || runs[0].end != nil {
+		t.Fatalf("runs after cancel and before reconciliation: %+v, %v", runs, err)
+	}
+	runTestAdmit(t, s, spec)
+	runs, err = s.readRuns()
+	if err != nil || len(runs) != 2 || runs[0].end == nil || runs[0].end.Resultado != "desconocido" || runs[0].end.Detalle != "reconciled" {
+		t.Fatalf("runs after reconciliation: %+v, %v", runs, err)
+	}
+}
+
+func TestRunAnexaLogSinMezclarEvidenciaDeIntentos(t *testing.T) {
+	s := runTestStore(t, 8)
+	spec := runTestSpec(t, s, "01", "topic", "scout", 1)
+	const first = "sandbox: workspace-write\napproval: never\nservice: quota\n"
+	const second = "attempt 2\nsandbox: read-only\n"
+	for i, output := range []string{first, second} {
+		spec.Attempt = i + 1
+		spec.Command = []string{"printf", "%s", output}
+		a, err := s.admit(context.Background(), spec, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		completed := a.cmd.Wait()
+		code, err := s.finish(a, completed, nil, false)
+		a.close()
+		if err != nil || code != 0 {
+			t.Fatalf("attempt %d: exit %d, %v", spec.Attempt, code, err)
+		}
+	}
+	if got, err := os.ReadFile(spec.Log); err != nil || string(got) != first+second {
+		t.Fatalf("shared log: %q, %v", got, err)
+	}
+	runs, err := s.readRuns()
+	if err != nil || len(runs) != 2 || runs[0].end == nil || runs[1].end == nil {
+		t.Fatalf("runs: %+v, %v", runs, err)
+	}
+	for i, offset := range []int{0, len(first)} {
+		if got := runs[i].start.Datos["log_offset"]; got != float64(offset) {
+			t.Errorf("attempt %d: log offset %v, want %d", i+1, got, offset)
+		}
+	}
+	if got := runs[1].end.Datos; got["sandbox_observed"] != "read-only" || got["approval_observed"] != "unknown" || got["error_class"] != nil {
+		t.Errorf("attempt 2 included evidence from attempt 1: %v", got)
+	}
+}
+
+func TestRunRechazaLogsEnElEstadoDelProyecto(t *testing.T) {
+	s := runTestStore(t, 8)
+	journal := s.journal()
+	if err := diario.Anotar(journal, diario.Evento{Op: "evidence"}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	symlink := filepath.Join(t.TempDir(), "state")
+	if err := os.Symlink(filepath.Dir(journal), symlink); err != nil {
+		t.Fatal(err)
+	}
+	hardlink := filepath.Join(s.root, "journal-link.log")
+	if err := os.Link(journal, hardlink); err != nil {
+		t.Fatal(err)
+	}
+	for i, path := range []string{journal, filepath.Join(symlink, "new.log"), hardlink} {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			spec := runTestSpec(t, s, "01", "topic", "scout", i+1)
+			spec.Log = path
+			spec.Command = []string{"true"}
+			a, err := s.admit(context.Background(), spec, nil)
+			if err == nil {
+				completed := a.cmd.Wait()
+				_, _ = s.finish(a, completed, nil, false)
+				a.close()
+			}
+			runCheckRefusal(t, err, "log")
+		})
+	}
+	if after, err := os.ReadFile(journal); err != nil || string(after) != string(before) {
+		t.Fatalf("journal changed: %q, %v", after, err)
+	}
+}
+
 func TestRunPreguntaRequiereArchivoNuevoTipoYCita(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, questionPath)
