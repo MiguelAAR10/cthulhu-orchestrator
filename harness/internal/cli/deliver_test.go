@@ -1,0 +1,437 @@
+package cli
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"orq/internal/ticket"
+)
+
+const deliveryTicket = "tickets/01-mission-control-tui.md"
+const deliveryBranch = "feat/01-demo"
+const deliveryChange = "harness/internal/missioncontrol/change.txt"
+
+type deliveryFixture struct {
+	t                                                                      *testing.T
+	dir, root, remote, evidence, log, base, sha, revision, brief, examHash string
+	args                                                                   []string
+	original                                                               string
+}
+
+func newDeliveryFixture(t *testing.T, change string, editTicket func(string) string) *deliveryFixture {
+	t.Helper()
+	dir := t.TempDir()
+	f := &deliveryFixture{
+		t: t, dir: dir, root: filepath.Join(dir, "local"),
+		remote: filepath.Join(dir, "exam/demo.git"), evidence: filepath.Join(dir, "evidence"),
+		log: filepath.Join(dir, "gh.log"), brief: "builder brief\n",
+		examHash: fmt.Sprintf("%x", sha256.Sum256([]byte("exam\n"))),
+	}
+	_, source, _, _ := runtime.Caller(0) // TestMain runs outside the repository.
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(source), "../../..", deliveryTicket))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.original = string(raw)
+	contract := f.original
+	if editTicket != nil {
+		contract = editTicket(contract)
+	}
+	f.revision = ticket.Revision(contract)
+	f.write(filepath.Join(f.root, deliveryTicket), contract)
+	f.write(filepath.Join(f.root, ".orq/config.json"), "{\"owner\":\"Miguel\"}\n")
+	f.write(filepath.Join(f.root, "docs/deliveries/01/exam.sha256"), f.examHash+"  exam.sh\n")
+	gitT(t, dir, "init", "-q", "--bare", "-b", "main", f.remote)
+	gitT(t, f.root, "init", "-q", "-b", "main")
+	gitT(t, f.root, "config", "user.name", "exam")
+	gitT(t, f.root, "config", "user.email", "exam@example.invalid")
+	gitT(t, f.root, "add", ".")
+	gitT(t, f.root, "commit", "-qm", "trusted inputs")
+	gitT(t, f.root, "remote", "add", "origin", f.remote)
+	gitT(t, f.root, "push", "-q", "origin", "main")
+	f.base = gitT(t, f.root, "rev-parse", "HEAD")
+	gitT(t, f.root, "switch", "-qc", deliveryBranch)
+	f.write(filepath.Join(f.root, change), "candidate change\n")
+	gitT(t, f.root, "add", change)
+	gitT(t, f.root, "commit", "-qm", "candidate")
+	f.sha = gitT(t, f.root, "rev-parse", "HEAD")
+	gitT(t, f.root, "switch", "-q", "main")
+	f.write(filepath.Join(dir, "brief.md"), f.brief)
+	f.receipt(f.sha, "make ci", "trusted-local")
+	f.write(f.log, "")
+	f.write(filepath.Join(dir, "bin/gh"), deliveryFakeGH)
+	if err := os.Chmod(filepath.Join(dir, "bin/gh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	t.Setenv("ORQ_ROL", "")
+	t.Setenv("DELIVERY_DIR", dir)
+	t.Setenv("DELIVERY_REMOTE", f.remote)
+	t.Chdir(f.root)
+	f.args = []string{"deliver", "--repo", "exam/demo", "--ticket", deliveryTicket,
+		"--branch", deliveryBranch, "--base", "main", "--sha", f.sha,
+		"--receipt", filepath.Join(dir, "receipt.md"), "--brief", filepath.Join(dir, "brief.md"),
+		"--evidence", f.evidence, "--timeout", "1s", "--poll", "1ms"}
+	return f
+}
+
+const deliveryFakeGH = `#!/bin/sh
+set -eu
+echo "$*" >> "$DELIVERY_DIR/gh.log"
+case "$1 $2" in
+"api repos/exam/demo") echo "${GH_PUSH:-true}";;
+"api repos/exam/demo/branches/main/protection")
+  if [ -n "${GH_PROTECTION:-}" ]; then echo "$GH_PROTECTION"
+  else echo '{"required_status_checks":{"strict":true,"contexts":["ci"]},"enforce_admins":{"enabled":true},"allow_force_pushes":{"enabled":false}}'; fi;;
+"pr list") cat "$DELIVERY_DIR/pr" 2>/dev/null || echo '[]';;
+"pr create")
+  oid=$(git --git-dir="$DELIVERY_REMOTE" rev-parse refs/heads/feat/01-demo)
+  echo "$oid" > "$DELIVERY_DIR/head"
+  printf '[{"number":7,"state":"OPEN","headRefOid":"%s"}]\n' "$oid" > "$DELIVERY_DIR/pr"
+  echo https://example.invalid/pull/7;;
+"pr edit") ;;
+"pr view")
+  case "$*" in
+  *statusCheckRollup*) printf '{"headRefOid":"%s","mergeStateStatus":"%s","statusCheckRollup":%s}\n' "${GH_HEAD:-$(cat "$DELIVERY_DIR/head")}" "${GH_MERGEABLE:-CLEAN}" "${GH_CHECKS:-[{\"name\":\"ci\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"}]}";;
+  *) printf '{"state":"%s","mergeCommit":null}\n' "$(cat "$DELIVERY_DIR/state" 2>/dev/null || echo OPEN)";;
+  esac;;
+"pr merge")
+  if [ -z "${GH_NOOP:-}" ]; then
+    git --git-dir="$DELIVERY_REMOTE" update-ref refs/heads/main "$8"
+    echo MERGED > "$DELIVERY_DIR/state"
+  fi
+  if [ -n "${GH_HANG:-}" ]; then exec sleep 20; fi;;
+*) exit 1;;
+esac
+`
+
+func (f *deliveryFixture) write(name, content string) {
+	f.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte(content), 0o644); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *deliveryFixture) receipt(sha, command, mode string) {
+	content := fmt.Sprintf("- **Commit:** `%s` on `%s`\n- **Verify command:** `%s`\n- **Builder brief:** sha256 `%x`\n", sha, deliveryBranch, command, sha256.Sum256([]byte(f.brief)))
+	if mode != "" {
+		content += "- **Mode:** " + mode + "\n"
+	}
+	f.write(filepath.Join(f.dir, "receipt.md"), content)
+}
+
+func (f *deliveryFixture) evidenceFile(kind, ext string) string {
+	return filepath.Join(f.evidence, kind+"-"+f.sha[:8]+ext)
+}
+
+func (f *deliveryFixture) exam(sha string, status any, digest string) {
+	record := map[string]any{"sha": sha, "base": f.base, "exit_code": status, "exam_sha256": digest, "box": "bwrap"}
+	if status == nil {
+		delete(record, "exit_code")
+	}
+	raw, err := json.Marshal(record)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.write(f.evidenceFile("exam", ".json"), string(raw))
+}
+
+func (f *deliveryFixture) review(sha, base, revision, verdict string) {
+	f.write(f.evidenceFile("review", ".md"), fmt.Sprintf("Commit: %s\nBase: %s\nTicket revision: %s\nVerdict: %s\n", sha, base, revision, verdict))
+}
+
+func (f *deliveryFixture) ready() {
+	f.exam(f.sha, 0, f.examHash)
+	f.review(f.sha, f.base, f.revision, "accept")
+}
+
+func (f *deliveryFixture) call(code int, prefix string, args ...string) string {
+	f.t.Helper()
+	var out bytes.Buffer
+	got := Run(append(append([]string{}, f.args...), args...), nil, &out, &out)
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	last := lines[len(lines)-1]
+	if got != code || !strings.HasPrefix(last, prefix) || strings.Contains(out.String(), "deployed") {
+		f.t.Fatalf("exit %d, want %d, final prefix %q, output:\n%s", got, code, prefix, out.String())
+	}
+	return last
+}
+
+func (f *deliveryFixture) calls(prefix string) int {
+	f.t.Helper()
+	data, err := os.ReadFile(f.log)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	n := 0
+	for _, line := range strings.Split(string(data), "\n") {
+		if line != "" && strings.HasPrefix(line, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+func TestDeliverUsageAndOrq2Only(t *testing.T) {
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	t.Setenv("ORQ_ROL", "")
+	var out bytes.Buffer
+	if code := Run(nil, nil, &out, &out); code != 1 || !strings.Contains(out.String(), "orq2 deliver --repo") {
+		t.Errorf("orq2 usage omitted deliver (exit %d)", code)
+	}
+	out.Reset()
+	if code := Run([]string{"deliver"}, nil, &out, &out); code != 2 || !strings.Contains(out.String(), "orq2 deliver --repo") {
+		t.Errorf("missing flags should yield usage and exit 2, got %d", code)
+	}
+	t.Setenv("ORQ_NOMBRE", "orq")
+	out.Reset()
+	if code := Run([]string{"deliver"}, nil, &out, &out); code != 1 || strings.Contains(out.String(), "orq2 deliver") {
+		t.Errorf("deliver must be unavailable in orq: exit %d", code)
+	}
+}
+
+func TestDeliverRefusesLinkedWorktree(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	linked := filepath.Join(f.dir, "linked")
+	gitT(t, f.root, "worktree", "add", "--detach", linked, f.base)
+	t.Chdir(linked)
+	f.call(1, "refused worktree:")
+}
+
+func TestDeliverFetchesFromCloneOnly(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	clone := filepath.Join(f.dir, "clone")
+	gitT(t, f.dir, "clone", "-q", "--branch", deliveryBranch, f.root, clone)
+	gitT(t, f.root, "branch", "-D", deliveryBranch)
+	f.call(0, "published "+f.sha, "--from", clone)
+	if got := gitT(t, f.root, "rev-parse", "refs/heads/"+deliveryBranch); got != f.sha {
+		t.Fatalf("fetched %s, want %s", got, f.sha)
+	}
+	if got := gitT(t, clone, "status", "--porcelain"); got != "" {
+		t.Fatalf("builder clone changed: %q", got)
+	}
+}
+
+func TestDeliverAdmissionGuards(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	f.call(1, "refused repo:", "--repo", "other/name")
+	f.receipt(strings.Repeat("0", 40), "make ci", "trusted-local")
+	f.call(1, "refused sha:")
+	if n := f.calls(""); n != 0 {
+		t.Fatalf("gh was called before repo/SHA guards passed")
+	}
+	f.receipt(f.sha, "make ci", "trusted-local")
+	t.Setenv("GH_PUSH", "false")
+	f.call(1, "refused gh-account:")
+	t.Setenv("GH_PUSH", "true")
+	f.receipt(f.sha, "go test ./...", "trusted-local")
+	f.call(1, "refused verify-command:")
+	f.receipt(f.sha, "make ci", "trusted-local")
+	f.write(filepath.Join(f.dir, "brief.md"), "different")
+	f.call(1, "refused brief-sha:")
+	if f.calls("pr ") != 0 {
+		t.Fatal("admission failure reached PR operations")
+	}
+	if _, err := os.Stat(f.evidence); !os.IsNotExist(err) {
+		t.Fatalf("evidence written before admission: %v", err)
+	}
+}
+
+func TestDeliverRefusesReceiptWithoutMode(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	f.receipt(f.sha, "make ci", "")
+	f.call(1, "refused mode:")
+}
+
+func TestDeliverRefusesOutsideZone(t *testing.T) {
+	f := newDeliveryFixture(t, "outside.txt", nil)
+	f.call(1, "refused scope: outside.txt")
+}
+
+func TestDeliverZonesComeFromBaseTicket(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, func(raw string) string {
+		return strings.Split(raw, "## Status")[0] + "## Status\ndraft\n"
+	})
+	gitT(t, f.root, "switch", "-q", deliveryBranch)
+	f.write(filepath.Join(f.root, deliveryTicket), f.original)
+	gitT(t, f.root, "add", deliveryTicket)
+	gitT(t, f.root, "commit", "-qm", "candidate claims approval")
+	f.sha = gitT(t, f.root, "rev-parse", "HEAD")
+	gitT(t, f.root, "switch", "-q", "main")
+	f.write(filepath.Join(f.root, deliveryTicket), f.original)
+	f.receipt(f.sha, "make ci", "trusted-local")
+	f.call(1, "refused ticket-not-ready:", "--sha", f.sha)
+}
+
+func TestDeliverZoneFlagOnlyNarrows(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	f.call(1, "refused zone-widens: harness/internal", "--zone", "harness/internal")
+	f.call(1, "refused scope: "+deliveryChange, "--zone", "harness/cmd/cthulhu")
+	f.call(0, "published "+f.sha, "--zone", "harness/internal/missioncontrol")
+}
+
+func TestDeliverTicketZoneOpensProtectedPath(t *testing.T) {
+	f := newDeliveryFixture(t, "Makefile", func(raw string) string {
+		raw = strings.Replace(raw, "- Builder zone:", "- Builder zone: `Makefile`,", 1)
+		lines := strings.Split(raw, "\n")
+		for i, line := range lines {
+			if strings.HasPrefix(line, "Approved revision:") {
+				lines[i] = "Approved revision: " + ticket.Revision(raw)
+			}
+		}
+		return strings.Join(lines, "\n")
+	})
+	f.call(0, "published "+f.sha)
+}
+
+func TestDeliverChecksAndMerge(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	f.call(0, "published "+f.sha+" · waiting: exam-missing")
+	f.call(1, "refused exam-missing:", "--merge")
+	f.exam(f.base, 0, f.examHash)
+	f.call(1, "refused exam-other-sha:", "--merge")
+	f.exam(f.sha, nil, f.examHash)
+	f.call(1, "refused exam-failed:", "--merge")
+	f.exam(f.sha, 0, strings.Repeat("0", 64))
+	f.call(1, "refused exam-hash:", "--merge")
+	f.ready()
+	t.Setenv("GH_PROTECTION", "{}")
+	f.call(1, "refused branch-unprotected:", "--merge")
+	t.Setenv("GH_PROTECTION", "")
+	t.Setenv("GH_CHECKS", `[{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]`)
+	f.call(1, "refused ci-not-green: ci", "--merge")
+	t.Setenv("GH_CHECKS", "")
+	t.Setenv("GH_HEAD", f.base)
+	f.call(1, "refused ci-other-sha:", "--merge")
+	t.Setenv("GH_HEAD", "")
+	t.Setenv("GH_MERGEABLE", "BEHIND")
+	f.call(1, "refused not-mergeable:", "--merge")
+	t.Setenv("GH_MERGEABLE", "")
+	f.review(f.sha, f.base, f.revision, "reject")
+	f.call(1, "refused review-not-accept:", "--merge")
+	f.ready()
+	f.call(0, "ready "+f.sha)
+	if f.calls("pr create ") != 1 || f.calls("pr merge ") != 0 || f.calls("pr edit 7 ") == 0 {
+		t.Fatal("preparation must create one PR, update it on repeat, and request no merge")
+	}
+	f.call(0, "integrated "+f.sha, "--merge")
+	f.call(0, "integrated "+f.sha+" · already integrated", "--merge")
+	if f.calls("pr merge 7 --repo exam/demo --merge --match-head-commit "+f.sha) != 1 {
+		t.Fatal("expected one merge request for the exact head")
+	}
+	record, err := os.ReadFile(f.evidenceFile("integrated", ".txt"))
+	if err != nil || !strings.HasPrefix(string(record), "integrated "+f.sha+" base "+f.base+" ticket "+f.revision+" review ") {
+		t.Fatalf("invalid integration record %q: %v", record, err)
+	}
+}
+
+func TestDeliverRefusesMovedBase(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	f.ready()
+	f.write(filepath.Join(f.root, "upstream.txt"), "other change")
+	gitT(t, f.root, "add", "upstream.txt")
+	gitT(t, f.root, "commit", "-qm", "upstream")
+	gitT(t, f.root, "push", "-q", "origin", "main")
+	f.call(1, "refused base-moved:", "--merge")
+}
+
+func TestDeliverUncertainMergeIsNeverRepeated(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	f.ready()
+	t.Setenv("GH_HANG", "1")
+	t.Setenv("GH_NOOP", "1")
+	f.call(3, "unknown merge-state: pr 7 "+f.sha, "--merge")
+	t.Setenv("GH_HANG", "")
+	f.call(3, "unknown merge-state: pr 7 "+f.sha, "--merge")
+	if f.calls("pr merge ") != 1 {
+		t.Fatal("the uncertain merge was requested again")
+	}
+	gitT(t, f.root, "--git-dir="+f.remote, "update-ref", "refs/heads/main", f.sha)
+	f.call(0, "integrated "+f.sha+" · already integrated", "--merge")
+}
+
+func TestDeliverConcurrentRunsMergeOnce(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	f.ready()
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := func() *os.Process {
+		p, err := os.StartProcess(bin, []string{bin, "-test.run=^TestDeliverChild$", "--"}, &os.ProcAttr{
+			Dir: f.root, Env: append(os.Environ(), "DELIVERY_ROOT="+f.root, "DELIVERY_CHILD="+strings.Join(append(f.args, "--merge"), "\n")),
+			Files: []*os.File{os.Stdin, os.Stdout, os.Stderr},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	first, second := start(), start()
+	for _, p := range []*os.Process{first, second} {
+		state, err := p.Wait()
+		if err != nil || !state.Success() {
+			t.Errorf("delivery subprocess: %v, %v", state, err)
+		}
+	}
+	if f.calls("pr create ") != 1 || f.calls("pr merge ") != 1 {
+		t.Fatal("concurrent runs must create one PR and request one merge")
+	}
+}
+
+func TestDeliverChild(t *testing.T) {
+	if args := os.Getenv("DELIVERY_CHILD"); args != "" {
+		if err := os.Chdir(os.Getenv("DELIVERY_ROOT")); err != nil {
+			t.Fatal(err)
+		}
+		os.Exit(Run(strings.Split(args, "\n"), nil, os.Stdout, os.Stderr))
+	}
+}
+
+func TestBuilderRunWritesExamRecord(t *testing.T) {
+	if os.Getenv("ORQ_SIN_BWRAP") == "1" {
+		t.Skip("ORQ_SIN_BWRAP=1")
+	}
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	gitT(t, f.root, "switch", "-q", deliveryBranch)
+	exam := filepath.Join(f.root, ".exam.sh")
+	script := "echo modified > .exam.sh\nexit 7\n"
+	f.write(exam, script)
+	var out bytes.Buffer
+	code := runBuilder([]string{"run", "--clone", f.root, "--sin-tickets", "--record", f.evidence,
+		"--exam", exam, "--base", f.base, "--", "sh", ".exam.sh"}, nil, &out, &out)
+	if code != 7 {
+		t.Fatalf("expected command exit 7, got %d: %s", code, out.String())
+	}
+	raw, err := os.ReadFile(f.evidenceFile("exam", ".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record struct {
+		SHA      string
+		Base     string
+		ExitCode int    `json:"exit_code"`
+		ExamHash string `json:"exam_sha256"`
+		Box      string
+		Command  []string
+		Version  string `json:"orq2_version"`
+	}
+	if err := json.Unmarshal(raw, &record); err != nil {
+		t.Fatal(err)
+	}
+	if record.SHA != f.sha || record.Base != f.base || record.ExitCode != 7 || record.ExamHash != fmt.Sprintf("%x", sha256.Sum256([]byte(script))) ||
+		record.Box != "bwrap" || strings.Join(record.Command, " ") != "sh .exam.sh" || record.Version != VersionOrq2 {
+		t.Fatalf("unexpected exam record: %s", raw)
+	}
+}
