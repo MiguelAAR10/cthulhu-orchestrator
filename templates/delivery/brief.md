@@ -55,6 +55,8 @@ Delete this comment in the filled brief.
 | `criteria/quality-testing.md` | every front: red test first, seam per task | <QT ids> |
 | `criteria/<domain>.md` | <the trigger that fired: UI, server or store, model, production, inherited repo> | <ids> |
 
+**Events (ADR 0003):** read and write facts in the existing journal and evidence files; never re-scan ad-hoc files where an event exists; never add a broker, queue or daemon. Where a fact is already recorded (journal run events, `exam-<sha8>.json`, `receipt-<sha8>.md`, `review-<sha8>.md`, `integrated-<sha8>.txt`, the ticket revision, git ancestry), key on ticket + attempt + SHA; if the fact you need has no record, stop and report it as a gap (`docs/adr/0003-gears-as-events.md`).
+
 Not loaded, and why: <each criteria file left out, in a few words>. The relevant excerpts are copied to `.cthulhu/criteria/` when the builder cannot read `$CTHULHU`.
 
 ## Execution boundary
