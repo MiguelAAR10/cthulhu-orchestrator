@@ -17,7 +17,7 @@ func TestDeliveryExamRecordVerdict(t *testing.T) {
 	dir := t.TempDir()
 	d := delivery{
 		DeliverOptions: DeliverOptions{SHA: strings.Repeat("a", 40), Evidence: dir, Timeout: time.Second},
-		ctx:            context.Background(), root: dir, number: "01",
+		ctx:            context.Background(), authority: dir, number: "01",
 	}
 	git := func(args ...string) string {
 		t.Helper()

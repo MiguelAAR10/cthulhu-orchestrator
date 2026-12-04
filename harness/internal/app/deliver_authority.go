@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"orq/internal/config"
+	"orq/internal/gitx"
 	"orq/internal/ticket"
 )
 
@@ -27,7 +29,12 @@ func (d *delivery) admit() *deliveryGuard {
 	if !d.validBranch(d.Base) {
 		return guard("base-unreadable", "invalid base branch")
 	}
-	base, err := d.refreshBase()
+	origin, err := d.originURL()
+	if err != nil {
+		return guard("base-unreadable", "could not resolve origin")
+	}
+	d.origin = origin
+	base, err := d.fetchHistory(false)
 	if err != nil {
 		return guard("base-unreadable", "could not fetch origin/"+d.Base)
 	}
@@ -60,10 +67,13 @@ func (d *delivery) matchesOrigin() bool {
 	if !repositoryName.MatchString(d.Repo) {
 		return false
 	}
-	for _, args := range [][]string{{"remote", "get-url", "origin"}, {"remote", "get-url", "--push", "--all", "origin"}} {
-		out, err := d.git(args...)
+	push, err := d.git("remote", "get-url", "--push", "--all", "origin")
+	if err != nil {
+		return false
+	}
+	for _, out := range []string{d.origin, push} {
 		url := strings.TrimSuffix(out, ".git")
-		if err != nil || strings.ContainsRune(url, '\n') || !(strings.HasSuffix(url, "/"+d.Repo) || strings.HasSuffix(url, ":"+d.Repo)) {
+		if strings.ContainsRune(url, '\n') || !(strings.HasSuffix(url, "/"+d.Repo) || strings.HasSuffix(url, ":"+d.Repo)) {
 			return false
 		}
 	}
@@ -73,6 +83,11 @@ func (d *delivery) matchesOrigin() bool {
 func (d *delivery) matchCandidate() *deliveryGuard {
 	if !deliverySHA.MatchString(d.SHA) || !d.validBranch(d.Branch) || d.Branch == d.Base {
 		return guard("sha", "expected a full SHA and a candidate branch distinct from the base")
+	}
+	ctx, cancel := context.WithTimeout(d.ctx, d.Timeout)
+	defer cancel()
+	if err := gitx.RechazarSuperficial(ctx, d.root); err != nil {
+		return guard("shallow", "the Orchestrator checkout must have complete history")
 	}
 	if d.From != "" {
 		clone, err := filepath.Abs(d.From)
@@ -125,7 +140,7 @@ func (d *delivery) checkTicket() *deliveryGuard {
 	if !relativeDeliveryPath(d.Ticket) || !strings.HasPrefix(d.Ticket, "tickets/") {
 		return guard("ticket-not-ready", "expected a repository-relative ticket path under tickets/")
 	}
-	raw, err := d.gitBytes("show", d.baseSHA+":"+d.Ticket)
+	raw, err := d.authorityBytes("show", d.baseSHA+":"+d.Ticket)
 	owner, ownerErr := config.Owner(d.root)
 	if err != nil || ownerErr != nil {
 		return guard("ticket-not-ready", "could not read the trusted ticket or the configured Owner")
@@ -153,7 +168,10 @@ func (d *delivery) checkScope(zones []string) *deliveryGuard {
 		}
 		narrow = append(narrow, z)
 	}
-	files, err := d.gitBytes("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", d.baseSHA+"..."+d.SHA, "--")
+	if err := d.importCandidate(); err != nil {
+		return guard("scope", "could not import the exact candidate into the private history store")
+	}
+	files, err := d.authorityBytes("diff", "--no-ext-diff", "--no-renames", "--ignore-submodules=none", "--name-only", "-z", d.baseSHA+"..."+d.SHA, "--")
 	if err != nil {
 		return guard("scope", "could not read changed paths")
 	}

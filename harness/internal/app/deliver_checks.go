@@ -60,13 +60,13 @@ func (d *delivery) trustedExamHash(hash string) bool {
 		return false
 	}
 	ref := d.baseSHA + ":" + path.Join("docs/deliveries", d.number, "exam.sha256")
-	raw, err := d.gitBytes("show", ref)
+	raw, err := d.authorityBytes("show", ref)
 	items := strings.Fields(string(raw))
 	return err == nil && len(items) > 0 && items[0] == hash
 }
 
 func (d *delivery) baseGuards() []*deliveryGuard {
-	current, err := d.refreshBase()
+	current, err := d.fetchHistory(false)
 	if err != nil {
 		return []*deliveryGuard{guard("base-unreadable", "could not refresh origin/"+d.Base)}
 	}

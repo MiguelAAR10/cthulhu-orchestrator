@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -18,10 +19,21 @@ const Limite = 60 * time.Second
 // comando stops child processes too, including a credential helper holding an output pipe.
 func comando(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	// Git puede avisar sobre injertos incluso al leer /dev/null.
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "advice.graftFileDeprecated=false"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "advice.graftFileDeprecated=false", "-c", "core.commitGraph=false"}, args...)...)
 	cmd.Dir = dir
-	// Lee la historia original aunque el repositorio tenga reemplazos o injertos locales.
-	cmd.Env = append(cmd.Environ(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null")
+	// The caller selects the repository. Keep user and system configuration for credentials.
+	env := slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_PREFIX",
+			"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_NAMESPACE",
+			"GIT_SHALLOW_FILE", "GIT_REPLACE_REF_BASE", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS",
+			"GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT":
+			return true
+		}
+		return false
+	})
+	cmd.Env = append(env, "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 100 * time.Millisecond
@@ -117,6 +129,9 @@ func Codigo(ctx context.Context, root string, args ...string) (salida string, co
 
 // EsAncestro reports whether a is contained in b.
 func EsAncestro(ctx context.Context, root, a, b string) (bool, error) {
+	if err := RechazarSuperficial(ctx, root); err != nil {
+		return false, err
+	}
 	_, code, err := Codigo(ctx, root, "merge-base", "--is-ancestor", a, b)
 	if err != nil {
 		return false, err
@@ -129,6 +144,18 @@ func EsAncestro(ctx context.Context, root, a, b string) (bool, error) {
 	default:
 		return false, fmt.Errorf("git merge-base --is-ancestor %s %s: código %d", a, b, code)
 	}
+}
+
+// RechazarSuperficial requires a repository with complete parent history.
+func RechazarSuperficial(ctx context.Context, root string) error {
+	out, err := Principal(ctx, root, "rev-parse", "--is-shallow-repository")
+	if err != nil {
+		return err
+	}
+	if out != "false" {
+		return errors.New("se requiere un repositorio no superficial")
+	}
+	return nil
 }
 
 // Bytes devuelve la salida exacta de git en el repo principal (el contenido de un archivo en un commit).

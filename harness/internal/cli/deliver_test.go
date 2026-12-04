@@ -2,7 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha1"
 	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -281,37 +284,169 @@ func TestDeliverRefusesOutsideZone(t *testing.T) {
 	f.call(1, "refused scope: outside.txt")
 }
 
-func TestDeliverRefusesProtectedPathWithReplaceRef(t *testing.T) {
-	f := newDeliveryFixture(t, deliveryTicket, nil)
-	gitT(t, f.root, "switch", "-qc", "benign", f.base)
-	f.write(filepath.Join(f.root, deliveryChange), "candidate change\n")
-	gitT(t, f.root, "add", deliveryChange)
-	gitT(t, f.root, "commit", "-qm", "in-zone candidate")
-	gitT(t, f.root, "replace", f.sha, "HEAD")
-	gitT(t, f.root, "switch", "-q", "main")
-
-	f.call(1, "refused protected-path: "+deliveryTicket)
-	if f.calls("pr ") != 0 || gitT(t, f.root, "--git-dir="+f.remote, "branch", "--list", deliveryBranch) != "" {
-		t.Fatal("a protected-path change must be refused before publication")
+func TestDeliverUsesRemoteHistory(t *testing.T) {
+	for _, mechanism := range []string{"replace-ref", "grafts", "commit-graph", "shallow"} {
+		t.Run(mechanism, func(t *testing.T) {
+			t.Run("integration", func(t *testing.T) {
+				f := newDeliveryFixture(t, deliveryChange, nil)
+				f.setHistoryMetadata(mechanism, f.base, f.sha)
+				want := "refused exam-missing:"
+				if mechanism == "shallow" {
+					want = "refused shallow:"
+				}
+				f.call(1, want, "--merge")
+				if f.calls("pr merge ") != 0 || gitT(t, f.dir, "--git-dir="+f.remote, "rev-parse", "main") != f.base {
+					t.Fatal("delivery changed the remote base")
+				}
+			})
+			t.Run("scope", func(t *testing.T) {
+				f := newDeliveryFixture(t, "Makefile", nil)
+				tmp := t.TempDir()
+				t.Setenv("TMPDIR", tmp)
+				// The base's sibling change has the same tree as the candidate.
+				// Only the real merge base reveals the candidate's Makefile change.
+				base := gitT(t, f.root, "commit-tree", f.sha+"^{tree}", "-p", f.base, "-m", "upstream change")
+				gitT(t, f.root, "update-ref", "refs/heads/main", base)
+				gitT(t, f.root, "push", "-q", "origin", "main")
+				f.setHistoryMetadata(mechanism, f.sha, base)
+				want := "refused protected-path: Makefile"
+				if mechanism == "shallow" {
+					want = "refused shallow:"
+				}
+				f.call(1, want)
+				if f.calls("pr ") != 0 || gitT(t, f.dir, "--git-dir="+f.remote, "branch", "--list", deliveryBranch) != "" {
+					t.Fatal("a protected path reached publication")
+				}
+				if _, err := os.Stat(f.evidence); !os.IsNotExist(err) {
+					t.Fatalf("evidence written for a protected path: %v", err)
+				}
+				if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
+					t.Fatalf("private history remains after refusal: %v (%v)", entries, err)
+				}
+			})
+		})
 	}
 }
 
-func TestDeliverChecksRealAncestryWithGrafts(t *testing.T) {
-	for _, mechanism := range []string{"replace graft", "legacy graft file"} {
-		t.Run(mechanism, func(t *testing.T) {
-			f := newDeliveryFixture(t, deliveryChange, nil)
-			if mechanism == "replace graft" {
-				gitT(t, f.root, "replace", "--graft", f.base, f.sha)
-			} else {
-				gitT(t, f.root, "config", "advice.graftFileDeprecated", "false")
-				f.write(filepath.Join(f.root, ".git/info/grafts"), f.base+" "+f.sha+"\n")
-			}
+func (f *deliveryFixture) setHistoryMetadata(kind, commit, parent string) {
+	f.t.Helper()
+	switch kind {
+	case "replace-ref":
+		gitT(f.t, f.root, "replace", "--graft", commit, parent)
+	case "grafts":
+		f.write(filepath.Join(f.root, ".git/info/grafts"), commit+" "+parent+"\n")
+	case "commit-graph":
+		f.writeCommitGraph(commit, parent)
+	case "shallow":
+		f.write(filepath.Join(f.root, ".git/shallow"), commit+"\n")
+	}
+}
 
-			f.call(1, "refused exam-missing:", "--merge")
-			if f.calls("pr merge ") != 0 || gitT(t, f.root, "--git-dir="+f.remote, "rev-parse", "main") != f.base {
-				t.Fatal("a graft must not change or prove integration into the remote base")
+func (f *deliveryFixture) writeCommitGraph(commit, parent string) {
+	f.t.Helper()
+	gitT(f.t, f.root, "-c", "commitGraph.generationVersion=1", "commit-graph", "write", "--reachable")
+	name := filepath.Join(f.root, ".git/objects/info/commit-graph")
+	graph, err := os.ReadFile(name)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	chunks := map[string]int{}
+	for i := 8; i < 8+12*int(graph[6]); i += 12 {
+		chunks[string(graph[i:i+4])] = int(binary.BigEndian.Uint64(graph[i+4 : i+12]))
+	}
+	position := func(sha string) int {
+		id, err := hex.DecodeString(sha)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		oids := graph[chunks["OIDL"]:chunks["CDAT"]]
+		for i := 0; i < len(oids); i += sha1.Size {
+			if bytes.Equal(oids[i:i+sha1.Size], id) {
+				return i / sha1.Size
 			}
-		})
+		}
+		f.t.Fatalf("commit %s missing from graph", sha)
+		return 0
+	}
+	const noParent = 0x70000000
+	parentPosition := position(parent)
+	parentData := chunks["CDAT"] + (sha1.Size+16)*parentPosition + sha1.Size
+	commitData := chunks["CDAT"] + (sha1.Size+16)*position(commit) + sha1.Size
+	// Keep the fixture acyclic when the stored parent is a child of the commit.
+	if binary.BigEndian.Uint32(graph[parentData:]) == uint32(position(commit)) {
+		binary.BigEndian.PutUint32(graph[parentData:], noParent)
+		binary.BigEndian.PutUint32(graph[parentData+8:], 1<<2)
+	}
+	binary.BigEndian.PutUint32(graph[commitData:], uint32(parentPosition))
+	generation := binary.BigEndian.Uint32(graph[parentData+8:]) >> 2
+	binary.BigEndian.PutUint32(graph[commitData+8:], (generation+1)<<2)
+	digest := sha1.Sum(graph[:len(graph)-sha1.Size])
+	copy(graph[len(graph)-sha1.Size:], digest[:])
+	if err := os.Remove(name); err != nil {
+		f.t.Fatal(err)
+	}
+	f.write(name, string(graph))
+	if got := gitT(f.t, f.root, "-c", "core.commitGraph=true", "rev-list", "--parents", "-1", commit); got != commit+" "+parent {
+		f.t.Fatalf("commit graph returns %q, want %s %s", got, commit, parent)
+	}
+}
+
+func TestDeliverPublishesUnpublishedCandidateFromPrivateHistory(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	gitT(t, f.root, "remote", "set-url", "origin", "../exam/demo.git")
+	gitT(t, f.root, "repack", "-ad")
+	gitT(t, f.root, "--git-dir="+f.remote, "repack", "-ad")
+	if refs := gitT(t, f.dir, "--git-dir="+f.remote, "branch", "--list", deliveryBranch); refs != "" {
+		t.Fatalf("unexpected prepublished branch %q", refs)
+	}
+	gitLog := filepath.Join(f.dir, "git.log")
+	gitShim := filepath.Join(f.dir, "bin/git")
+	f.write(gitShim, `#!/bin/sh
+printf '%s|%s\n' "$PWD" "$*" >> "$DELIVERY_GIT_LOG"
+PATH="$DELIVERY_ORIGINAL_PATH" exec git "$@"
+`)
+	if err := os.Chmod(gitShim, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DELIVERY_GIT_LOG", gitLog)
+	t.Setenv("DELIVERY_ORIGINAL_PATH", strings.SplitN(os.Getenv("PATH"), ":", 2)[1])
+	// A checkout-local TMPDIR must not put either store inside the worktree.
+	t.Setenv("TMPDIR", f.root)
+
+	f.call(0, "published "+f.sha)
+	if got := gitT(t, f.dir, "--git-dir="+f.remote, "rev-parse", "refs/heads/"+deliveryBranch); got != f.sha {
+		t.Fatalf("published %s, want %s", got, f.sha)
+	}
+	raw, err := os.ReadFile(gitLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scopeDir, remoteDir string
+	pushed := false
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		dir, args, _ := strings.Cut(line, "|")
+		switch {
+		case strings.Contains(args, " diff "):
+			if pushed {
+				t.Fatal("scope guard ran after push")
+			}
+			scopeDir = dir
+		case strings.Contains(args, " push "):
+			pushed = true
+		case pushed && strings.Contains(args, " fetch ") && strings.Contains(args, "refs/heads/"+deliveryBranch):
+			remoteDir = dir
+		}
+	}
+	if scopeDir == "" || remoteDir == "" || scopeDir == remoteDir {
+		t.Fatalf("wanted distinct stores before and after publication, got %q and %q", scopeDir, remoteDir)
+	}
+	for _, dir := range []string{scopeDir, remoteDir} {
+		if dir == f.root || strings.HasPrefix(dir, f.root+string(filepath.Separator)) {
+			t.Fatalf("history store inside checkout: %s", dir)
+		}
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("private store remains after delivery: %s (%v)", dir, err)
+		}
 	}
 }
 

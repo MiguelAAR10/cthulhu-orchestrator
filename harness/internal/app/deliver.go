@@ -43,6 +43,7 @@ type delivery struct {
 	DeliverOptions
 	ctx                                    context.Context
 	root, baseSHA, revision, title, number string
+	commonDir, origin, authority, history  string
 	fix                                    bool
 	pr                                     int
 	receipt                                []byte
@@ -68,10 +69,17 @@ func Deliver(ctx context.Context, options DeliverOptions) DeliverResult {
 		return d.refuse(guard("locked", "could not acquire the repository delivery lock"))
 	}
 	defer release()
+	d.commonDir = dir
 	return d.run()
 }
 
 func (d *delivery) run() DeliverResult {
+	authority, err := d.newHistory()
+	if err != nil {
+		return d.refuse(guard("base-unreadable", "could not create a private history store"))
+	}
+	defer os.RemoveAll(authority)
+	d.authority, d.history = authority, authority
 	if g := d.admit(); g != nil {
 		return d.refuse(g)
 	}
@@ -79,12 +87,10 @@ func (d *delivery) run() DeliverResult {
 	if err := (Proyecto{Root: d.root}).Excluir(); err != nil {
 		return d.refuse(guard("journal", "could not keep the local journal outside candidate commits"))
 	}
-	integrated, err := d.ancestor(d.SHA, d.baseSHA)
-	if err != nil {
-		return d.refuse(guard("base-unreadable", "could not check the candidate against origin/"+d.Base))
-	}
-	if integrated {
-		return d.alreadyIntegrated()
+	// Reconcile against the fetched base before any push, including on retries
+	// whose candidate branch was deleted after the merge.
+	if result := d.integratedAt(d.baseSHA); result != nil {
+		return *result
 	}
 
 	if d.Merge {
@@ -101,6 +107,26 @@ func (d *delivery) run() DeliverResult {
 	open, g := d.findPR()
 	if g != nil {
 		return d.refuse(g)
+	}
+	if g := d.push(); g != nil {
+		return d.refuse(g)
+	}
+	history, err := d.newHistory()
+	if err != nil {
+		return d.refuse(guard("base-unreadable", "could not create a private history store after push"))
+	}
+	defer os.RemoveAll(history)
+	d.history = history
+	base, err := d.fetchHistory(true)
+	if err != nil {
+		return d.refuse(guard("base-unreadable", "could not fetch the base and candidate from origin after push"))
+	}
+	tip, err := d.historyGit("rev-parse", "--verify", remoteDeliveryRef(d.Branch))
+	if err != nil || tip != d.SHA {
+		return d.refuse(guard("ci-other-sha", "origin candidate branch does not point to the exact SHA"))
+	}
+	if result := d.integratedAt(base); result != nil {
+		return *result
 	}
 	if result := d.publish(open); result != nil {
 		return *result
@@ -128,30 +154,10 @@ func (d *delivery) checkout() (string, *deliveryGuard) {
 	return paths[2], nil
 }
 
-func (d *delivery) refreshBase() (string, error) {
-	ref := "refs/heads/" + d.Base
-	if _, err := d.git("fetch", "--no-tags", "--recurse-submodules=no", "--refmap=+refs/heads/*:refs/remotes/origin/*", "origin", ref); err != nil {
-		return "", err
-	}
-	return d.git("rev-parse", "--verify", "refs/remotes/origin/"+d.Base+"^{commit}")
-}
-
 func (d *delivery) git(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(d.ctx, d.Timeout)
 	defer cancel()
 	return gitx.Principal(ctx, d.root, args...)
-}
-
-func (d *delivery) gitBytes(args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(d.ctx, d.Timeout)
-	defer cancel()
-	return gitx.Bytes(ctx, d.root, args...)
-}
-
-func (d *delivery) ancestor(a, b string) (bool, error) {
-	ctx, cancel := context.WithTimeout(d.ctx, d.Timeout)
-	defer cancel()
-	return gitx.EsAncestro(ctx, d.root, a, b)
 }
 
 func (d *delivery) gh(args ...string) ([]byte, error) {

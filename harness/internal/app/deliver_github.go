@@ -34,11 +34,15 @@ func (d *delivery) findPR() (bool, *deliveryGuard) {
 	return true, nil
 }
 
-func (d *delivery) publish(open bool) *DeliverResult {
+func (d *delivery) push() *deliveryGuard {
 	ref := "refs/heads/" + d.Branch
 	if _, err := d.git("push", "--no-follow-tags", "--recurse-submodules=no", "origin", d.SHA+":"+ref); err != nil {
-		return d.publishRefusal("push", "could not publish the exact SHA without forcing")
+		return guard("push", "could not publish the exact SHA without forcing")
 	}
+	return nil
+}
+
+func (d *delivery) publish(open bool) *DeliverResult {
 	if err := d.writeArtifact("receipt", ".md", d.receipt); err != nil {
 		return d.publishRefusal("evidence", "could not write the receipt copy")
 	}

@@ -39,7 +39,7 @@ func (d *delivery) merge() DeliverResult {
 }
 
 func (d *delivery) onRemoteBase() bool {
-	base, err := d.refreshBase()
+	base, err := d.fetchHistory(false)
 	if err != nil {
 		return false
 	}
