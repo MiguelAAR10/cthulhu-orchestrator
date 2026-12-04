@@ -155,9 +155,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.lastErr = nil
 		hadDecisions := len(m.snapshot.Decisions.Value) > 0
 		var prevRow *Row
-		if m.cursor >= 0 && m.cursor < len(m.rows) {
-			r := m.rows[m.cursor]
-			prevRow = &r
+		if len(m.rows) > 0 {
+			prevRow = &m.rows[m.cursor]
 		}
 		m.snapshot = msg.View
 		m.rows = selectableRows(msg.View)
@@ -167,7 +166,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if prevRow != nil {
 			m.cursor = restoreCursor(m.rows, *prevRow, m.cursor)
 		}
-		m.clampCursor()
 		m.clampSheetScroll()
 		return m, nil
 
@@ -249,21 +247,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Model) clampCursor() {
-	if len(m.rows) == 0 {
-		m.cursor = 0
-		m.inspecting = false
-		m.sheetScroll = 0
-		return
-	}
-	if m.cursor < 0 {
-		m.cursor = 0
-	}
-	if m.cursor >= len(m.rows) {
-		m.cursor = len(m.rows) - 1
-	}
-}
-
 func (m *Model) clampSheetScroll() {
 	if !m.inspecting {
 		m.sheetScroll = 0
@@ -333,10 +316,7 @@ func restoreCursor(rows []Row, prev Row, fallback int) int {
 			return i
 		}
 	}
-	if fallback >= len(rows) {
-		return max(0, len(rows)-1)
-	}
-	return max(0, fallback)
+	return max(0, min(fallback, len(rows)-1))
 }
 
 func (m Model) Cursor() int      { return m.cursor }
@@ -433,7 +413,7 @@ func selectableRows(v panel.ViewV1) []Row {
 				Summary:   summary,
 				FocusHead: head,
 				FocusTail: tail,
-				TailNull:  ownerNull || stateNull || titleNull,
+				TailNull:  ownerNull || stateNull,
 				Cells: []Cell{
 					{Text: label, HasNull: labelNull},
 					{Text: branch, HasNull: branchNull},
@@ -486,7 +466,6 @@ func selectableRows(v panel.ViewV1) []Row {
 				Prefix:  prefix,
 				ID:      id,
 				Summary: summary,
-				TailNull: shaNull || pathNull || verdictNull,
 				Cells: []Cell{
 					{Text: sha, HasNull: shaNull},
 					{Text: path, HasNull: pathNull},

@@ -63,12 +63,23 @@ func (m Model) StyledLines() []StyledLine {
 	w, h := m.effectiveDims()
 	top, bottom := m.chromeLines(w, h)
 	bodyHeight := max(1, h-len(top)-len(bottom))
+	bodyWidth := w
+	var inlineError string
+	if h == 1 && w > 1 && m.lastErr != nil {
+		message := " " + m.refreshError()
+		errorWidth := min(w-1, lipgloss.Width(message))
+		bodyWidth = w - errorWidth
+		inlineError = padCell(message, errorWidth)
+	}
 
 	var body []StyledLine
 	if m.inspecting && len(m.rows) > 0 && m.cursor >= 0 && m.cursor < len(m.rows) {
-		body = m.renderDrillDown(w, bodyHeight, m.rows[m.cursor])
+		body = m.renderDrillDown(bodyWidth, bodyHeight, m.rows[m.cursor])
 	} else {
-		body = m.renderFocusListViewport(w, bodyHeight)
+		body = m.renderFocusListViewport(bodyWidth, bodyHeight)
+	}
+	if inlineError != "" {
+		body[0].Spans = append(body[0].Spans, StyledSpan{Text: inlineError, Style: m.styles.MastheadMetaStyle()})
 	}
 
 	out := make([]StyledLine, 0, h)
@@ -101,24 +112,63 @@ func (m Model) chromeLines(w, h int) ([]StyledLine, []StyledLine) {
 	if h <= 1 {
 		return nil, nil
 	}
+	var errors []StyledLine
+	if m.lastErr != nil && !m.refreshFitsFeed(w, h) {
+		for _, part := range wrapRefreshError(m.refreshError(), w) {
+			errors = append(errors, singleSpanLine(m.styles.MastheadMetaStyle(), part, w))
+		}
+		errors = errors[:min(len(errors), h-1)]
+	}
+	budget := h - 1 - len(errors)
 	top := m.renderMasthead(w, h)
-	if h == 2 {
-		return top[:1], nil
-	}
 	bottom := m.renderFooter(w, h)
-	if h == 3 {
-		return top[:1], bottom[len(bottom)-1:]
+
+	// Remove footer chrome and dividers before cutting compact masthead data.
+	if len(top)+len(bottom) > budget {
+		keep := max(1, budget-len(top))
+		bottom = bottom[len(bottom)-keep:]
 	}
-	if h == 4 {
-		return top[:min(2, len(top))], bottom[len(bottom)-1:]
-	}
-	for len(top)+len(bottom) > h-1 && len(bottom) > 1 {
-		bottom = bottom[1:]
-	}
-	for len(top)+len(bottom) > h-1 && len(top) > 1 {
+	if len(top)+len(bottom) > budget && h <= 6 {
 		top = top[:len(top)-1]
+		keep := min(len(bottom), max(0, budget-len(top)))
+		bottom = bottom[len(bottom)-keep:]
 	}
-	return top, bottom
+	if budget == 0 {
+		return nil, errors
+	}
+	top = top[:min(len(top), budget-len(bottom))]
+	return top, append(errors, bottom...)
+}
+
+func (m Model) refreshError() string {
+	return sanitizeSingleLine("refresh error: " + m.lastErr.Error())
+}
+
+const feedPrefix = "FEED  panel.Snapshot v1"
+
+func (m Model) refreshFitsFeed(w, h int) bool {
+	if h < 24 || w < 20 {
+		return false
+	}
+	live, _ := formatAgentsNames(m.snapshot.Resources.LiveAgents)
+	return lipgloss.Width(feedPrefix+" · live: "+live+" · "+m.refreshError()) <= w-10
+}
+
+func wrapRefreshError(message string, width int) []string {
+	var lines []string
+	for _, part := range splitPreservingUnknown(message, width, true) {
+		start, used := 0, 0
+		for i, r := range part {
+			cells := lipgloss.Width(string(r))
+			if used > 0 && used+cells > width {
+				lines = append(lines, part[start:i])
+				start, used = i, 0
+			}
+			used += cells
+		}
+		lines = append(lines, part[start:])
+	}
+	return lines
 }
 
 func (m Model) renderMasthead(w, h int) []StyledLine {
@@ -139,24 +189,27 @@ func (m Model) renderMasthead(w, h int) []StyledLine {
 		agSeg := "AGENTS " + agentsCount
 		right := ramSeg + " · " + agSeg + "  "
 
-		if h <= 6 || lipgloss.Width(left)+2+lipgloss.Width(right) <= w || (!prodNull && lipgloss.Width(right) <= w-20) {
+		if lipgloss.Width(left)+2+lipgloss.Width(right) <= w || (!prodNull && lipgloss.Width(right) <= w-20) {
 			return []StyledLine{
 				singleSpanLine(m.styles.MastheadStyle(), joinLeftRight(left, right, w), w),
 				divider,
 			}
 		}
 
+		if h == 2 && ramNull && lipgloss.Width(ramSeg) <= w {
+			return []StyledLine{singleSpanLine(m.styles.MastheadStyle(), ramSeg, w), divider}
+		}
 		var out []StyledLine
 		if lipgloss.Width(left)+2+lipgloss.Width(agSeg)+2 <= w {
 			out = append(out, singleSpanLine(m.styles.MastheadStyle(), joinLeftRight(left, agSeg+"  ", w), w))
-			out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "      ", ramSeg, w, ramNull)...)
+			out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "", ramSeg, w, ramNull)...)
 		} else {
 			out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "", left, w, prodNull)...)
 			if lipgloss.Width("      "+ramSeg+" · "+agSeg) <= w {
 				out = append(out, singleSpanLine(m.styles.MastheadStyle(), "      "+ramSeg+" · "+agSeg, w))
 			} else {
-				out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "      ", ramSeg, w, ramNull)...)
-				out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "      ", agSeg, w, agNull)...)
+				out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "", ramSeg, w, ramNull)...)
+				out = append(out, m.wrapPrefixedLines(m.styles.MastheadStyle(), "", agSeg, w, agNull)...)
 			}
 		}
 		out = append(out, divider)
@@ -214,16 +267,16 @@ func (m Model) renderMasthead(w, h int) []StyledLine {
 		}
 	}
 
-	liveDetail, liveNull := formatAgentsNames(m.snapshot.Resources.LiveAgents)
+	liveDetail, preserveLiveSource := formatAgentsNames(m.snapshot.Resources.LiveAgents)
 	feedTail := "read-only"
-	if m.lastErr != nil {
-		feedTail = "refresh error: " + m.lastErr.Error()
+	if m.lastErr != nil && m.refreshFitsFeed(w, h) {
+		feedTail = m.refreshError()
 	}
-	feedFull := "FEED  panel.Snapshot v1 · live: " + liveDetail + " · " + feedTail
-	if lipgloss.Width(feedFull) <= avail || !liveNull {
+	feedFull := feedPrefix + " · live: " + liveDetail + " · " + feedTail
+	if lipgloss.Width(feedFull) <= avail || !preserveLiveSource {
 		logical = append(logical, mastheadRow{text: feedFull, meta: true})
 	} else {
-		logical = append(logical, mastheadRow{text: "FEED  panel.Snapshot v1 · " + feedTail, meta: true})
+		logical = append(logical, mastheadRow{text: feedPrefix + " · " + feedTail, meta: true})
 		for _, part := range splitPreservingUnknown("live: "+liveDetail, avail, true) {
 			logical = append(logical, mastheadRow{text: part, meta: true})
 		}
@@ -554,18 +607,6 @@ func splitPreservingUnknown(s string, budget int, preserveNull bool) []string {
 
 func (m Model) renderFocusListViewport(w, bodyHeight int) []StyledLine {
 	lines := m.renderFocusListBodyLines(w)
-	if len(lines) <= bodyHeight {
-		out := make([]StyledLine, 0, bodyHeight)
-		for _, l := range lines {
-			out = append(out, l.line)
-		}
-		blank := singleSpanLine(m.styles.BlankLineStyle(), "", w)
-		for len(out) < bodyHeight {
-			out = append(out, blank)
-		}
-		return out
-	}
-
 	activeLine := 0
 	for i, l := range lines {
 		if l.rowIdx == m.cursor {
@@ -573,16 +614,15 @@ func (m Model) renderFocusListViewport(w, bodyHeight int) []StyledLine {
 			break
 		}
 	}
-	start := 0
-	if activeLine >= bodyHeight {
-		start = activeLine - bodyHeight + 1
-	}
-	if start+bodyHeight > len(lines) {
-		start = len(lines) - bodyHeight
-	}
+	start := max(0, activeLine-bodyHeight+1)
+	end := min(len(lines), start+bodyHeight)
 	out := make([]StyledLine, 0, bodyHeight)
-	for _, l := range lines[start : start+bodyHeight] {
+	for _, l := range lines[start:end] {
 		out = append(out, l.line)
+	}
+	blank := singleSpanLine(m.styles.BlankLineStyle(), "", w)
+	for len(out) < bodyHeight {
+		out = append(out, blank)
 	}
 	return out
 }
@@ -669,9 +709,13 @@ func (m Model) renderFooter(w, h int) []StyledLine {
 	if isUrgentPrefix(focusPrefix) {
 		focusStyle = m.styles.RowStyle(focusPrefix)
 	}
-	focusLine := m.formatFooterBarLine(focusStyle, "FOCUS   ", focusText, w)
-
-	return []StyledLine{rule, modelsLine, focusLine, rule, keyLine}
+	footer := []StyledLine{rule, modelsLine}
+	if w >= 20 && lipgloss.Width(focusText) > w-12 && strings.Contains(focusText, "unknown (") {
+		footer = append(footer, m.wrapPrefixedLines(focusStyle, "  ", "FOCUS   "+focusText, w, true)...)
+	} else {
+		footer = append(footer, m.formatFooterBarLine(focusStyle, "FOCUS   ", focusText, w))
+	}
+	return append(footer, rule, keyLine)
 }
 
 func (m Model) formatFooterBarLine(st lipgloss.Style, label, value string, w int) StyledLine {
@@ -797,7 +841,8 @@ func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
 	budget := max(1, w-4)
 	var expanded []dossierItem
 	for _, item := range raw {
-		if strings.Contains(item.text, "unknown (") && lipgloss.Width(item.text) > budget {
+		sourced := strings.Contains(item.text, "unknown (") || strings.Contains(item.text, "none (")
+		if sourced && lipgloss.Width(item.text) > budget {
 			parts := splitPreservingUnknown(item.text, budget-4, true)
 			for i, p := range parts {
 				if i > 0 {
@@ -847,12 +892,9 @@ func relatedBacklogItems(backlog panel.BacklogV1, wsID string) []dossierItem {
 			text:   fmt.Sprintf("Tasks       %s %s", PrefixUnknown, formatUnknown(backlog.Items.Source)),
 		}}
 	}
-	if wsID == "" {
-		return nil
-	}
 	var out []dossierItem
 	for _, item := range backlog.Items.Value {
-		if item.ID.Value == wsID || strings.HasPrefix(item.ID.Value, wsID+"/") {
+		if wsID != "" && (item.ID.Value == wsID || strings.HasPrefix(item.ID.Value, wsID+"/")) {
 			prefix, statusDisp, _ := classifyRecordedStatus(item.Status)
 			title, _ := formatNullableText(item.Title)
 			out = append(out, dossierItem{
@@ -860,6 +902,12 @@ func relatedBacklogItems(backlog panel.BacklogV1, wsID string) []dossierItem {
 				text:   fmt.Sprintf("Task        %s · %s · %s", item.ID.Value, title, statusDisp),
 			})
 		}
+	}
+	if len(out) == 0 {
+		return []dossierItem{{
+			prefix: PrefixActive,
+			text:   fmt.Sprintf("Tasks       %s none (%s)", PrefixActive, nonEmptySource(backlog.Items.Source)),
+		}}
 	}
 	return out
 }
@@ -939,8 +987,8 @@ func formatSingleBytes(b uint64) string {
 }
 
 func formatAgentsShort(agents panel.Sourced[[]panel.AgentV1]) (string, bool) {
-	if agents.Value == nil {
-		return formatUnknown(agents.Source), true
+	if len(agents.Value) == 0 {
+		return formatAgentsNames(agents)
 	}
 	return fmt.Sprintf("%d LIVE", len(agents.Value)), false
 }
@@ -950,7 +998,7 @@ func formatAgentsNames(agents panel.Sourced[[]panel.AgentV1]) (string, bool) {
 		return formatUnknown(agents.Source), true
 	}
 	if len(agents.Value) == 0 {
-		return "none", false
+		return "none (" + nonEmptySource(agents.Source) + ")", true
 	}
 	names := make([]string, 0, len(agents.Value))
 	for _, a := range agents.Value {

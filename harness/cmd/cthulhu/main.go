@@ -32,13 +32,12 @@ func buildFixedRenderer(stdout io.Writer) *lipgloss.Renderer {
 }
 
 type programModel struct {
-	root      string
-	load      snapshotLoader
-	interval  time.Duration
-	inFlight  bool
-	nextSeq   uint64
-	latestSeq uint64
-	ui        missioncontrol.Model
+	root     string
+	load     snapshotLoader
+	interval time.Duration
+	inFlight bool
+	nextSeq  uint64
+	ui       missioncontrol.Model
 }
 
 func newProgramModel(root string, initial panel.ViewV1, width, height int, load snapshotLoader, interval time.Duration, opts ...missioncontrol.Option) programModel {
@@ -63,43 +62,32 @@ func (p programModel) Init() tea.Cmd {
 func (p programModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tickMsg:
-		nextTick := p.scheduleTick()
-		if p.inFlight {
-			return p, nextTick
-		}
-		p.nextSeq++
-		seq := p.nextSeq
-		p.inFlight = true
-		return p, tea.Batch(p.fetchSnapshotCmd(seq), nextTick)
+		load := p.startRefresh()
+		return p, tea.Batch(load, p.scheduleTick())
 
 	case missioncontrol.RefreshRequestedMsg:
-		if p.inFlight {
-			return p, nil
-		}
-		p.nextSeq++
-		seq := p.nextSeq
-		p.inFlight = true
-		return p, p.fetchSnapshotCmd(seq)
+		load := p.startRefresh()
+		return p, load
 
 	case missioncontrol.SnapshotMsg:
-		if msg.Seq == 0 || msg.Seq > p.nextSeq {
+		if !p.inFlight || msg.Seq != p.nextSeq {
 			return p, nil
 		}
-		if msg.Seq == p.nextSeq {
-			p.inFlight = false
-		}
-		if msg.Seq <= p.latestSeq {
-			return p, nil
-		}
-		p.latestSeq = msg.Seq
-		next, cmd := p.ui.Update(msg)
-		p.ui = next.(missioncontrol.Model)
-		return p, cmd
+		p.inFlight = false
 	}
 
 	next, cmd := p.ui.Update(msg)
 	p.ui = next.(missioncontrol.Model)
 	return p, cmd
+}
+
+func (p *programModel) startRefresh() tea.Cmd {
+	if p.inFlight {
+		return nil
+	}
+	p.nextSeq++
+	p.inFlight = true
+	return p.fetchSnapshotCmd(p.nextSeq)
 }
 
 func (p programModel) View() string {
