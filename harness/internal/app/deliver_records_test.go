@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"orq/internal/diario"
 	"orq/internal/gitx"
@@ -15,7 +16,7 @@ import (
 func TestDeliveryExamRecordVerdict(t *testing.T) {
 	dir := t.TempDir()
 	d := delivery{
-		DeliverOptions: DeliverOptions{SHA: strings.Repeat("a", 40), Evidence: dir},
+		DeliverOptions: DeliverOptions{SHA: strings.Repeat("a", 40), Evidence: dir, Timeout: time.Second},
 		ctx:            context.Background(), root: dir, number: "01",
 	}
 	git := func(args ...string) string {
