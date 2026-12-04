@@ -1,0 +1,184 @@
+package app
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"orq/internal/diario"
+	"orq/internal/sysinfo"
+	"orq/internal/vida"
+)
+
+func runTestStore(t *testing.T, gb float64) runStore {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".orq"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".orq", "config.json"), []byte(`{"owner":"Miguel","recursos":{"ram_por_agente_gb":1,"reserva_ram_gb":0,"cpu_por_agente":1,"reserva_cpus":0,"carga_max":1}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return runStore{
+		root:           root,
+		life:           vida.Entorno{Raiz: t.TempDir(), Ahora: time.Now},
+		machine:        func() (sysinfo.Maquina, error) { return sysinfo.Maquina{MemDisponibleGB: gb, CPUs: 16}, nil },
+		scopeAvailable: func() bool { return false },
+	}
+}
+
+func runTestSpec(t *testing.T, s runStore, ticket, branch, role string, attempt int) RunSpec {
+	t.Helper()
+	return RunSpec{Ticket: ticket, Branch: branch, Attempt: attempt, Role: role, Provider: "codex",
+		Worktree: s.root, Log: filepath.Join(t.TempDir(), "run.log"), Command: []string{"sleep", "30"}}
+}
+
+func runTestAdmit(t *testing.T, s runStore, spec RunSpec) *activeRun {
+	t.Helper()
+	a, err := s.admit(context.Background(), spec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = a.cmd.Process.Kill()
+		_ = a.cmd.Wait()
+		a.close()
+	})
+	return a
+}
+
+func runCheckRefusal(t *testing.T, err error, guard string) {
+	t.Helper()
+	if err == nil || !strings.HasPrefix(err.Error(), "refused "+guard+":") {
+		t.Fatalf("wanted refusal %s, got %v", guard, err)
+	}
+}
+
+func TestRunAdmiteUnoConCapacidadUno(t *testing.T) {
+	s := runTestStore(t, 1.6)
+	other := runTestStore(t, 1.6)
+	other.life = s.life
+	type admission struct {
+		active *activeRun
+		err    error
+	}
+	results := make(chan admission, 2)
+	for _, store := range []runStore{s, other} {
+		spec := runTestSpec(t, store, "01", "topic", "scout", 1)
+		go func() {
+			a, err := store.admit(context.Background(), spec, nil)
+			results <- admission{a, err}
+		}()
+	}
+	admitted := 0
+	for range 2 {
+		r := <-results
+		if r.err != nil {
+			runCheckRefusal(t, r.err, "capacity")
+			continue
+		}
+		admitted++
+		defer r.active.close()
+		defer r.active.cmd.Wait()
+		defer r.active.cmd.Process.Kill()
+	}
+	if admitted != 1 {
+		t.Fatalf("%d admissions", admitted)
+	}
+}
+
+func TestRunReservaElPresupuestoDeLosVivos(t *testing.T) {
+	s := runTestStore(t, 1.6)
+	runTestAdmit(t, s, runTestSpec(t, s, "01", "a", "scout", 1))
+	_, err := s.admit(context.Background(), runTestSpec(t, s, "01", "b", "review", 1), nil)
+	runCheckRefusal(t, err, "capacity")
+}
+
+func TestRunPresupuestoTresBuildersDosLectores(t *testing.T) {
+	s := runTestStore(t, 24)
+	runTestTicket(t, s)
+	for i := 1; i <= 3; i++ {
+		runTestAdmit(t, s, runTestSpec(t, s, "01", "topic"+string(rune('a'+i)), "build", 1))
+	}
+	_, err := s.admit(context.Background(), runTestSpec(t, s, "01", "extra", "build", 1), nil)
+	runCheckRefusal(t, err, "budget")
+	runTestAdmit(t, s, runTestSpec(t, s, "01", "review", "review", 1))
+	runTestAdmit(t, s, runTestSpec(t, s, "01", "scout", "scout", 1))
+	_, err = s.admit(context.Background(), runTestSpec(t, s, "01", "plan", "plan", 1), nil)
+	runCheckRefusal(t, err, "budget")
+	s.machine = func() (sysinfo.Maquina, error) {
+		return sysinfo.Maquina{MemDisponibleGB: 24, CPUs: 16, Carga1: 25}, nil
+	}
+	for _, role := range []string{"build", "review", "scout", "exam", "plan"} {
+		_, err := s.admit(context.Background(), runTestSpec(t, s, "01", "load-"+role, role, 1), nil)
+		runCheckRefusal(t, err, "capacity")
+	}
+}
+
+func runTestTicket(t *testing.T, s runStore) {
+	t.Helper()
+	raw, err := os.ReadFile("../../../tickets/01-mission-control-tui.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(s.root, "tickets")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "01-mission-control-tui.md"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runTestUnfinished(t *testing.T, s runStore, worktree string) {
+	t.Helper()
+	event := diario.Evento{Tipo: "lanzamiento", Paso: "inicio", Op: "dead", Intento: 1, Actor: "codex",
+		Datos: map[string]any{"ticket": "01", "role": "build", "branch": "topic", "worktree": worktree, "pid": os.Getpid(), "starttime": 1}}
+	if err := diario.Anotar(s.journal(), event); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunIntentoAnteriorSinFinalQuedaDesconocido(t *testing.T) {
+	s := runTestStore(t, 2)
+	runTestUnfinished(t, s, s.root)
+	rs, err := s.list()
+	if err != nil || len(rs) != 1 || rs[0].State != "unknown" || rs[0].Result != "" {
+		t.Fatalf("list: %+v, %v", rs, err)
+	}
+}
+
+func TestRunFrenteDesconocidoBloqueaHastaReconciliar(t *testing.T) {
+	s := runTestStore(t, 2)
+	runTestTicket(t, s)
+	runTestUnfinished(t, s, s.root)
+	holder := exec.Command("sleep", "30")
+	holder.Dir = s.root
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Process.Kill(); _ = holder.Wait() })
+	spec := runTestSpec(t, s, "01", "topic", "build", 2)
+	_, err := s.admit(context.Background(), spec, nil)
+	runCheckRefusal(t, err, "front-unknown")
+	_ = holder.Process.Kill()
+	_ = holder.Wait()
+	runTestAdmit(t, s, spec)
+	evs, err := diario.Leer(s.journal())
+	if err != nil || len(evs) != 3 || evs[1].Resultado != "desconocido" || evs[1].Detalle != "reconciled" {
+		t.Fatalf("reconciliation: %+v, %v", evs, err)
+	}
+}
+
+func TestRunContencionCgroupEsOpcional(t *testing.T) {
+	s := runTestStore(t, 2)
+	runTestAdmit(t, s, runTestSpec(t, s, "01", "topic", "scout", 1))
+	evs, err := diario.Leer(s.journal())
+	if err != nil || len(evs) != 1 || evs[0].Datos["containment"] != "none" {
+		t.Fatalf("containment: %+v, %v", evs, err)
+	}
+}
