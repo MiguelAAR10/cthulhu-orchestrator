@@ -96,7 +96,10 @@ check real-file-gap 1 "$(n '^GAP .*is a real folder or file, not a link')"
 check real-file-preserved real-file "$(cat "$F/skills/cthulhu")"
 
 rm -- "$F/skills/cthulhu"
-mv -- "$F/skills/.retired" "$F/other/retired" 2>/dev/null || mkdir "$F/other/retired"
+if [ -d "$F/skills/.retired" ]; then
+  mv -- "$F/skills/.retired" "$F/retired-before-conflict"
+fi
+mkdir "$F/other/retired"
 ln -s "$F/other/retired" "$F/skills/.retired"
 ln -s "$F/a/skills/cthulhu" "$F/skills/orq-atena"
 check symlinked-retirement-directory 2 "$(run a --retire-legacy)"
