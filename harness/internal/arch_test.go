@@ -46,6 +46,9 @@ func TestLosImportsSoloBajan(t *testing.T) {
 		prueba := strings.HasSuffix(p, "_test.go")
 		for _, im := range f.Imports {
 			ruta, _ := strconv.Unquote(im.Path.Value)
+			if pkg == "cli" && strings.HasPrefix(filepath.Base(p), "run") && (ruta == "os/exec" || ruta == "orq/internal/gitx") {
+				t.Errorf("%s imports %q: the run CLI delegates process and Git operations to app", p, ruta)
+			}
 			dep, interno := strings.CutPrefix(ruta, "orq/internal/")
 			if !interno {
 				continue

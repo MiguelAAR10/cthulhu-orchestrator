@@ -159,6 +159,9 @@ func TestRunFrenteDesconocidoBloqueaHastaReconciliar(t *testing.T) {
 	s := runTestStore(t, 2)
 	runTestTicket(t, s)
 	runTestUnfinished(t, s, s.root)
+	if err := vida.Registrar(s.life, vida.Registro{Nombre: "run-dead", PID: os.Getpid(), Starttime: 1}); err != nil {
+		t.Fatal(err)
+	}
 	holder := exec.Command("sleep", "30")
 	holder.Dir = s.root
 	if err := holder.Start(); err != nil {
@@ -174,6 +177,9 @@ func TestRunFrenteDesconocidoBloqueaHastaReconciliar(t *testing.T) {
 	evs, err := diario.Leer(s.journal())
 	if err != nil || len(evs) != 3 || evs[1].Resultado != "desconocido" || evs[1].Detalle != "reconciled" {
 		t.Fatalf("reconciliation: %+v, %v", evs, err)
+	}
+	if regs, err := vida.Leer(s.life); err != nil || len(regs) != 1 || regs[0].Nombre == "run-dead" {
+		t.Fatalf("life records after reconciliation: %+v, %v", regs, err)
 	}
 }
 
@@ -203,6 +209,7 @@ func TestRunNoRepiteEscritorNiIntento(t *testing.T) {
 	}
 	// The filename for a literal percent sequence must differ from the escaped slash.
 	runTestAdmit(t, s, runTestSpec(t, s, "01", "a%2Fb", "build", 1))
+	runTestAdmit(t, s, runTestSpec(t, s, "01", strings.Repeat("long/", 70)+"topic", "build", 1))
 	_ = r.cmd.Process.Kill()
 	_ = r.cmd.Wait()
 	r.close()
@@ -309,5 +316,76 @@ while :; do sleep 0.02; done`)
 	}
 	if got := sysinfo.Retienen(ps, dir); len(got) > 0 {
 		t.Fatalf("running descendants after cancellation: %v", got)
+	}
+}
+
+func TestRunNoArrancaSiElDiarioNoSePuedeEscribir(t *testing.T) {
+	s := runTestStore(t, 2)
+	if err := os.Symlink(filepath.Join(s.root, "missing", "journal"), s.journal()); err != nil {
+		t.Fatal(err)
+	}
+	spec := runTestSpec(t, s, "01", "topic", "scout", 1)
+	spec.Command = []string{"touch", "started"}
+	_, err := s.admit(context.Background(), spec, nil)
+	if err == nil {
+		t.Fatal("admitted with an unwritable journal")
+	}
+	if _, err := os.Stat(filepath.Join(s.root, "started")); !os.IsNotExist(err) {
+		t.Fatalf("command wrote before durable admission: %v", err)
+	}
+	regs, err := vida.Leer(s.life)
+	if err != nil || len(regs) != 0 {
+		t.Fatalf("provisional vida record leaked: %+v, %v", regs, err)
+	}
+}
+
+func TestRunRestaResidenteSinContarElSupervisor(t *testing.T) {
+	external := exec.Command("sleep", "20")
+	if err := external.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = external.Process.Kill(); _ = external.Wait() }()
+	id, err := sysinfo.Identidad(external.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup, err := sysinfo.Identidad(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps, err := sysinfo.ListProcs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same child appears via both the recorded agent and supervisor tree.
+	// Use the current process as the supervisor and its independent live child as the agent.
+	const budget = 2.0
+	got := remainingRAM(budget, ps, id, sup, "")
+	if got >= budget || got < budget-0.05 {
+		t.Fatalf("remaining budget %f for a sleep process", got)
+	}
+	if got := remainingRAM(0, ps, id, sup, ""); got != 0 {
+		t.Fatalf("a tree larger than its budget cannot reserve %f", got)
+	}
+}
+
+func TestRunReconciliacionConservaFinSiFallaElCierreDeVida(t *testing.T) {
+	s := runTestStore(t, 2)
+	runTestTicket(t, s)
+	runTestUnfinished(t, s, s.root)
+	dir := filepath.Join(s.life.Raiz, vida.DirVivos, "run-dead.json")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "occupied"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.admit(context.Background(), runTestSpec(t, s, "01", "topic", "build", 2), nil)
+	if err == nil {
+		t.Fatal("admission continued with a failed vida close")
+	}
+	events, err := diario.Leer(s.journal())
+	if err != nil || len(events) != 2 || events[1].Resultado != "desconocido" {
+		t.Fatalf("recorded reconciliation: %+v, %v", events, err)
 	}
 }

@@ -22,7 +22,7 @@ func TestVivoPorInicio(t *testing.T) {
 }
 
 func TestDescendientes(t *testing.T) {
-	ps := []Proc{{PID: 7, PPID: 6}, {PID: 6, PPID: 5}, {PID: 8, PPID: 1}, {PID: 5, PPID: 1}}
+	ps := []Proc{{PID: 7, PPID: 6}, {PID: 6, PPID: 5}, {PID: 8, PPID: 1}, {PID: 5, PPID: 7}, {PID: 6, PPID: 5}}
 	var got []int
 	for _, p := range Descendientes(ps, 5) {
 		got = append(got, p.PID)
@@ -51,7 +51,15 @@ func TestRunProcesoConArchivoAbiertoFueraDelWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Retienen(ps, dir)
-	if !slices.ContainsFunc(got, func(p Proc) bool { return p.PID == cmd.Process.Pid }) {
-		t.Fatalf("holders %v, want %d", got, cmd.Process.Pid)
+	if len(got) != 1 || got[0].PID != cmd.Process.Pid {
+		t.Fatalf("holders %v, want exactly %d", got, cmd.Process.Pid)
+	}
+	for i := range ps {
+		if ps[i].PID == cmd.Process.Pid {
+			ps[i].Cwd = dir
+		}
+	}
+	if got := Retienen(ps, dir); len(got) != 1 || got[0].PID != cmd.Process.Pid {
+		t.Fatalf("holder with both cwd and fd must appear once: %v", got)
 	}
 }

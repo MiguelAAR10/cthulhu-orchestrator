@@ -40,6 +40,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"orq/internal/sysinfo"
 	"orq/internal/terminal"
 )
 
@@ -78,14 +79,21 @@ const (
 
 // Registro is one session that should be alive.
 type Registro struct {
-	Nombre      string    `json:"name"`
-	Panel       string    `json:"pane"`
-	Cwd         string    `json:"cwd"`
-	Proposito   string    `json:"purpose"`
-	ParaOwner   string    `json:"para_owner,omitempty"` // what it does for the Owner, in Spanish: the Owner's words name it so
-	Lanzado     time.Time `json:"launched"`
-	Visto       time.Time `json:"last_seen"`   // when it was last recorded alive: its launch or re-record
-	Transcripts string    `json:"transcripts"` // Claude transcript directory (or one transcript file)
+	Nombre      string             `json:"name"`
+	Panel       string             `json:"pane,omitempty"`
+	PID         int                `json:"pid,omitempty"`
+	Starttime   uint64             `json:"starttime,omitempty"`
+	Log         string             `json:"log,omitempty"`
+	Role        string             `json:"role,omitempty"`
+	RAMGB       float64            `json:"ram_budget_gb,omitempty"`
+	Supervisor  *sysinfo.ProcesoID `json:"supervisor,omitempty"`
+	Scope       string             `json:"scope_path,omitempty"`
+	Cwd         string             `json:"cwd"`
+	Proposito   string             `json:"purpose"`
+	ParaOwner   string             `json:"para_owner,omitempty"` // what it does for the Owner, in Spanish: the Owner's words name it so
+	Lanzado     time.Time          `json:"launched"`
+	Visto       time.Time          `json:"last_seen"`   // when it was last recorded alive: its launch or re-record
+	Transcripts string             `json:"transcripts"` // Claude transcript directory (or one transcript file)
 	// AtascoAvisado is the transcript write time of the stall already notified: one notice per stall.
 	AtascoAvisado time.Time `json:"stall_notified,omitzero"`
 	// CaidaAvisada is when the Owner was told this session is gone (by the watch or the boot check).
@@ -155,8 +163,8 @@ func DirTranscripts(config, cwd string) string {
 
 func (e Entorno) dirVivos() string { return filepath.Join(e.Raiz, DirVivos) }
 
-// bloquear takes the lock every writer shares.
-func (e Entorno) bloquear() (func(), error) {
+// Bloquear takes the lock every writer and run admission shares.
+func (e Entorno) Bloquear() (func(), error) {
 	if err := os.MkdirAll(e.dirVivos(), 0o755); err != nil {
 		return nil, err
 	}
@@ -191,13 +199,23 @@ func (e Entorno) guardar(r Registro) error {
 // Registrar records a session as one that should be alive. Recording a name again replaces it
 // (a session relaunched after a reboot) and moves its last-seen time to now.
 func Registrar(e Entorno, r Registro) error {
+	soltar, err := e.Bloquear()
+	if err != nil {
+		return err
+	}
+	defer soltar()
+	return RegistrarConCandado(e, r)
+}
+
+// RegistrarConCandado registers within a transaction that already holds Bloquear.
+func RegistrarConCandado(e Entorno, r Registro) error {
 	if !nombreValido.MatchString(r.Nombre) {
 		return fmt.Errorf("invalid name %q: letters, digits, '.', '_' and '-', starting with a letter or digit", r.Nombre)
 	}
-	if r.Panel == "" {
-		return errors.New("a record needs the Herdr pane of the session")
+	if !legible(r) {
+		return errors.New("a record needs the Herdr pane or PID and start time of the session")
 	}
-	if r.Transcripts == "" {
+	if r.PID == 0 && r.Transcripts == "" {
 		return errors.New("a record needs the session's transcript directory")
 	}
 	if r.ParaOwner != "" && !fraseValida(r.ParaOwner) {
@@ -209,11 +227,6 @@ func Registrar(e Entorno, r Registro) error {
 	}
 	// A session recorded again starts clean: no notice given, not pending.
 	r.Visto, r.AtascoAvisado, r.CaidaAvisada, r.BloqueadoDesde, r.BloqueoAvisado, r.NoVolvio, r.NoVolvioComo = ahora, time.Time{}, time.Time{}, time.Time{}, false, "", ""
-	soltar, err := e.bloquear()
-	if err != nil {
-		return err
-	}
-	defer soltar()
 	if err := e.guardar(r); err != nil {
 		return err
 	}
@@ -223,15 +236,20 @@ func Registrar(e Entorno, r Registro) error {
 // Cerrar removes the record of a session closed on purpose. An unknown name is an error: a typo
 // would otherwise leave the real record open.
 func Cerrar(e Entorno, nombre string) error {
-	if !nombreValido.MatchString(nombre) {
-		return fmt.Errorf("invalid name %q", nombre)
-	}
-	soltar, err := e.bloquear()
+	soltar, err := e.Bloquear()
 	if err != nil {
 		return err
 	}
 	defer soltar()
-	err = os.Remove(filepath.Join(e.dirVivos(), nombre+".json"))
+	return CerrarConCandado(e, nombre)
+}
+
+// CerrarConCandado removes a record within a transaction that already holds Bloquear.
+func CerrarConCandado(e Entorno, nombre string) error {
+	if !nombreValido.MatchString(nombre) {
+		return fmt.Errorf("invalid name %q", nombre)
+	}
+	err := os.Remove(filepath.Join(e.dirVivos(), nombre+".json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("no record named %s (orq vida ver)", nombre)
 	}
@@ -394,7 +412,7 @@ func TextoOrquestador(tipo string, orq EstadoOrquestador) string {
 }
 
 // legible: Leer could parse the record (Registrar never writes one without a pane).
-func legible(r Registro) bool { return r.Panel != "" }
+func legible(r Registro) bool { return r.Panel != "" || (r.PID > 0 && r.Starttime > 0) }
 
 // escribirPendiente rewrites vida-pendiente.txt from the records: those the last boot check
 // reported, and any unreadable one. None left: the file is removed, so a new terminal prints
@@ -468,6 +486,7 @@ func UltimaEscritura(ruta string) time.Time {
 // Vista is a record next to what Herdr and the transcript say now.
 type Vista struct {
 	Registro Registro
+	Vivo     bool                  // PID record whose identity still matches /proc
 	Panel    *terminal.PanelEstado // nil: Herdr does not show the pane
 	Ultima   time.Time             // last transcript write; zero if none
 }
@@ -479,7 +498,14 @@ func Mirar(e Entorno) ([]Vista, error, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	paneles, errH := e.Herdr.Paneles(context.Background())
+	var paneles []terminal.PanelEstado
+	var errH error
+	for _, r := range regs {
+		if r.PID == 0 {
+			paneles, errH = e.Herdr.Paneles(context.Background())
+			break
+		}
+	}
 	por := map[string]terminal.PanelEstado{}
 	for _, p := range paneles {
 		por[p.ID] = p
@@ -487,7 +513,10 @@ func Mirar(e Entorno) ([]Vista, error, error) {
 	vs := make([]Vista, 0, len(regs))
 	for _, r := range regs {
 		v := Vista{Registro: r, Ultima: UltimaEscritura(r.Transcripts)}
-		if p, ok := por[r.Panel]; ok && errH == nil {
+		if r.PID > 0 {
+			v.Vivo = sysinfo.Vivo(sysinfo.ProcesoID{PID: r.PID, Starttime: r.Starttime})
+			v.Ultima = UltimaEscritura(r.Log)
+		} else if p, ok := por[r.Panel]; ok && errH == nil {
 			v.Panel = &p
 		}
 		vs = append(vs, v)
@@ -506,6 +535,12 @@ func hora(t time.Time) string {
 // it is missing (a Falta value): its pane must exist with an agent, and its transcript must have
 // been written after both its record's last-seen time and the boot.
 func noVolvio(e Entorno, v Vista, errH error) (string, string) {
+	if v.Registro.PID > 0 {
+		if v.Vivo {
+			return "", ""
+		}
+		return fmt.Sprintf("process %d is gone", v.Registro.PID), FaltaSinAgente
+	}
 	ref := v.Registro.Visto
 	if e.Arranque.After(ref) {
 		ref = e.Arranque
@@ -529,7 +564,7 @@ func noVolvio(e Entorno, v Vista, errH error) (string, string) {
 // checked, so the next shell tries again.
 func RevisarArranque(e Entorno, forzar bool) (Informe, error) {
 	inf := Informe{Reporte: filepath.Join(e.Raiz, ReporteArranque)}
-	soltar, err := e.bloquear()
+	soltar, err := e.Bloquear()
 	if err != nil {
 		return inf, err
 	}
@@ -620,7 +655,11 @@ func reporteArranque(e Entorno, inf Informe, volvieron []Vista) string {
 	if len(volvieron) > 0 {
 		fmt.Fprintf(&b, "\n## Came back\n\n| Session | Pane | Agent status | Last transcript write |\n|---|---|---|---|\n")
 		for _, v := range volvieron {
-			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", v.Registro.Nombre, v.Registro.Panel, v.Panel.Estado, hora(v.Ultima))
+			if v.Registro.PID > 0 {
+				fmt.Fprintf(&b, "| %s | PID %d | alive | %s |\n", v.Registro.Nombre, v.Registro.PID, hora(v.Ultima))
+			} else {
+				fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", v.Registro.Nombre, v.Registro.Panel, v.Panel.Estado, hora(v.Ultima))
+			}
 		}
 	}
 	fmt.Fprintf(&b, "\nRelaunch a session and record it again with `orq vida registrar`; drop one that is not coming back with `orq vida cerrar NAME`.\n")
@@ -645,7 +684,7 @@ func celda(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, "|
 // Idle and done sessions wait for someone and are never reported. Herdr unreadable: no verdict.
 // An unreadable record is left to the boot check, which reports it.
 func Vigilar(e Entorno) ([]Hallazgo, error) {
-	soltar, err := e.bloquear()
+	soltar, err := e.Bloquear()
 	if err != nil {
 		return nil, err
 	}
@@ -653,9 +692,6 @@ func Vigilar(e Entorno) ([]Hallazgo, error) {
 	vs, errH, err := Mirar(e)
 	if err != nil {
 		return nil, err
-	}
-	if errH != nil {
-		return nil, fmt.Errorf("Herdr could not be read; no verdict: %w", errH)
 	}
 	ahora := e.Ahora()
 	var hallazgos []Hallazgo
@@ -668,6 +704,16 @@ func Vigilar(e Entorno) ([]Hallazgo, error) {
 		visto, cambio := r, false
 		hallar := func(tipo, motivo string) {
 			hallazgos = append(hallazgos, Hallazgo{Registro: r, Motivo: motivo, Tipo: tipo})
+		}
+		if r.PID > 0 {
+			if !v.Vivo && r.CaidaAvisada.IsZero() {
+				r.CaidaAvisada = ahora
+				hallar(TipoCaida, fmt.Sprintf("process %d is gone", r.PID))
+			}
+			continue
+		}
+		if errH != nil {
+			continue
 		}
 		if v.Panel == nil || v.Panel.Agente == "" {
 			if !r.BloqueadoDesde.IsZero() || r.BloqueoAvisado { // a dead session is not blocked
@@ -716,6 +762,9 @@ func Vigilar(e Entorno) ([]Hallazgo, error) {
 		}
 	}
 	if len(hallazgos) == 0 {
+		if errH != nil {
+			return nil, fmt.Errorf("Herdr could not be read; no verdict: %w", errH)
+		}
 		return nil, e.guardarTodos(vistos)
 	}
 	reporte := filepath.Join(e.Raiz, ReporteAtascos)
