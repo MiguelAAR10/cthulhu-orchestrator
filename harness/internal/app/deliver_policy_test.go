@@ -36,6 +36,12 @@ func TestDeliveryTicketZoneRules(t *testing.T) {
 	}
 }
 
+func TestDeliveryNothingAuthorizesNoPaths(t *testing.T) {
+	if got := ticketZones("- Builder zone: Nothing in `private/**`."); len(got) != 0 {
+		t.Fatalf("negative scope authorized paths: %v", got)
+	}
+}
+
 func TestDeliveryProtectedPathsRequireExplicitAuthority(t *testing.T) {
 	for _, tt := range []struct {
 		file, zone string
