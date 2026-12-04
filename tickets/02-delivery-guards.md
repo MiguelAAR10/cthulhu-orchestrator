@@ -1,164 +1,234 @@
-# Ticket 02 · `orq2 deliver`: the host steps of a delivery as one guarded command
+# Ticket 02 · `orq2 deliver`: the host steps of a delivery behind guards that refuse
 
 ## Type and value
 Class: idea
 Type: feature
 Language: es
-Value: Miguel deja de depender de que un agente recuerde los pasos de entrega: un solo comando, `orq2 deliver`, trae la rama del builder, la publica, abre o actualiza el PR con el recibo en el cuerpo e integra solo el commit exacto que se verificó. Cuatro garantías que hoy son instrucciones a un agente pasan a ser código que se niega: INV-05, INV-06 e INV-07 completas e INV-01 en su parte de rutas (`docs/architecture/ARCHITECTURE.md:254`, `:258`, `:259`, `:260`). Repetir el comando tras un corte no crea un segundo PR ni un segundo merge.
+Value: Miguel deja de depender de que un agente recuerde los pasos de entrega y de que alguien haya mirado CI: un solo comando, `orq2 deliver`, publica la rama del builder, abre o actualiza el PR con el recibo y solo integra cuando el commit exacto tiene CI verde, visto bueno del revisor, examen con código de salida 0 y la base actual dentro. Cada condición que falta se niega con su nombre, así que el comando es la lista de comprobación. Pasan de instrucción a código INV-05 e INV-07 para el SHA de la punta, e INV-06 solo junto con la frescura de la base (FR9) y la protección de la rama en GitHub (FR10); INV-01 queda cubierta en su parte de rutas (`docs/architecture/ARCHITECTURE.md:254`, `:258`, `:259`, `:260`). Repetir el comando tras un corte no crea un segundo PR ni pide un segundo merge.
 
 ## Functional requirements
-- FR1: `orq2 deliver --ticket T --branch B --base BASE --receipt FILE --evidence DIR [--from CLONE] [--zone RUTA]... [--merge]` se ejecuta en el checkout del Orquestador. Sin los argumentos obligatorios termina con código 2 y su línea de uso; una negativa termina con 1 y una línea `refused <guardia>: <motivo>`; el éxito termina con 0. Se comprueba con A1.
-- FR2: Con `--from CLONE`, primero trae la rama con `git fetch CLONE B:B` y nada más: nunca ejecuta git dentro del clon del builder. Sin `--from`, usa la rama que ya está en el checkout. Se comprueba con la prueba `TestDeliverFetchesFromCloneOnly`.
-- FR3: Antes de cualquier efecto externo comprueba que el recibo nombra, en su línea `**Commit:**`, el SHA completo de la punta de la rama. Si nombra otro, o la rama avanzó después del recibo, se niega con `refused receipt-sha`, no publica la rama y no llama a `gh`. Se comprueba con A2.
-- FR4: Se niega con `refused scope` si la rama cambia algún archivo bajo `tickets/` respecto de la base; con una o más `--zone`, también si cambia un archivo fuera de ellas. Se comprueba con A3 y con la prueba `TestDeliverRefusesOutsideZone`.
-- FR5: Publica la rama en `origin` sin forzar, en ese SHA exacto. Abre el PR si no existe uno para esa rama y esa base, o actualiza su cuerpo si existe; el cuerpo es el recibo. Copia el recibo a `DIR/receipt-<8 primeros caracteres del SHA>.md`. Se comprueba con A4.
-- FR6: Repetir el comando no duplica nada: sigue habiendo un PR y un archivo de recibo. Se comprueba con A5.
-- FR7: Con `--merge`, integra solo si se cumplen las tres condiciones sobre ese SHA: el recibo lo nombra (FR3); existe en `DIR` un resultado de examen `exam-<prefijo del SHA>.txt`, no vacío y sin ninguna línea que empiece por `FAIL ` (solo en `slice` y `project`: un `fix` no tiene examen); y el ticket, leído del propio commit, pasa la misma comprobación que `orq2 ticket check --ready`. Cada condición que falla se niega con `refused exam-missing`, `refused exam-failed` o `refused ticket-not-ready`, sin integrar. Se comprueba con A6, A7 y A8.
-- FR8: El merge se pide atado al SHA: `gh pr merge <número> --merge --match-head-commit <SHA>`. Se comprueba con A9.
-- FR9: Solo imprime la línea `integrated <SHA>` después de traer la base de `origin` y comprobar que contiene ese commit. Si `gh` respondió bien pero la base no lo contiene, termina con 1 y `refused not-integrated`. Se comprueba con A9 y A11.
-- FR10: Si la base ya contiene el commit, el comando dice `already integrated`, termina con 0 y no publica, no abre PR ni integra otra vez. Se comprueba con A10.
-- FR11: Dos ejecuciones simultáneas sobre la misma rama integran una sola vez. Se comprueba con la prueba `TestDeliverConcurrentRunsMergeOnce`.
-- FR12: `deliver` aparece en la lista de `orq2` sin argumentos y solo existe en `orq2`, como `builder`. La revisión lo comprueba contra `harness/internal/cli/comandos.go:25`.
+- FR1: `orq2 deliver --repo OWNER/NAME --ticket T --branch B --base BASE --sha SHA --receipt FILE --brief FILE --evidence DIR [--from CLONE] [--zone RUTA]... [--merge] [--timeout DUR] [--poll DUR]` se ejecuta en el checkout principal del Orquestador. Sin los argumentos obligatorios termina con código 2 y su línea de uso; desde un worktree enlazado se niega con `refused worktree`. Se comprueba con A1 y con la prueba `TestDeliverRefusesLinkedWorktree`.
+- FR2: La última línea de la salida es exactamente una de un conjunto cerrado: `published <SHA> · waiting: <guardias>` (código 0), `ready <SHA>` (0), `integrated <SHA>` o `integrated <SHA> · already integrated` (0), `unknown merge-state: <motivo>` (3) o `refused <guardia>: <motivo>` (1). La palabra `deployed` no aparece nunca: integrar no es publicar a usuarios. Se comprueba con A22.
+- FR3: Antes de cualquier efecto externo (publicar la rama, escribir en GitHub, escribir evidencia) comprueba, en este orden: que `origin` es el repositorio `--repo` (`refused repo`); que el recibo nombra en su línea `**Commit:**` el mismo SHA de 40 caracteres que `--sha` y que la punta de la rama es ese SHA (`refused sha`); y que la cuenta activa de `gh` puede publicar en ese repositorio (`refused gh-account`). Con `--from CLONE`, antes trae la rama con `git fetch CLONE B:B` y nunca ejecuta git dentro del clon. Se comprueba con A2, A3, A4 y con la prueba `TestDeliverFetchesFromCloneOnly`.
+- FR4: El recibo debe nombrar su comando de verificación y ese comando debe ser `make ci`, la entrada de CI (`refused verify-command`); debe nombrar la huella sha256 del brief del builder y esa huella debe ser la del archivo `--brief` (`refused brief-sha`); y debe decir el modo en que corrió el builder, `trusted-local` o `isolated` (`refused mode`). Se comprueba con A5 y con la prueba `TestDeliverRefusesReceiptWithoutMode`.
+- FR5: Se niega con `refused protected-path: <archivo>` si la rama cambia, respecto de la base, algo bajo `tickets/`, `.github/`, `Makefile`, `.agents/skills/verify-*` o `criteria/`. Una `--zone` que nombre una de esas rutas la abre, salvo `tickets/`, que nunca se abre. Con una o más `--zone`, un archivo fuera de ellas se niega con `refused scope: <archivo>`. Se comprueba con A6 y con las pruebas `TestDeliverRefusesOutsideZone` y `TestDeliverZoneOpensProtectedPath`.
+- FR6: Publica la rama en `origin` sin forzar, en ese SHA exacto, y trata el PR según su estado para esa rama y esa base: ninguno, lo crea; exactamente uno abierto, actualiza su cuerpo; cualquier otro caso (cerrado, integrado sin que la base contenga el SHA, o más de uno) se niega con `refused pr-state` y no crea otro. El cuerpo del PR es el recibo, que también se copia a `DIR/receipt-<8 primeros caracteres del SHA>.md`. Repetir el comando no duplica nada. Se comprueba con A7, A8 y A19.
+- FR7: Las condiciones de integración se evalúan siempre, en orden fijo. Sin `--merge`, si todas se cumplen dice `ready`; si falta alguna, dice `published` y las nombra. Con `--merge`, la primera que falta se niega y no se pide ningún merge. Se comprueba con A7 y A15.
+- FR8: El veredicto del examen sale del registro que escribió la corrida, `DIR/exam-<8 primeros caracteres del SHA>.json`, nunca de un texto: sin registro, `refused exam-missing`; con `sha` distinto, `refused exam-other-sha`; con `exit_code` distinto de 0, `refused exam-failed`; y si su `exam_sha256` no es la huella guardada en la base en `docs/deliveries/<NN>/exam.sha256`, `refused exam-hash`. La ausencia de una línea `FAIL` nunca cuenta como aprobado. Un `fix` no tiene examen. El ticket, leído del propio commit, debe pasar lo mismo que `orq2 ticket check --ready` (`refused ticket-not-ready`). Se comprueba con A9, A10 y A11.
+- FR9: La base no pudo moverse después del examen: se niega con `refused base-moved` si el commit no contiene la punta actual de `origin/BASE`. Así el árbol que se integra es el que se examinó. Se comprueba con A18.
+- FR10: La rama base debe estar protegida en GitHub: comprobaciones obligatorias sobre la rama al día con la base, también para administradores, y sin empujes forzados. Si no lo está, o no se puede leer, se niega con `refused branch-unprotected`. Se comprueba con A12.
+- FR11: CI y la revisión se comprueban sobre ese SHA: la punta del PR en GitHub debe ser el SHA (`refused ci-other-sha`), todas sus comprobaciones deben estar en éxito y debe haber al menos una (`refused ci-not-green`; pendiente cuenta como no verde), y el PR debe estar listo para integrar (`refused not-mergeable`). Debe existir `DIR/review-<8 primeros caracteres del SHA>.md` con las líneas `Commit: <SHA>` y `Verdict: accept` (`refused review-missing`, `refused review-other-sha`, `refused review-not-accept`). Se comprueba con A13 y A14.
+- FR12: El merge se pide una sola vez, atado al SHA: `gh pr merge <número> --repo <repo> --merge --match-head-commit <SHA>`, nunca con `--admin` ni `--auto`. Solo dice `integrated <SHA>` después de traer la base y comprobar que contiene el commit, y entonces escribe `DIR/integrated-<8 primeros caracteres del SHA>.txt`. Se comprueba con A16.
+- FR13: Un resultado incierto se resuelve leyendo el estado remoto, nunca repitiendo el merge. Si `gh` no responde o la base aún no contiene el commit, lee hasta 3 veces el estado del PR y la base; si sigue sin saberse, termina con código 3 y `unknown merge-state`, nunca con `refused` ni con `integrated`. Al repetir el comando, primero reconcilia: si la base ya contiene el commit dice `integrated <SHA> · already integrated` y no publica, no abre PR ni pide otro merge. Se comprueba con A17, A20 y A21.
+- FR14: Dos ejecuciones simultáneas sobre el mismo repositorio no se pisan: la segunda espera el candado y luego lee el estado; hay un solo merge. Se comprueba con la prueba `TestDeliverConcurrentRunsMergeOnce`.
+- FR15: `orq2 builder run` acepta `--record DIR --exam RUTA --base SHA` y entonces escribe `DIR/exam-<8 primeros caracteres del SHA>.json` con `sha`, `base`, `exit_code`, `exam_sha256`, `box`, `command` y `orq2_version`; el SHA y la huella se leen antes de arrancar la orden. Se comprueba con A24.
+- FR16: `deliver` aparece en la lista de `orq2` sin argumentos y solo existe en `orq2`, como `builder`. La revisión lo comprueba contra `harness/internal/cli/comandos.go:25`.
 
 ## Non-functional requirements
-- NFR1 (idempotence): after N ≥ 2 runs with the same inputs there is exactly 1 PR, 1 merge request and 1 receipt file (A5, A10).
-- NFR2 (order of effects): 0 external effects (push, `gh` call, evidence write) happen before the receipt and scope guards pass (A2, A3).
-- NFR3 (timeouts): every `git` and `gh` call runs under a deadline; default 60 s per call, no outbound call without one (`criteria/backend.md` BE2).
-- NFR4 (no retries): 0 automatic retries of `gh pr create` or `gh pr merge`; a timed-out call is followed by reading the state (PR list, base ancestry), never by assuming failure (`criteria/backend.md` BE3, BE4).
-- NFR5 (one implementation per rule): 0 copies of the exact-SHA, already-published and close-lock rules outside `harness/internal/slice`; `orq slice cerrar` and `orq2 deliver` call the same functions. The 4 frozen tests of A12 stay green.
-- NFR6 (layers): `harness/internal/cli` imports no `gitx` and `TestLosImportsSoloBajan` stays green (`harness/internal/arch_test.go:59`).
-- NFR7 (credentials): the command reads or prints 0 tokens; it uses the Orchestrator's existing `git` and `gh` sessions.
+- NFR1 (idempotence): after N ≥ 2 runs with the same inputs there is exactly 1 PR, 1 merge request, 1 receipt file and 1 integrated record (A8, A17, A21).
+- NFR2 (order of effects): 0 external writes (push, `gh pr create|edit|merge`, evidence file) happen before the guards of FR3, FR4 and FR5 pass (A2 to A6). Read-only `gh` calls are not effects.
+- NFR3 (timeouts): every `git` and `gh` call runs under a deadline, default 60 s (`--timeout`), no outbound call without one (`criteria/backend.md` BE2).
+- NFR4 (no retries): 0 automatic retries of `gh pr create` or `gh pr merge` inside one run; after a timeout the command makes at most 3 read-only polls, `--poll` apart (default 10 s), and then reports `unknown merge-state` (`criteria/backend.md` BE3, BE4).
+- NFR5 (reuse): 1 implementation of the ancestry check, `gitx.EsAncestro`, called by both `slice.Repo.esAncestro` and `deliver`; 0 changes to `slice.Repo.Cerrar`; the 4 frozen tests of A23 stay green.
+- NFR6 (layers): `harness/internal/cli/deliver*.go` imports neither `gitx` nor `os/exec`, and `TestLosImportsSoloBajan` enforces both (`harness/internal/arch_test.go:59`).
+- NFR7 (permissions): the command reads or prints 0 tokens; it uses 0 force pushes, 0 pushes to BASE, 0 `--admin` and 0 `--auto`.
 - NFR8 (dependencies): 0 new modules in `harness/go.mod`.
 
 ## Implementation criteria
-- Reuse, not rewrite. The guards exist only as private methods bound to the frozen slice state: the stale-receipt and exact-SHA rule is `in.Punta != rec.Head || in.Sucio != ""` (`harness/internal/slice/cierre.go:115`), the already-published rule is the ancestry check in `publicar` (`harness/internal/slice/cierre.go:535-538`, `esAncestro` at `harness/internal/slice/caja.go:55`), the one-close-at-a-time rule is the integration lock (`harness/internal/slice/cierre.go:147`, `candado` at `harness/internal/slice/nucleo.go:65`), and `Corto` gives the 8-character SHA (`harness/internal/slice/contrato.go:204`). They cannot be called from the V1 chain as they are, because V1 has no `slice.Estado`. The builder extracts each rule into an exported, state-free function in `harness/internal/slice` that `Cerrar` itself then calls, so one implementation serves both paths and the frozen tests keep guarding it (`docs/architecture/ARCHITECTURE.md:94`, `:263`). Behaviour of `orq slice` does not change.
-- The frozen tests cited by `docs/architecture/ARCHITECTURE.md:258-260` now start at `harness/internal/slice/slice_test.go:233` (`TestIntegraElSHADelRecibo`), `:150` (`TestSinProgresoBloqueaYReintentarInvalidaRecibosViejos`), `:526` (`TestDosCierresSimultaneosNoIntegranDosVeces`) and `harness/internal/slice/recuperable_test.go:192` (`TestAceptadoSoloConElCommitEnMain`); the document's line numbers are three lines off.
-- Layering: the command line lives in `harness/internal/cli/deliver*.go`; git and `gh` are reached from `harness/internal/app/deliver*.go`, because the cli layer may not talk to git (`harness/internal/arch_test.go:59`). No Go code calls `gh` today (searched `harness/` for `"gh"`: no match), so the `gh` call is this ticket's one new external boundary; the Planner's module map says where it sits and which layer it gets in `arch_test.go`.
-- The `gh` surface is fixed by this ticket and pinned by the acceptance fake: `gh pr list --head B --base BASE --state all --json number,state,headRefOid`, `gh pr create --base BASE --head B --title <ticket title> --body-file FILE`, `gh pr edit <number> --body-file FILE`, `gh pr merge <number> --merge --match-head-commit <SHA>`. `--match-head-commit` is taken from the `gh` manual and was not run on this machine.
-- Idempotency key: the pair (branch, head SHA). The PR is found by branch and base before it is created; the merge is skipped when the base already contains the SHA; the receipt copy is one path per SHA. No new state file: the stores stay git, the PR and the evidence folder (`docs/architecture/ARCHITECTURE.md:232`).
-- Receipt parsing: the first 40-hex value on the `**Commit:**` line of the receipt (`templates/delivery/verification-receipt.md:21`). Evidence names follow `skills/cthulhu/ceremonies.md:83` and `:89`; on read, `exam-<p>.txt` matches when `<p>` is a 7 to 40 character prefix of the SHA, because evidence written by hand uses 7 (`~/cthulhu-evidence/exam/cthulhu-01/red-on-parent-80ba140.txt`).
-- The ready check reuses `ticket.Check` with the configured owner (`harness/internal/ticket/ticket.go:295`, `Listo` at `:43`) on the ticket text of the head commit, never on the working tree.
+- Bar for this ticket, from the mentor: «No aprobar deliver si únicamente automatiza una secuencia de comandos sin controlar las condiciones de fallo». Every step that can fail has a named refusal or the `unknown` outcome, and each one has a check.
+- **TOCTOU.** A local check followed by a remote merge leaves a window: between the last read of `origin/BASE` and GitHub executing the merge, someone can push to BASE or to the PR head, and the local lock of FR14 cannot stop a remote writer. Three things close it, and only together: `--match-head-commit` makes GitHub refuse if the head moved; the branch protection of FR10 with `strict` required checks makes GitHub refuse if BASE moved, because the head is then no longer up to date; and FR12 reads the result from BASE after the merge instead of trusting the reply. The local guards of FR9 and FR11 are the early, named refusal; the server-side settings are the guarantee. Without FR10 the window stays open, which is why `deliver` refuses an unprotected base.
+- Branch protection for `harness-v2`, the exact settings FR10 reads. The Owner authorizes and applies them apart from this ticket, with an account that administers the repository (`gh api -X PUT repos/MiguelAAR10/cthulhu-orchestrator/branches/harness-v2/protection --input protection.json`); the build does not apply them. The required context is the job `ci` of `.github/workflows/ci.yml:6`.
+
+```json
+{
+  "required_status_checks": { "strict": true, "contexts": ["ci"] },
+  "enforce_admins": true,
+  "required_pull_request_reviews": null,
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+```
+
+- `deliver` reads them with `gh api repos/R/branches/BASE/protection` and requires `required_status_checks.strict == true`, at least one context, `enforce_admins.enabled == true` and `allow_force_pushes.enabled == false`. A read that fails is a refusal, never a pass.
+- Reuse, corrected by the audit (`docs/audit/01-architecture-delivery.md` A07). The delivery guards are private methods on `slice.Repo` (`harness/internal/slice/slice.go:240`), not on `slice.Estado`. Only the ancestry check is shared: add `gitx.EsAncestro(ctx, root, a, b)` next to `gitx.Codigo` (`harness/internal/gitx/gitx.go:79`); `slice.Repo.esAncestro` (`harness/internal/slice/caja.go:55-64`) becomes a call to it. `Cerrar` is not restructured. The receipt comparison of `harness/internal/slice/cierre.go:115` is not extracted: there the receipt comes from a trusted ref, here from a file the builder wrote, so `deliver` has its own explicit rule, receipt SHA = `--sha` = branch tip = PR `headRefOid`. The idea reused from `integrar` and `publicar` (`harness/internal/slice/cierre.go:203`, `:553`) is that a moved base stops the integration.
+- `gitx` has no tests today (`go test ./internal/gitx/` prints `[no test files]`). Add `TestEsAncestro` and `TestGitSinRespuestaEsDesconocido`: a `git` that does not answer within the deadline returns the error that says «resultado desconocido» (`harness/internal/gitx/gitx.go:26-27`), because FR13 depends on it.
+- Layering: flags and exit codes in `harness/internal/cli/deliver*.go`; the sequence in `harness/internal/app/deliver*.go`; `gh` is run only by a new adapter `harness/internal/ghx` (layer 0 in `harness/internal/arch_test.go:23-24`), built like `gitx`: a deadline on every call and the same «resultado desconocido» error on timeout. No Go code calls `gh` today (searched `harness/` for `"gh"`: no match).
+- The `gh` surface is fixed by this ticket and pinned by the acceptance fake: `gh api repos/R --jq .permissions.push`; `gh api repos/R/branches/BASE/protection`; `gh pr list --repo R --head B --base BASE --state all --json number,state,headRefOid`; `gh pr create --repo R --base BASE --head B --title <ticket title> --body-file FILE`; `gh pr edit N --repo R --body-file FILE`; `gh pr view N --repo R --json headRefOid,statusCheckRollup,mergeStateStatus`; `gh pr view N --repo R --json state,mergeCommit`; `gh pr merge N --repo R --merge --match-head-commit SHA`. `not-mergeable` means `mergeStateStatus` is not `CLEAN`. `--match-head-commit` is in the installed `gh` 2.88.1 (`gh help pr merge`) and was not run live.
+- `--repo` matches `origin` when the URL, without a final `.git`, ends in `/OWNER/NAME` or `:OWNER/NAME`.
+- Lock: one `flock` on `$(git rev-parse --git-common-dir)/orq-deliver.lock`, taken before the first guard and held until the final read of BASE, through `orqdir.Candado` (`harness/internal/orqdir/orqdir.go:125`). The slice lock is not reused: it lives in `.orq/` (`harness/internal/slice/nucleo.go:65`), which a V1 product may not have. A wait longer than twice `--timeout` ends in `refused locked`.
+- Receipt lines read: `**Commit:**` (`templates/delivery/verification-receipt.md:21`), `**Builder brief:** sha256` (`:26`), and two new lines the doc diff adds to that template, `**Verify command:**` and `**Mode:**` (`docs/adr/0002-execution-modes.md:14` already requires the mode on every receipt). The review file gains two plain lines, `Commit: <SHA>` and `Verdict: accept|reject`, added to `templates/delivery/review-rubric.md:53`.
+- Exam hash anchored in git, not beside the exam (`docs/audit/03-mission-control-verification.md` V05): the Orchestrator writes `exam.sh` from the approved acceptance block, and its `exam.sha256` is committed as `docs/deliveries/<NN>/exam.sha256` with the inputs commit, before the builder branch is cut (`skills/cthulhu/ceremonies.md:62`). `deliver` reads it from `origin/BASE`, never from the branch. With a separate Examiner the hash lands later and the builder merges BASE once.
+- The ready check reuses `ticket.Check` with the configured owner (`harness/internal/ticket/ticket.go:295`, `Listo` at `:43`, `config.Owner` as in `harness/internal/cli/ticket.go:71`) on the ticket text of the SHA, never on the working tree.
+- Idempotency key: the pair (branch, SHA). No new state file: the stores stay git, the PR and the evidence folder (`docs/architecture/ARCHITECTURE.md:232`).
 - Red first: each named test is committed failing before its fix and the failing output is pasted in the builder's findings (`criteria/quality-testing.md` QT4). The fake `gh` stands in for a system outside the product and its received arguments are asserted (`criteria/quality-testing.md` decision 9).
-- Hard cases, each mapped to a check: receipt for another SHA (A2), branch moved after the receipt (FR3), ticket edited by the builder (A3), file outside the zone (FR4), rerun before merge (A5), missing exam (A6), failing exam (A7), draft ticket (A8), rerun after merge (A10), merge acknowledged but not on the base (A11), two concurrent runs (FR11), a `gh` timeout after the PR was created (NFR4), a fix ticket with no exam (FR7), a 7-character evidence name (FR7).
-- Builder zone: `harness/internal/cli/deliver*.go`, `harness/internal/app/deliver*.go`, the exported functions in `harness/internal/slice/` and their callers there, one line each in `harness/internal/cli/cli.go`, `harness/internal/cli/comandos.go` and `harness/internal/cli/alias.go`, `harness/internal/arch_test.go` only if the module map adds a package, and the doc diff in `CTHULHU.md`, `skills/cthulhu/ceremonies.md` and `docs/architecture/ARCHITECTURE.md`. Nothing in `harness/internal/panel/**`, `harness/internal/cli/metricas.go` or `scripts/`.
-- Exam: acceptance is one script with fixed expected values, so no separate Examiner. The Orchestrator copies the A0 to A12 block verbatim into `exam.sh` and hashes it before the build ends.
-- Mutation: `harness/tools/mutar` on the functions that decide the receipt match, the scope refusal, the exam verdict and the already-integrated skip (`criteria/quality-testing.md` decision 4: state transitions under a `Risk:` flag).
+- Hard cases, each mapped to a check: wrong repository (A2); receipt for another SHA (A3); branch moved after the receipt (FR3); `gh` account without push (A4); verify command that is not `make ci` (A5); wrong brief hash (A5); ticket or CI file edited by the builder (A6); rerun before merge (A8); exam text with only `PASS` lines and no record (A9); exam with exit code 1 (A10); exam script changed after hashing (A10); draft ticket (A11); unprotected base (A12); red CI, CI of another SHA, PR behind (A13); no review, review of another SHA (A14); rerun after merge (A17); base moved after the exam (A18); closed PR of an earlier attempt (A19); `gh` hangs without merging (A20); rerun after an uncertain result (A21); two concurrent runs (FR14); an empty check list (FR11); a fix ticket with no exam (FR8); a run from a builder worktree (FR1).
+- Builder zone: `harness/internal/cli/deliver*.go`, `harness/internal/app/deliver*.go`, `harness/internal/ghx/**`, `harness/internal/gitx/**`, the body of `esAncestro` in `harness/internal/slice/caja.go`, the `--record` option in `harness/internal/cli/builder.go`, one line each in `harness/internal/cli/cli.go`, `harness/internal/cli/comandos.go` and `harness/internal/cli/alias.go`, `harness/internal/arch_test.go`, and the doc diff: `CTHULHU.md` §7 freezes `orq slice` by name and names `internal/slice` as frozen (`CTHULHU.md:97-103` does not say so today, while `docs/architecture/ARCHITECTURE.md:85` cites it); the frozen test lines of `docs/architecture/ARCHITECTURE.md:256-260` move by −3 (`slice_test.go:233`, `:150`, `:526`, `:685`); `skills/cthulhu/ceremonies.md` steps 8 to 12 name `orq2 deliver`, the exam record, the committed exam hash, and at `:81` say that the verify skill is the repository's CI entry point when one exists; the two templates above. Nothing in `harness/internal/panel/**`, `harness/internal/cli/metricas.go` or `scripts/`.
+- Exam: acceptance is one script with fixed expected values, so no separate Examiner. The Orchestrator copies the A0 to A24 block verbatim into `exam.sh`. A24 needs `bwrap` and `make ci`, so it runs outside the box on the same SHA and is reported apart.
+- Mutation: `harness/tools/mutar` on the functions that decide each refusal, the PR-state table, the exam verdict and the reconciliation (`criteria/quality-testing.md` decision 4). The reviewer reads mutation and cases beyond the exam: on ticket 01 the exam scored 9 of 9 while three requirements were broken (`docs/audit/README.md:17`).
 
 ## Flow
-1. The Owner reads this ticket back and answers «aprobado»; `orq2 ticket check --ready tickets/02-delivery-guards.md` exits 0 and the ticket lands on `harness-v2` as a `docs(02)` commit.
-2. The Planner writes the module map (where the `gh` call sits, which functions `internal/slice` exports) in `docs/deliveries/02/delivery-spec.md`; the reviewer checks it for risks before the build.
-3. The Orchestrator runs the acceptance script on the base, saves the failing output, writes `exam.sh` from the acceptance criterion and records its hash.
-4. The builder works on `feat/02-delivery-guards` in its own worktree: red tests, the extraction in `internal/slice`, the command, the doc diff; it runs the verify skill and fills `.cthulhu/receipt.md`.
-5. This delivery is still integrated by hand, as ticket 01 was: the command cannot deliver the commit that creates it. The Orchestrator pushes, opens the PR, runs the hashed exam on the head and merges on the exact SHA.
-6. A reviewer of another vendor fills the rubric on that SHA, with the Spec and Standards lists apart.
-7. Close: `docs/deliveries/02/recap-slice.md` with its metric rows filled and one lesson. From the next ticket on, step 5 of every delivery is `orq2 deliver`.
+1. The Owner reads this ticket back and answers «aprobado»; `orq2 ticket check --ready tickets/02-delivery-guards.md` exits 0 and the ticket lands on `harness-v2` as a `docs(02)` commit, together with `docs/deliveries/02/exam.sha256`.
+2. The Owner applies the branch protection block with his administrator account, or says no; without it the first real `--merge` refuses, by design.
+3. The Planner writes the module map (`ghx`, `gitx.EsAncestro`, the `app` sequence) in `docs/deliveries/02/delivery-spec.md`; the reviewer checks it for risks before the build.
+4. The Orchestrator runs the acceptance script on the base and saves the failing output.
+5. The builder works on `feat/02-delivery-guards` in its own worktree: red tests, the adapter, the command, the doc diff; it runs `make ci` and fills `.cthulhu/receipt.md`.
+6. This delivery is still integrated by hand, as ticket 01 was: the command cannot deliver the commit that creates it. The Orchestrator pushes, opens the PR, runs the hashed exam on the head and merges on the exact SHA with CI green on that SHA.
+7. A reviewer of another vendor fills the rubric on that SHA, with the Spec and Standards lists apart.
+8. Close: `docs/deliveries/02/recap-slice.md` with its metric rows filled, the receipt, review and exam record copied under `docs/deliveries/02/` by Atena, and one lesson. From the next ticket on, the Orchestrator's loop is to rerun `orq2 deliver` until it prints a final state.
 
 ## C4
 - Context: the Orchestrator runs `orq2 deliver` on the host after the builder's receipt; it talks to the local git checkout, to `origin` and to GitHub through `gh`.
 - Container: the existing `orq2` binary (`harness/cmd/orq`); no new binary and no service.
-- Component: `harness/internal/cli/deliver*.go` (flags, exit codes) over `harness/internal/app/deliver*.go` (the sequence) over `harness/internal/slice` (the shared guards, `cierre.go:115`, `:147`, `:535`) and `harness/internal/ticket` (`ticket.go:295`).
+- Component: `harness/internal/cli/deliver*.go` (flags, exit codes) over `harness/internal/app/deliver*.go` (the guards in order) over `harness/internal/ghx` (new, `gh` under a deadline), `harness/internal/gitx` (`EsAncestro`, new), `harness/internal/orqdir` (`Candado`, `orqdir.go:125`) and `harness/internal/ticket` (`ticket.go:295`).
 - Stack: Go 1.25 standard library, `git`, `gh`.
 
 ## Trade-offs
 | Option | For | Against | Decision |
 |---|---|---|---|
-| One deterministic command for the host steps | Removes the Orchestrator as a conversational bottleneck; four invariants become code (`docs/architecture/ARCHITECTURE.md:203`, `:291`) | A new command to maintain; its first run is still on trust | chosen |
+| One command with guards for the host steps | Removes the Orchestrator as a conversational bottleneck; each refusal names what is missing (`docs/architecture/ARCHITECTURE.md:203`) | A new command to maintain; its first run is still on trust | chosen |
 | Keep the steps as instructions | Nothing to build | Five of eight invariants rest on an agent following a page (`docs/architecture/ARCHITECTURE.md:263`) | rejected |
-| Build it now | The Owner asked for it in the release consolidation; slice 01 is being delivered by hand today | `docs/BACKLOG.md:20` and `:47` place it after the three proof slices, and `docs/PRODUCT.md:151` says to promote it when the waits of slice 01 are measured: those waits are not measured yet | chosen by the Owner's request; the read-back names this change of order |
-| Wait for slices 01 to 03 | Follows the backlog as written | The three proof slices keep depending on the instruction-only steps | rejected unless the Owner prefers the backlog order |
-| Extract the slice guards and share them | One implementation, already tested (`docs/architecture/ARCHITECTURE.md:94`) | Touches the frozen package: a regression there breaks `orq slice` | chosen, with the frozen tests as the guard |
-| Write new guards in the deliver code | Leaves the frozen package alone | Two copies of the same rule drift apart | rejected |
-| Exact SHA enforced by GitHub (`--match-head-commit`) plus a local receipt check | The merge cannot land a commit pushed in between | Depends on a `gh` flag | chosen |
+| Check CI, review and base inside the command | The irreversible step cannot run on a red or unreviewed commit | Depends on `gh` JSON fields and on review files with two fixed lines | chosen |
+| Leave CI and review to the Orchestrator, as first drafted | Smaller command | It only automates a sequence; the audit failed it (`docs/audit/01-architecture-delivery.md` D03, D04) | rejected |
+| Require GitHub branch protection and refuse without it | Closes the remote race that no local lock can close | Needs an Owner action and an administrator account; the active `gh` account has no push on this repository | chosen |
+| Report a missing protection and merge anyway | Works today | The merged combination can be one nobody examined | rejected |
+| Share only `gitx.EsAncestro` | No edit to the 240-line `Cerrar`; one ancestry rule | The receipt rule exists twice, with different inputs | chosen |
+| Extract the slice guards into shared functions, as first drafted | One implementation per rule on paper | Maximum regression risk on the frozen path for a one-line compare whose trust does not transfer | rejected |
+| Exam verdict from a record written by the run | A failing exam cannot pass as text; the real ticket 01 exam prints bare values, no `PASS` or `FAIL` | `orq2 builder run` gains one option | chosen |
+| Scan the exam text for `FAIL` | Nothing to add | Passes a failing exam of the real format (`docs/audit/01-architecture-delivery.md` D11) | rejected |
+| Build it now | The Owner asked for it; the audit names it a release blocker | `docs/BACKLOG.md:20` and `:47` place it after the three proof slices | chosen by the Owner's request |
 | Local merge and push of the base | No dependency on `gh` | No PR record; the Orchestrator pushes product history itself | rejected |
-| Scope checked by paths (`tickets/` and `--zone`) | Cheap and deterministic; catches a builder that edits its contract (`docs/architecture/ARCHITECTURE.md:241`) | Covers only the path part of INV-01; behaviour beyond the contract is still the Spec review | chosen, stated as partial |
 
 ## ADR
 Status: proposed
-Context: The V1 chain pushes, opens the PR and merges by agent instruction; `docs/architecture/ARCHITECTURE.md:258-260` lists INV-05, INV-06 and INV-07 as instruction-only, and the merge of a PR cannot be undone by the command that made it.
-Decision: `orq2 deliver` is the only place that performs the push, the PR and the merge of a V1 delivery. It merges only through `gh pr merge --merge --match-head-commit <SHA>` after its own guards pass, and it reports integration only after reading the base. It never force-pushes, never deletes a branch and never retries a write.
-Consequences: A delivery can be re-run safely and a wrong SHA is refused by code and by GitHub. The harness gains its first call to `gh`, so a change in that CLI can break delivery. The reviewer's accept and the CI result are still read by the Orchestrator before it passes `--merge`. To revert, remove the command and its files; the exported functions in `internal/slice` stay harmless, and a merged PR is undone with a revert commit.
+Context: The V1 chain pushes, opens the PR and merges by agent instruction (`docs/architecture/ARCHITECTURE.md:258-260`), the base branches are unprotected with 0 rulesets, and a merged PR cannot be undone by the command that made it.
+Decision: `orq2 deliver` is the only place that performs the push, the PR and the merge of a V1 delivery. It merges only through `gh pr merge --merge --match-head-commit <SHA>`, once, after CI, review, exam record, ticket, base freshness and branch protection are checked on that SHA, and it reports integration only after reading the base. An uncertain result is reconciled against the remote state, never retried.
+Consequences: A delivery can be re-run safely and a red, unreviewed, stale or unexamined commit is refused by code, and a moved head or base by GitHub. Honest limits: this is Trusted Local, so `deliver` checks integrity, not authorship: a process running as the Owner's user can write the receipt, the review file, the exam record and the approval. A `gh` started by the binary is not covered by the Claude deny list, so builder sessions deny `orq2 deliver*` in their own settings and their brief says so. Staging and production are undefined: integration is not release, and `deployed` and `healthy` do not exist in V1. The harness gains its first call to `gh`, so a change in that CLI can break delivery. To revert, remove the command, `ghx` and the `--record` option; `gitx.EsAncestro` stays harmless, and a merged PR is undone with a revert commit.
 
 ## Out of scope
-Una caja para builders Claude o Codex, autenticar a quien aprueba, comprobar dentro del comando el visto bueno del revisor o el resultado de CI, ejecutar el examen, lanzar builders, PRs apilados en una sola llamada y reactivar `orq slice`, `orq plan` u `orq2 dispatch`.
+Una caja para builders Claude o Codex, autenticar a quien aprueba, aplicar la protección de rama, ejecutar el examen, lanzar builders (ticket 06), mostrar el estado en Mission Control (ticket 03), despliegue y salud, PRs apilados en una sola llamada y reactivar `orq slice`, `orq plan` u `orq2 dispatch`.
 
 ## Acceptance criterion
-Dado un proyecto de prueba con el ticket 01 aprobado, una rama `feat/01-demo` de un commit, un remoto local y un `gh` de prueba que anota cada llamada, cuando se ejecuta `orq2 deliver` con y sin `--merge`, entonces las 12 comprobaciones A1 a A12 dan el valor esperado: en particular hay exactamente `1` PR y `1` merge tras repetir el comando, y el merge lleva `--match-head-commit` con el SHA del recibo. Se ejecutan con `bash` desde la raíz del repositorio, en el commit del PR; cualquier valor distinto es un fallo.
+Dado un proyecto de prueba con el ticket 01 aprobado, la huella del examen guardada en la base, ramas del builder, un remoto local `exam/demo` y un `gh` de prueba que anota cada llamada, cuando se ejecuta `orq2 deliver` con y sin `--merge`, entonces las 24 comprobaciones A1 a A24 dan el valor esperado: en particular hay exactamente `1` PR y `1` merge tras repetir el comando, el merge lleva `--match-head-commit` con el SHA del recibo, y un `gh` que no responde termina en código `3`. Se ejecutan con `bash` desde la raíz del repositorio, en el commit del PR; cualquier valor distinto es un fallo.
 
 ```sh
-# A0 · proyecto de prueba: remoto local, ticket 01 aprobado, ramas del builder, recibo y un `gh` de prueba
-export LC_ALL=C.UTF-8; R=$PWD; F=$(mktemp -d); mkdir -p "$F/bin" "$F/ev"
+# A0 · proyecto de prueba: remoto local `exam/demo`, ticket 01 aprobado, huella del examen en la base, ramas del builder y un `gh` de prueba
+export LC_ALL=C.UTF-8; R=$PWD; F=$(mktemp -d); mkdir -p "$F/bin" "$F/ev" "$F/gh" "$F/exam"
 (cd "$R/harness" && go build -o "$F/bin/orq2" ./cmd/orq)
-git init -q --bare -b main "$F/remote.git"; git init -q -b main "$F/p"; cd "$F/p"
+git init -q --bare -b main "$F/exam/demo.git"; git init -q -b main "$F/p"; cd "$F/p"
 git config user.name exam; git config user.email exam@example.invalid
-mkdir -p tickets .orq; echo '{"owner":"Miguel"}' > .orq/config.json
+mkdir -p tickets .orq docs/deliveries/01; echo '{"owner":"Miguel"}' > .orq/config.json
 cp "$R/tickets/01-mission-control-tui.md" tickets/
 sed '/^## Status$/,$d' tickets/01-mission-control-tui.md > tickets/02-draft.md; printf '## Status\ndraft\n' >> tickets/02-draft.md
-git add -A; git commit -q -m 'docs(01): approved ticket'; git remote add origin "$F/remote.git"; git push -q origin main
-branch() { git checkout -q -b "$1" main; echo "$1" >> "$2"; git add -A; git commit -q -m "feat: $1"; git rev-parse HEAD; git checkout -q main; }
+printf 'echo ok\n' > "$F/exam.sh"; X=$(sha256sum "$F/exam.sh" | cut -c1-64); echo "$X  exam.sh" > docs/deliveries/01/exam.sha256
+printf 'brief\n' > "$F/brief.md"; BS=$(sha256sum "$F/brief.md" | cut -c1-64); Z=0000000000000000000000000000000000000000
+git add -A; git commit -q -m 'docs(01): approved ticket and exam hash'; git remote add origin "$F/exam/demo.git"; git push -q origin main; M0=$(git rev-parse HEAD)
+branch() { git checkout -q -b "$1" "${3:-main}"; mkdir -p "$(dirname "$2")"; echo "$1" >> "$2"; git add -A; git commit -q -m "feat: $1"; git rev-parse HEAD; git checkout -q main; }
 H=$(branch feat/01-demo a.txt); S=$(printf %.8s "$H")
-H2=$(branch feat/01-scope tickets/01-mission-control-tui.md)
-H3=$(branch feat/01-noop b.txt); S3=$(printf %.8s "$H3")
-receipt() { printf '# Verification receipt · delivery 01\n\n- **Commit:** `%s` on `feat/01-demo`\n' "$1" > "$F/receipt.md"; }
+HT=$(branch feat/01-ticket tickets/01-mission-control-tui.md); HP=$(branch feat/01-ci .github/workflows/ci.yml)
+HL=$(branch feat/01-late b.txt); HC=$(branch feat/01-closed c.txt)
+receipt() { printf '# Verification receipt · delivery 01\n\n- **Commit:** `%s` on `%s`\n- **Verify command:** `%s`\n- **Builder brief:** sha256 `%s`\n- **Mode:** trusted-local\n' "$1" "${B:-feat/01-demo}" "${V:-make ci}" "${2:-$BS}" > "$F/receipt.md"; }
+exam() { printf '{"sha":"%s","base":"%s","exit_code":%s,"exam_sha256":"%s","box":"bwrap","orq2_version":"exam"}\n' "$1" "$M0" "$2" "${3:-$X}" > "$F/ev/exam-$(printf %.8s "$1").json"; }
+review() { printf '# Review · delivery 01\n\nCommit: %s\nVerdict: %s\n' "$1" "$2" > "$F/ev/review-$(printf %.8s "${3:-$1}").md"; }
 cat > "$F/bin/gh" <<'EOF'
 #!/bin/sh
-# gh de prueba: un PR por rama (número 7); cada llamada queda en $GH_LOG
+# gh de prueba: un PR por rama (número 7). Cada llamada queda en $GH_LOG; el estado vive en $GH_DIR.
 echo "$*" >> "$GH_LOG"
-head=$(echo "$*" | sed -n 's/.*--head \([^ ]*\).*/\1/p')
+head=$(echo "$*" | sed -n 's/.*--head \([^ ]*\).*/\1/p'); key=$(echo "$head" | tr / _)
 case "$1 $2" in
-"pr list") cat "$GH_DIR/$(echo "$head" | tr / _)" 2>/dev/null || echo '[]' ;;
-"pr create") printf '[{"number":7,"state":"OPEN","headRefOid":"%s"}]\n' "$(git --git-dir="$REMOTE" rev-parse "refs/heads/$head")" > "$GH_DIR/$(echo "$head" | tr / _)"; echo https://example.invalid/pull/7 ;;
+"api repos/exam/demo") echo "${GH_PUSH:-true}" ;;
+"api repos/exam/demo/branches/main/protection") [ -z "$GH_UNPROTECTED" ] || { echo '{"message":"Branch not protected"}'; exit 1; }
+  echo '{"required_status_checks":{"strict":true,"contexts":["ci"]},"enforce_admins":{"enabled":true},"allow_force_pushes":{"enabled":false},"allow_deletions":{"enabled":false}}' ;;
+"pr list") cat "$GH_DIR/pr-$key" 2>/dev/null || echo '[]' ;;
+"pr create") oid=$(git --git-dir="$REMOTE" rev-parse "refs/heads/$head"); echo "$oid" > "$GH_DIR/oid"; rm -f "$GH_DIR/state"
+  printf '[{"number":7,"state":"OPEN","headRefOid":"%s"}]\n' "$oid" > "$GH_DIR/pr-$key"; echo https://example.invalid/pull/7 ;;
 "pr edit") ;;
-"pr merge") [ -n "$GH_NOOP" ] || git --git-dir="$REMOTE" update-ref refs/heads/main "$(echo "$*" | sed -n 's/.*--match-head-commit \([0-9a-f]*\).*/\1/p')" ;;
+"pr view") case "$*" in
+  *statusCheckRollup*) printf '{"headRefOid":"%s","mergeStateStatus":"%s","statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"%s"}]}\n' "${GH_OID:-$(cat "$GH_DIR/oid")}" "${GH_MERGEABLE:-CLEAN}" "${GH_CI:-SUCCESS}" ;;
+  *) printf '{"state":"%s","mergeCommit":null}\n' "$(cat "$GH_DIR/state" 2>/dev/null || echo OPEN)" ;;
+  esac ;;
+"pr merge") sha=$(echo "$*" | sed -n 's/.*--match-head-commit \([0-9a-f]*\).*/\1/p')
+  [ -n "$GH_NOOP" ] || { git --git-dir="$REMOTE" update-ref refs/heads/main "$sha"; echo MERGED > "$GH_DIR/state"; }
+  [ -z "$GH_HANG" ] || sleep 20 ;;
 *) exit 1 ;;
 esac
 EOF
-chmod +x "$F/bin/gh"; mkdir "$F/gh"; export PATH="$F/bin:$PATH" GH_LOG="$F/gh.log" GH_DIR="$F/gh" REMOTE="$F/remote.git"; : > "$GH_LOG"
-d() { orq2 deliver --ticket "${T:-tickets/01-mission-control-tui.md}" --branch "${B:-feat/01-demo}" --base main --receipt "$F/receipt.md" --evidence "$F/ev" "$@" > "$F/out" 2>&1; echo $?; }
-n() { grep -c -- "$1" "$2"; }
+chmod +x "$F/bin/gh"; export PATH="$F/bin:$PATH" GH_LOG="$F/gh.log" GH_DIR="$F/gh" REMOTE="$F/exam/demo.git"; : > "$GH_LOG"
+d() { orq2 deliver --repo "${REPO:-exam/demo}" --ticket "${T:-tickets/01-mission-control-tui.md}" --branch "${B:-feat/01-demo}" --base main --sha "${SHA:-$H}" \
+  --receipt "$F/receipt.md" --brief "$F/brief.md" --evidence "$F/ev" --timeout 2s --poll 1s "$@" > "$F/out" 2>&1; echo $?; }
+n() { grep -c -- "$1" "$2"; }; pushed() { git --git-dir="$REMOTE" branch --list 'feat/*' | wc -l; }
 
-# A1 · el comando existe y sin argumentos es un error de uso        esperado: 2
+# A1 · el comando existe y sin argumentos es un error de uso                 esperado: 2
 orq2 deliver >/dev/null 2>&1; echo $?
-# A2 · recibo de otro commit: se niega, no publica, no llama a gh   esperado: 1 1 0 0
-receipt 0000000000000000000000000000000000000000
-d; n 'refused receipt-sha' "$F/out"; git --git-dir="$REMOTE" branch --list 'feat/*' | wc -l; wc -l < "$GH_LOG"
-# A3 · la rama toca tickets/: se niega y no publica                 esperado: 1 1 0
-receipt "$H2"; B=feat/01-scope d; n 'refused scope' "$F/out"; git --git-dir="$REMOTE" branch --list 'feat/*' | wc -l
-# A4 · primera corrida: rama en el SHA exacto, un PR, recibo copiado  esperado: 0 1 1 1
-receipt "$H"; d; git --git-dir="$REMOTE" rev-parse refs/heads/feat/01-demo | grep -c "^$H$"; n '^pr create' "$GH_LOG"; ls "$F/ev" | grep -c "^receipt-$S\.md$"
-# A5 · repetir no duplica: sigue un PR y un recibo                  esperado: 0 1 1
+# A2 · otro repositorio: se niega antes de cualquier efecto                  esperado: 1 1 0 0
+receipt "$H"; REPO=other/name d; n '^refused repo' "$F/out"; pushed; wc -l < "$GH_LOG"
+# A3 · el recibo nombra otro commit que --sha: se niega, no publica, no llama a gh   esperado: 1 1 0 0
+receipt "$Z"; d; n '^refused sha' "$F/out"; pushed; wc -l < "$GH_LOG"
+# A4 · la cuenta de gh no puede publicar en ese repositorio                  esperado: 1 1 0 0
+receipt "$H"; GH_PUSH=false d; n '^refused gh-account' "$F/out"; pushed; n '^pr ' "$GH_LOG"
+# A5 · el recibo no verificó con `make ci`, o su huella del brief no es la del brief   esperado: 1 1 1 1 0
+V='go test ./...' receipt "$H"; d; n '^refused verify-command' "$F/out"; receipt "$H" "$Z$Z"; d; n '^refused brief-sha' "$F/out"; pushed
+# A6 · la rama toca una ruta protegida (tickets/, .github/): se niega y no publica   esperado: 1 1 1 1 0
+B=feat/01-ticket receipt "$HT"; B=feat/01-ticket SHA=$HT d; n '^refused protected-path: tickets/' "$F/out"
+B=feat/01-ci receipt "$HP"; B=feat/01-ci SHA=$HP d; n '^refused protected-path: .github/' "$F/out"; pushed
+# A7 · primera corrida sin --merge: rama en el SHA exacto, un PR, recibo copiado, y dice qué falta   esperado: 0 1 1 1 1
+receipt "$H"; d; git --git-dir="$REMOTE" rev-parse refs/heads/feat/01-demo | grep -c "^$H$"; n '^pr create' "$GH_LOG"; ls "$F/ev" | grep -c "^receipt-$S\.md$"; n "^published $H · waiting: exam-missing" "$F/out"
+# A8 · repetir no duplica: sigue un PR y un recibo                           esperado: 0 1 1
 d; n '^pr create' "$GH_LOG"; ls "$F/ev" | wc -l
-# A6 · --merge sin resultado de examen de ese SHA: se niega         esperado: 1 1 0
-d --merge; n 'refused exam-missing' "$F/out"; n '^pr merge' "$GH_LOG"
-# A7 · examen con una línea FAIL: se niega                          esperado: 1 1 0
-printf 'PASS A1 builds\nFAIL A2 width: 100\n' > "$F/ev/exam-$S.txt"; d --merge; n 'refused exam-failed' "$F/out"; n '^pr merge' "$GH_LOG"
-# A8 · ticket sin aprobar: se niega                                 esperado: 1 1 0
-printf 'PASS A1 builds\n' > "$F/ev/exam-$S.txt"; T=tickets/02-draft.md d --merge; n 'refused ticket-not-ready' "$F/out"; n '^pr merge' "$GH_LOG"
-# A9 · todo en regla: un merge atado al SHA exacto y comprobado en la base   esperado: 0 1 1
-d --merge; n "^pr merge 7 --merge --match-head-commit $H$" "$GH_LOG"; n "^integrated $H" "$F/out"
-# A10 · repetir tras integrar: ni otro merge ni otro PR             esperado: 0 1 1 1
-d --merge; n '^pr merge' "$GH_LOG"; n '^pr create' "$GH_LOG"; n 'already integrated' "$F/out"
-# A11 · gh dice que integró pero la base no tiene el commit: no lo declara integrado   esperado: 1 1 0
-git fetch -q origin main; git merge -q --ff-only origin/main; receipt "$H3"; printf 'PASS A1 builds\n' > "$F/ev/exam-$S3.txt"
-B=feat/01-noop GH_NOOP=1 d --merge; n 'refused not-integrated' "$F/out"; n "^integrated $H3" "$F/out"
-# A12 · las guardias congeladas siguen verdes y las capas se respetan   esperado: 5
-cd "$R/harness" && go test -count=1 -v ./internal/slice/ ./internal/ -run '^(TestIntegraElSHADelRecibo|TestSinProgresoBloqueaYReintentarInvalidaRecibosViejos|TestDosCierresSimultaneosNoIntegranDosVeces|TestAceptadoSoloConElCommitEnMain|TestLosImportsSoloBajan)$' | grep -c '^--- PASS'
+# A9 · --merge sin registro del examen (un .txt con PASS no cuenta): se niega   esperado: 1 1 0
+printf 'PASS A1 builds\n' > "$F/ev/exam-$S.txt"; d --merge; n '^refused exam-missing' "$F/out"; n '^pr merge' "$GH_LOG"
+# A10 · el examen salió con código 1, o su huella no es la de la base        esperado: 1 1 1 1 0
+exam "$H" 1; d --merge; n '^refused exam-failed' "$F/out"; exam "$H" 0 "$Z$Z"; d --merge; n '^refused exam-hash' "$F/out"; n '^pr merge' "$GH_LOG"
+# A11 · ticket sin aprobar: se niega                                         esperado: 1 1 0
+exam "$H" 0; T=tickets/02-draft.md d --merge; n '^refused ticket-not-ready' "$F/out"; n '^pr merge' "$GH_LOG"
+# A12 · la rama base no tiene protección en GitHub: se niega                 esperado: 1 1 0
+GH_UNPROTECTED=1 d --merge; n '^refused branch-unprotected' "$F/out"; n '^pr merge' "$GH_LOG"
+# A13 · CI rojo, CI de otro commit, o PR no integrable: se niega             esperado: 1 1 1 1 1 1 0
+GH_CI=FAILURE d --merge; n '^refused ci-not-green' "$F/out"; GH_OID=$Z d --merge; n '^refused ci-other-sha' "$F/out"; GH_MERGEABLE=BEHIND d --merge; n '^refused not-mergeable' "$F/out"; n '^pr merge' "$GH_LOG"
+# A14 · sin visto bueno del revisor, o con el de otro commit: se niega       esperado: 1 1 1 1 0
+d --merge; n '^refused review-missing' "$F/out"; review "$Z" accept "$H"; d --merge; n '^refused review-other-sha' "$F/out"; n '^pr merge' "$GH_LOG"
+# A15 · todo en regla y sin --merge: dice `ready` y no integra               esperado: 0 1 0
+review "$H" accept; d; n "^ready $H$" "$F/out"; n '^pr merge' "$GH_LOG"
+# A16 · con --merge: un merge atado al SHA exacto, comprobado en la base     esperado: 0 1 1 1
+d --merge; n "^pr merge 7 --repo exam/demo --merge --match-head-commit $H$" "$GH_LOG"; n "^integrated $H$" "$F/out"; ls "$F/ev" | grep -c "^integrated-$S\.txt$"
+# A17 · repetir tras integrar: ni otro merge ni otro PR                      esperado: 0 1 1 1
+d --merge; n '^pr merge' "$GH_LOG"; n '^pr create' "$GH_LOG"; n "^integrated $H · already integrated$" "$F/out"
+# A18 · la base avanzó después del examen: se niega y no integra             esperado: 1 1 1
+B=feat/01-late receipt "$HL"; exam "$HL" 0; review "$HL" accept; B=feat/01-late SHA=$HL d --merge; n '^refused base-moved' "$F/out"; n '^pr merge' "$GH_LOG"
+# A19 · un PR cerrado de un intento anterior: se niega y no crea otro        esperado: 1 1 2
+printf '[{"number":9,"state":"CLOSED","headRefOid":"%s"}]\n' "$HC" > "$GH_DIR/pr-feat_01-closed"
+B=feat/01-closed receipt "$HC"; B=feat/01-closed SHA=$HC d; n '^refused pr-state' "$F/out"; n '^pr create' "$GH_LOG"
+# A20 · gh no responde y la base no tiene el commit: estado desconocido, nunca «refused» ni «integrated»   esperado: 3 1 0 0
+git fetch -q origin main; git merge -q --ff-only origin/main; HH=$(branch feat/01-hang d.txt)
+B=feat/01-hang receipt "$HH"; exam "$HH" 0; review "$HH" accept
+B=feat/01-hang SHA=$HH GH_HANG=1 GH_NOOP=1 d --merge; n '^unknown merge-state' "$F/out"; n '^refused' "$F/out"; n '^integrated' "$F/out"
+# A21 · repetir tras un resultado incierto reconcilia con el remoto: el PR ya consta integrado y no se pide otro merge   esperado: 0 1 2
+git push -q origin feat/01-hang 2>/dev/null; git --git-dir="$REMOTE" update-ref refs/heads/main "$HH"; echo MERGED > "$GH_DIR/state"
+B=feat/01-hang SHA=$HH d --merge; n "^integrated $HH" "$F/out"; n '^pr merge' "$GH_LOG"
+# A22 · una sola línea final, de un conjunto cerrado, y nunca «deployed»     esperado: 1 0
+tail -n 1 "$F/out" | grep -cE '^(published|ready|integrated|unknown merge-state|refused) '; n deployed "$F/out"
+# A23 · pruebas nombradas, guardias congeladas y capas                       esperado: 11
+cd "$R/harness" && go test -count=1 -v ./internal/gitx/ ./internal/app/ ./internal/cli/ ./internal/slice/ ./internal/ -run '^(TestEsAncestro|TestGitSinRespuestaEsDesconocido|TestDeliverFetchesFromCloneOnly|TestDeliverRefusesOutsideZone|TestDeliverZoneOpensProtectedPath|TestDeliverConcurrentRunsMergeOnce|TestIntegraElSHADelRecibo|TestSinProgresoBloqueaYReintentarInvalidaRecibosViejos|TestDosCierresSimultaneosNoIntegranDosVeces|TestAceptadoSoloConElCommitEnMain|TestLosImportsSoloBajan)$' 2>/dev/null | grep -c '^--- PASS'
+# A24 · fuera de la caja, en el mismo commit: el registro del examen lo escribe la corrida, y la entrada de CI está verde   esperado: 1 0
+go test -count=1 -v ./internal/cli/ -run '^TestBuilderRunWritesExamRecord$' 2>/dev/null | grep -c '^--- PASS'; (cd "$R" && make ci >/dev/null 2>&1; echo $?)
 ```
 
-Rojo de partida, observado el 2026-12-03 en `harness-v2` (`07403a0`): `orq2 deliver` no existe, así que A1 da `1` (la ayuda general) en vez de `2`; A2 y A3 dan `1 0 0 0` y `1 0 0` porque ninguna negativa se imprime; A4 da `1`, luego `fatal: ambiguous argument 'refs/heads/feat/01-demo'` y `0 0 0` porque nada se publica; A5 a A11 dan `1` con todos los conteos en `0`. A12 ya da `5` en la base: es una guardia de regresión, no parte del rojo.
+Rojo de partida, observado el 2026-12-03 en `docs/09-release-audit` (`ced0284`, sobre `harness-v2` `07403a0`): `orq2 deliver` no existe, así que A1 da `1` (la ayuda general) en vez de `2`; de A2 a A21 cada llamada da `1` con todos los conteos en `0`, porque ninguna negativa se imprime; A7 imprime además `fatal: ambiguous argument 'refs/heads/feat/01-demo'` porque nada se publica; A20 da `1` y no `3`; A21 da `1 0 0`; A22 da `0 0`. A23 da `5` de `11`: las cuatro guardias congeladas y `TestLosImportsSoloBajan` ya pasan y son guardias de regresión; `gitx` responde `[no test files]`. A24 da `0` en su primera parte; su segunda parte, `make ci`, da `0` en este commit (ejecutado aquí): es una guardia de regresión.
 
 ## Ceremony
-slice: an existing product gains a command, more than three files change, it touches the frozen `internal/slice` package and it adds the harness's first call to `gh`, so the five fix criteria do not hold.
-What stays unproven after this ticket, stated plainly: the fake `gh` proves the arguments sent, not GitHub's behaviour, so the first real `--merge` is the first live run of `--match-head-commit`; the reviewer's accept and CI are not checked by the command; INV-01 is covered for paths only; a builder outside the box can still write the receipt file itself, so INV-04 is unchanged (`docs/architecture/ARCHITECTURE.md:257`); the fixture depends on `tickets/01-mission-control-tui.md` staying approved.
+slice: an existing product gains a command, an adapter package and an option on `orq2 builder run`, more than three files change, and it adds the harness's first call to `gh`, so the five fix criteria do not hold.
+What stays unproven after this ticket, stated plainly: the fake `gh` proves the arguments sent and the fields read, not GitHub's behaviour, so the first real `--merge` is the first live run of `--match-head-commit`, of `mergeStateStatus` and of the protection read; the protection block is not applied, and the active `gh` account cannot apply or perhaps even read it (`gh api repos/MiguelAAR10/cthulhu-orchestrator --jq .permissions` gives `admin: false`, `push: false`); the files `deliver` trusts can be written by any process of the same user; INV-01 is covered for paths only; the fixture depends on `tickets/01-mission-control-tui.md` staying approved.
 Risk: external, irreversible
 
 ## Greenfield or brownfield
-brownfield: `harness/internal/slice/cierre.go`, `harness/internal/slice/contrato.go`, `harness/internal/slice/caja.go`, `harness/internal/slice/nucleo.go`, `harness/internal/slice/slice_test.go`, `harness/internal/slice/recuperable_test.go`, `harness/internal/cli/builder.go`, `harness/internal/cli/cli.go`, `harness/internal/cli/comandos.go`, `harness/internal/arch_test.go`, `harness/internal/ticket/ticket.go`, `docs/architecture/ARCHITECTURE.md`, `docs/BACKLOG.md`, `docs/PRODUCT.md`, `skills/cthulhu/ceremonies.md`, `templates/delivery/verification-receipt.md`, `criteria/backend.md` and `criteria/quality-testing.md` exist and were read.
+brownfield: `harness/internal/gitx/gitx.go`, `harness/internal/slice/cierre.go`, `harness/internal/slice/caja.go`, `harness/internal/slice/nucleo.go`, `harness/internal/slice/slice.go`, `harness/internal/orqdir/orqdir.go`, `harness/internal/cli/builder.go`, `harness/internal/cli/cli.go`, `harness/internal/cli/comandos.go`, `harness/internal/cli/ticket.go`, `harness/internal/arch_test.go`, `harness/internal/ticket/ticket.go`, `.github/workflows/ci.yml`, `Makefile`, `docs/architecture/ARCHITECTURE.md`, `docs/adr/0002-execution-modes.md`, `docs/audit/01-architecture-delivery.md`, `docs/audit/03-mission-control-verification.md`, `skills/cthulhu/ceremonies.md`, `templates/delivery/verification-receipt.md`, `templates/delivery/review-rubric.md`, `criteria/backend.md` and `criteria/quality-testing.md` exist and were read; the acceptance block was run on this branch.
 
 ## Models per role
-- plan: opus · one module map for the new `gh` boundary and the functions `internal/slice` exports; no Fable
+- plan: opus · one module map for the new `ghx` adapter and the guard order; no Fable
 - build: codex · the same builder the Owner chose for ticket 01; `orq2 models` lists Codex as a key decision only, so this line is the Owner's call
 - scout: none · the facts were read directly
-- review: opus · a fresh read-only session of another vendor than the Codex builder; `grok-build` is the alternative
+- review: opus · a fresh read-only session of another vendor than the Codex builder, frozen for the whole deliverable
+- exam: none · the hashed acceptance script is deterministic
 
 ## Status
 draft
