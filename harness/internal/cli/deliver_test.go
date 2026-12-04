@@ -218,7 +218,25 @@ func TestDeliverFetchesFromCloneOnly(t *testing.T) {
 	clone := filepath.Join(f.dir, "clone")
 	gitT(t, f.dir, "clone", "-q", "--branch", deliveryBranch, f.root, clone)
 	gitT(t, f.root, "branch", "-D", deliveryBranch)
+	gitLog := filepath.Join(f.dir, "git.log")
+	gitShim := filepath.Join(f.dir, "bin/git")
+	f.write(gitShim, `#!/bin/sh
+printf '%s|%s\n' "$PWD" "$*" >> "$DELIVERY_GIT_LOG"
+PATH="$DELIVERY_ORIGINAL_PATH" exec git "$@"
+`)
+	if err := os.Chmod(gitShim, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DELIVERY_GIT_LOG", gitLog)
+	t.Setenv("DELIVERY_ORIGINAL_PATH", strings.SplitN(os.Getenv("PATH"), ":", 2)[1])
 	f.call(0, "published "+f.sha, "--from", clone)
+	calls, err := os.ReadFile(gitLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(calls), "fetch ") || strings.Contains(string(calls), clone+"|") || strings.Contains(string(calls), "-C "+clone) {
+		t.Fatalf("expected a fetch from the main checkout, got:\n%s", calls)
+	}
 	if got := gitT(t, f.root, "rev-parse", "refs/heads/"+deliveryBranch); got != f.sha {
 		t.Fatalf("fetched %s, want %s", got, f.sha)
 	}
@@ -424,7 +442,9 @@ func TestDeliverChild(t *testing.T) {
 		if err := os.Chdir(os.Getenv("DELIVERY_ROOT")); err != nil {
 			t.Fatal(err)
 		}
-		os.Exit(Run(strings.Split(args, "\n"), nil, os.Stdout, os.Stderr))
+		if code := Run(strings.Split(args, "\n"), nil, os.Stdout, os.Stderr); code != 0 {
+			t.Fatalf("deliver exit %d", code)
+		}
 	}
 }
 
