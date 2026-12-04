@@ -196,4 +196,6 @@ brownfield: `harness/internal/app/capacidad.go`, `harness/internal/recursos/recu
 - exam: none · the hashed acceptance script is deterministic
 
 ## Status
-draft
+approved
+Approved by: Miguel, 2026-12-03
+Approved revision: 72abb4ee91e2f7cb5a3ede9c63fc36f5a5020cb3d7d5889055865c591bc69515
