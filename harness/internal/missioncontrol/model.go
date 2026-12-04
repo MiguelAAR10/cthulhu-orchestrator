@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -340,13 +341,14 @@ func selectableRows(v panel.ViewV1) []Row {
 	// when present and skips directly to WORKSTREAMS when no decisions are pending.
 	for i, d := range v.Decisions.Value {
 		wsID := d.WorkstreamID.Value
-		kind := d.Kind.Value
+		kind := sanitizeSingleLine(d.Kind.Value)
 		wsTitle := lookupWorkstreamTitle(v.Workstreams.Value, wsID)
-		focusLabel := wsID
-		col1 := PrefixDecide + " " + wsID
+		focusLabel := sanitizeSingleLine(wsID)
+		col1 := PrefixDecide + " " + focusLabel
 		if wsTitle != "" && wsTitle != wsID {
-			focusLabel = wsID + " " + wsTitle
-			col1 = PrefixDecide + " " + wsID + "  " + wsTitle
+			wsTitle = sanitizeSingleLine(wsTitle)
+			focusLabel += " " + wsTitle
+			col1 += "  " + wsTitle
 		}
 		src := nonEmptySource(d.Kind.Source)
 		summary := fmt.Sprintf("%s %s · %s (%s)", PrefixDecide, focusLabel, kind, src)
@@ -399,6 +401,7 @@ func selectableRows(v panel.ViewV1) []Row {
 			branch, branchNull := formatNullableText(ws.Branch)
 			owner, ownerNull := formatNullableText(ws.OwnerRole)
 			focusTitle, titleNull := workstreamFocusLabel(ws)
+			focusTitle = sanitizeSingleLine(focusTitle)
 			tail := fmt.Sprintf("owner %s · %s", owner, stateDisplay)
 			summary := fmt.Sprintf("%s %s · %s", prefix, focusTitle, tail)
 			head := prefix + " " + focusTitle
@@ -415,7 +418,7 @@ func selectableRows(v panel.ViewV1) []Row {
 				FocusTail: tail,
 				TailNull:  ownerNull || stateNull,
 				Cells: []Cell{
-					{Text: label, HasNull: labelNull},
+					{Text: sanitizeSingleLine(label), HasNull: labelNull},
 					{Text: branch, HasNull: branchNull},
 					{Text: owner, HasNull: ownerNull},
 					{Text: stateDisplay, HasNull: stateNull},
@@ -504,6 +507,7 @@ func selectableRows(v panel.ViewV1) []Row {
 	} else {
 		src := nonEmptySource(v.Ideas.Source)
 		for i, idea := range v.Ideas.Value {
+			idea = sanitizeSingleLine(idea)
 			rows = append(rows, Row{
 				Section: SectionIdeas,
 				Index:   i,
@@ -551,7 +555,7 @@ func classifyWorkstreamState(ws panel.WorkstreamV1, pendingDecisionKind string) 
 		if raw == "" {
 			return PrefixDecide, PrefixDecide, false
 		}
-		return PrefixDecide, PrefixDecide + " " + raw, false
+		return PrefixDecide, PrefixDecide + " " + sanitizeSingleLine(raw), false
 	}
 	return classifyRecordedStatus(ws.State)
 }
@@ -565,15 +569,16 @@ func classifyRecordedStatus(status panel.Sourced[*string]) (string, string, bool
 	if raw == "" {
 		return PrefixActive, PrefixActive, false
 	}
+	display := sanitizeSingleLine(raw)
 	switch strings.ToLower(raw) {
 	case "aprobacion", "decide":
-		return PrefixDecide, PrefixDecide + " " + raw, false
+		return PrefixDecide, PrefixDecide + " " + display, false
 	case "bloqueado", "fail", "failed", "fallo", "rechazado", "error", "timeout":
-		return PrefixFail, PrefixFail + " " + raw, false
+		return PrefixFail, PrefixFail + " " + display, false
 	case "verificado", "aceptado", "pass", "paso", "passed", "ok", "hecha", "done":
-		return PrefixPass, PrefixPass + " " + raw, false
+		return PrefixPass, PrefixPass + " " + display, false
 	default:
-		return PrefixActive, PrefixActive + " " + raw, false
+		return PrefixActive, PrefixActive + " " + display, false
 	}
 }
 
@@ -582,7 +587,7 @@ func formatUnknown(source string) string {
 	if src == "" {
 		return "unknown"
 	}
-	return "unknown (" + src + ")"
+	return "unknown (" + sanitizeSingleLine(src) + ")"
 }
 
 func nonEmptySource(source string) string {
@@ -590,14 +595,14 @@ func nonEmptySource(source string) string {
 	if src == "" {
 		return "unrecorded"
 	}
-	return src
+	return sanitizeSingleLine(src)
 }
 
 func formatNullableText(s panel.Sourced[*string]) (string, bool) {
 	if s.Value == nil {
 		return formatUnknown(s.Source), true
 	}
-	return *s.Value, false
+	return sanitizeSingleLine(*s.Value), false
 }
 
 func formatDossierSourcedText(s panel.Sourced[*string]) string {
@@ -619,11 +624,12 @@ func shortSHA(sha panel.Sourced[*string]) (string, bool) {
 	if sha.Value == nil {
 		return formatUnknown(sha.Source), true
 	}
-	v := strings.TrimSpace(*sha.Value)
-	if len(v) > 12 {
-		return v[:12], false
+	v := sanitizeSingleLine(strings.TrimSpace(*sha.Value))
+	end := min(12, len(v))
+	for end < len(v) && !utf8.RuneStart(v[end]) {
+		end--
 	}
-	return v, false
+	return v[:end], false
 }
 
 func workstreamDisplayLabel(ws panel.WorkstreamV1) (string, bool) {

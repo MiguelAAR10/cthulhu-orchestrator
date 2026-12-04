@@ -749,7 +749,7 @@ type dossierItem struct {
 func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
 	var raw []dossierItem
 	add := func(prefix, text string) {
-		raw = append(raw, dossierItem{prefix: prefix, text: text})
+		raw = append(raw, dossierItem{prefix: prefix, text: sanitizeSingleLine(text)})
 	}
 
 	switch row.Section {
@@ -1004,7 +1004,7 @@ func formatAgentsNames(agents panel.Sourced[[]panel.AgentV1]) (string, bool) {
 	for _, a := range agents.Value {
 		names = append(names, a.Name.Value)
 	}
-	return strings.Join(names, ", "), false
+	return sanitizeSingleLine(strings.Join(names, ", ")), false
 }
 
 func formatStringList(list panel.Sourced[[]string]) (string, bool) {
@@ -1014,7 +1014,7 @@ func formatStringList(list panel.Sourced[[]string]) (string, bool) {
 	if len(list.Value) == 0 {
 		return "none (" + nonEmptySource(list.Source) + ")", false
 	}
-	return strings.Join(list.Value, " · "), false
+	return sanitizeSingleLine(strings.Join(list.Value, " · ")), false
 }
 
 func formatModelsLine(models panel.Sourced[map[string]string]) string {
@@ -1033,5 +1033,5 @@ func formatModelsLine(models panel.Sourced[map[string]string]) string {
 	for _, k := range keys {
 		pairs = append(pairs, k+":"+strings.TrimSpace(models.Value[k]))
 	}
-	return strings.Join(pairs, " · ") + " (" + nonEmptySource(models.Source) + ")"
+	return sanitizeSingleLine(strings.Join(pairs, " · ")) + " (" + nonEmptySource(models.Source) + ")"
 }
