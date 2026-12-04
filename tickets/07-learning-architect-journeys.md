@@ -167,4 +167,6 @@ brownfield: `skills/cthulhu/SKILL.md`, `skills/cthulhu/ceremonies.md`, `skills/c
 - exam: none · the Orchestrator runs the journeys, the value cases and the brief case three times each and counts; the quality judge of G6, G11 and G13 is `grok-build`, the reviewer's vendor and never the Claude builder's, in a call of its own
 
 ## Status
-draft
+approved
+Approved by: Miguel, 2026-12-03
+Approved revision: cdb645e9bfb2b077f6431c42b7018d85bd246ffea9612dbe34ce6734633f7b6e
