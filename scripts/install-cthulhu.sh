@@ -34,7 +34,7 @@ lock_directory() {
 }
 
 build_binaries() (
-  local cache="$BIN/.cthulhu-build-cache" build name
+  local cache="$BIN/.cthulhu-build-cache" build name go_flags
   if [ -L "$cache" ] || ! mkdir -p -m 700 -- "$cache"; then
     gap "$cache must be a real build cache directory"
     exit 1
@@ -53,6 +53,9 @@ build_binaries() (
   export GOENV="${GOENV:-${XDG_CONFIG_HOME:-$HOME/.config}/go/env}"
   export XDG_CONFIG_HOME="$build/config" TMPDIR="$build/tmp" GOTMPDIR="$build/tmp"
   export GOCACHE="$cache/build" GOMODCACHE="$cache/modules" GOPATH="$cache/gopath"
+  # The module cache belongs to this install and can be removed with its BIN directory.
+  go_flags="$("${GO:-go}" env GOFLAGS)" || exit 1
+  export GOFLAGS="${go_flags:+$go_flags }-modcacherw"
   if ! make -C "$build/src" --no-print-directory install2 BIN=../publish > "$build/orq2.log" 2>&1; then
     cat "$build/orq2.log"
     gap "$BIN/orq2 revision=unavailable: build failed for $revision"

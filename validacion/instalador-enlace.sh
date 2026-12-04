@@ -1,7 +1,20 @@
 #!/usr/bin/env bash
 # Run from the repository root on the commit to verify. The exam clones HEAD.
 results=$(mktemp) || exit 1
-trap 'rm -f -- "$results"; if [ -n "${F:-}" ]; then rm -rf -- "$F"; fi' EXIT
+cleanup() {
+  local result=$?
+  rm -f -- "$results" || result=1
+  if [ -n "${F:-}" ]; then
+    if rm -rf -- "$F"; then
+      printf 'PASS fixture-cleanup\n'
+    else
+      printf 'FAIL fixture-cleanup: could not remove %s\n' "$F" >&2
+      result=1
+    fi
+  fi
+  exit "$result"
+}
+trap cleanup EXIT
 failed=0
 
 check() {
