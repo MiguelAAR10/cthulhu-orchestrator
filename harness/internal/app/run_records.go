@@ -2,9 +2,11 @@ package app
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -75,8 +77,25 @@ func (r recordedRun) scope() string {
 	return path
 }
 
-func (r recordedRun) sameFront(spec RunSpec) bool {
-	return dataString(r.start, "ticket") == spec.Ticket && dataString(r.start, "branch") == spec.Branch
+func (r recordedRun) sameAttempt(spec RunSpec) bool {
+	return r.start.Intento == spec.Attempt && dataString(r.start, "ticket") == spec.Ticket &&
+		dataString(r.start, "branch") == spec.Branch
+}
+
+func (r recordedRun) sameWriterFront(ctx context.Context, spec RunSpec) bool {
+	worktree := dataString(r.start, "worktree")
+	if worktree == spec.Worktree {
+		return true
+	}
+	if spec.gitDir == "" || dataString(r.start, "branch") != spec.Branch {
+		return false
+	}
+	gitDir := dataString(r.start, "git_dir")
+	if gitDir == "" && filepath.IsAbs(worktree) {
+		// Starts recorded before git_dir still protect their branch in other linked worktrees.
+		gitDir, _ = runGitDir(ctx, worktree)
+	}
+	return gitDir == spec.gitDir
 }
 
 func runEvent(start diario.Evento, step, result string) diario.Evento {
@@ -166,9 +185,9 @@ func declaredMode(spec RunSpec) runMode {
 	return mode
 }
 
-func readRunLog(f *os.File) (runMode, string) {
+func readRunLog(f *os.File, offset int64) (runMode, string) {
 	mode := runMode{"unknown", "unknown"}
-	if _, err := f.Seek(0, 0); err != nil {
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return mode, ""
 	}
 	sc := bufio.NewScanner(f)

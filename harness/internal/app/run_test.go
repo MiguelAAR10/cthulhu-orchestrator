@@ -105,7 +105,9 @@ func TestRunPresupuestoTresBuildersDosLectores(t *testing.T) {
 	s := runTestStore(t, 24)
 	runTestTicket(t, s)
 	for i := 1; i <= 3; i++ {
-		runTestAdmit(t, s, runTestSpec(t, s, "01", fmt.Sprintf("topic%d", i), "build", 1))
+		spec := runTestSpec(t, s, "01", fmt.Sprintf("topic%d", i), "build", 1)
+		spec.Worktree = t.TempDir()
+		runTestAdmit(t, s, spec)
 	}
 	_, err := s.admit(context.Background(), runTestSpec(t, s, "01", "extra", "build", 1), nil)
 	runCheckRefusal(t, err, "budget")
@@ -208,8 +210,11 @@ func TestRunNoRepiteEscritorNiIntento(t *testing.T) {
 		}
 	}
 	// The filename for a literal percent sequence must differ from the escaped slash.
-	runTestAdmit(t, s, runTestSpec(t, s, "01", "a%2Fb", "build", 1))
-	runTestAdmit(t, s, runTestSpec(t, s, "01", strings.Repeat("long/", 70)+"topic", "build", 1))
+	for _, branch := range []string{"a%2Fb", strings.Repeat("long/", 70) + "topic"} {
+		other := runTestSpec(t, s, "01", branch, "build", 1)
+		other.Worktree = t.TempDir()
+		runTestAdmit(t, s, other)
+	}
 	_ = r.cmd.Process.Kill()
 	_ = r.cmd.Wait()
 	r.close()
@@ -227,19 +232,34 @@ func TestRunRechazaOtroTicketEnLaMismaRama(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(s.root, "tickets", "03-other.md"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	first := runTestAdmit(t, s, runTestSpec(t, s, "01", "topic", "build", 1))
+	firstSpec := runTestSpec(t, s, "01", "topic", "build", 1)
+	firstSpec.gitDir = t.TempDir()
+	first := runTestAdmit(t, s, firstSpec)
 	spec := runTestSpec(t, s, "03", "topic", "build", 1)
 	spec.Provider = "claude"
-	next, err := s.admit(context.Background(), spec, nil)
-	if err == nil {
-		_ = next.cmd.Process.Kill()
-		_ = next.cmd.Wait()
-		next.close()
+	spec.gitDir = firstSpec.gitDir
+	for _, front := range []struct{ name, branch, worktree string }{
+		{"same branch and worktree", spec.Branch, spec.Worktree},
+		{"same branch in another linked worktree", spec.Branch, t.TempDir()},
+		{"same worktree after switching branches", "different", spec.Worktree},
+	} {
+		t.Run(front.name, func(t *testing.T) {
+			other := spec
+			other.Branch, other.Worktree = front.branch, front.worktree
+			next, err := s.admit(context.Background(), other, nil)
+			if err == nil {
+				_ = next.cmd.Process.Kill()
+				_ = next.cmd.Wait()
+				next.close()
+			}
+			runCheckRefusal(t, err, "branch-locked")
+			if !strings.Contains(err.Error(), first.start.Op) {
+				t.Fatalf("lock holder absent from %v", err)
+			}
+		})
 	}
-	runCheckRefusal(t, err, "branch-locked")
-	if !strings.Contains(err.Error(), first.start.Op) {
-		t.Fatalf("lock holder absent from %v", err)
-	}
+	spec.gitDir, spec.Worktree = t.TempDir(), t.TempDir()
+	runTestAdmit(t, s, spec)
 }
 
 func TestRunSupervivienteDelSupervisorMuertoBloqueaHastaCancelar(t *testing.T) {
@@ -334,6 +354,9 @@ func TestRunSupervivienteDelSupervisorMuertoBloqueaHastaCancelar(t *testing.T) {
 	runs, err = s.readRuns()
 	if err != nil || len(runs) != 2 || runs[0].end == nil || runs[0].end.Resultado != "desconocido" || runs[0].end.Detalle != "reconciled" {
 		t.Fatalf("runs after reconciliation: %+v, %v", runs, err)
+	}
+	if out, err := CancelRun(op); err != nil || out != "already ended "+op {
+		t.Fatalf("cancel reconciled run: %q, %v", out, err)
 	}
 }
 
@@ -463,7 +486,7 @@ func TestRunModoObservadoYPrimerErrorDeCuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mode, quota := readRunLog(f)
+	mode, quota := readRunLog(f, 0)
 	if mode.sandbox != "danger-full-access" || mode.approval != "never" || quota != "service: RESOURCE_EXHAUSTED" {
 		t.Fatalf("mode %+v, first quota line %q", mode, quota)
 	}

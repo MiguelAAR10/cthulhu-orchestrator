@@ -25,6 +25,7 @@ type RunSpec struct {
 	Attempt                                       int
 	Box                                           bool
 	Command                                       []string
+	gitDir                                        string
 }
 
 type runStore struct {
@@ -80,11 +81,25 @@ func (s runStore) prepare(ctx context.Context, spec RunSpec) (RunSpec, error) {
 		return spec, refused("worktree", "HEAD must name a branch")
 	}
 	spec.Worktree, spec.Branch = wt, branch
+	if spec.Role == "build" {
+		spec.gitDir, err = runGitDir(ctx, wt)
+		if err != nil {
+			return spec, refused("worktree", err.Error())
+		}
+	}
 	spec.Log, err = filepath.Abs(spec.Log)
 	if err != nil {
 		return spec, refused("log", err.Error())
 	}
 	return spec, nil
+}
+
+func runGitDir(ctx context.Context, worktree string) (string, error) {
+	dir, err := gitx.Principal(ctx, worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(dir)
 }
 
 // RunAgent admits and supervises one headless command.

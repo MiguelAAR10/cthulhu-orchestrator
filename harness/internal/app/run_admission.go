@@ -28,6 +28,7 @@ type activeRun struct {
 	scope, contract   string
 	cmd               *exec.Cmd
 	log               *os.File
+	logOffset         int64
 	branchLock        *os.File
 }
 
@@ -71,12 +72,12 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (*ac
 
 func (s runStore) admitLocked(ctx context.Context, a *activeRun, runs []recordedRun, stdin io.Reader) error {
 	for _, r := range runs {
-		if r.sameFront(a.spec) && r.start.Intento == a.spec.Attempt {
+		if r.sameAttempt(a.spec) {
 			return refused("attempt", fmt.Sprintf("attempt %d already recorded as %s", a.spec.Attempt, r.start.Op))
 		}
 	}
 	if a.spec.Role == "build" {
-		if err := s.reconcile(a.spec, runs); err != nil {
+		if err := s.reconcile(ctx, a.spec, runs); err != nil {
 			return err
 		}
 	}
@@ -92,7 +93,7 @@ func (s runStore) admitLocked(ctx context.Context, a *activeRun, runs []recorded
 	if err != nil {
 		return refused("command", err.Error())
 	}
-	a.log, err = openRunLog(a.spec.Log)
+	a.log, a.logOffset, err = s.openRunLog(a.spec.Log)
 	if err != nil {
 		return refused("log", err.Error())
 	}
@@ -103,23 +104,53 @@ func (s runStore) admitLocked(ctx context.Context, a *activeRun, runs []recorded
 	return nil
 }
 
-func openRunLog(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NONBLOCK, 0o600)
+func (s runStore) openRunLog(path string) (*os.File, int64, error) {
+	state := filepath.Dir(s.journal())
+	protected := fmt.Errorf("log must be outside %s and must not be the run journal", state)
+	if relativeTo(path, state) {
+		return nil, 0, protected
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, os.ErrNotExist) {
+		dir, dirErr := filepath.EvalSymlinks(filepath.Dir(path))
+		if dirErr != nil {
+			return nil, 0, dirErr
+		}
+		resolved, err = filepath.Join(dir, filepath.Base(path)), nil
+	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	stateDir, err := filepath.EvalSymlinks(state)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, 0, err
+	}
+	if relativeTo(resolved, state) || (stateDir != "" && relativeTo(resolved, stateDir)) {
+		return nil, 0, protected
+	}
+
+	f, err := os.OpenFile(resolved, os.O_CREATE|os.O_RDWR|os.O_APPEND|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, 0, err
 	}
 	fi, err := f.Stat()
 	if err == nil && !fi.Mode().IsRegular() {
 		err = fmt.Errorf("expected a regular log file")
 	}
 	if err == nil {
-		err = f.Truncate(0)
+		journal, statErr := os.Stat(s.journal())
+		switch {
+		case statErr == nil && os.SameFile(fi, journal):
+			err = protected
+		case statErr != nil && !errors.Is(statErr, os.ErrNotExist):
+			err = statErr
+		}
 	}
 	if err != nil {
 		_ = f.Close()
-		return nil, err
+		return nil, 0, err
 	}
-	return f, nil
+	return f, fi.Size(), nil
 }
 
 func (s runStore) lockBranch(spec RunSpec, op string) (*os.File, error) {
@@ -131,7 +162,11 @@ func (s runStore) lockBranch(spec RunSpec, op string) (*os.File, error) {
 	if len(slug) > 180 {
 		slug = fmt.Sprintf("%.100s-%x", slug, sha256.Sum256([]byte(spec.Branch)))
 	}
-	path := filepath.Join(dir, spec.Ticket+"-"+slug+".lock")
+	repo := spec.gitDir
+	if repo == "" {
+		repo = spec.Worktree
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%s-%x.lock", slug, sha256.Sum256([]byte(repo))))
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, err
@@ -226,10 +261,19 @@ func remainingRAM(budget float64, ps []sysinfo.Proc, agent, supervisor sysinfo.P
 	return math.Max(0, budget)
 }
 
-func (s runStore) reconcile(spec RunSpec, runs []recordedRun) error {
+func (s runStore) reconcile(ctx context.Context, spec RunSpec, runs []recordedRun) error {
 	var ps []sysinfo.Proc
 	for _, r := range runs {
-		if r.end != nil || !r.sameFront(spec) || dataString(r.start, "role") != "build" {
+		if dataString(r.start, "role") != "build" || (r.end != nil && r.end.Resultado != "desconocido") ||
+			!r.sameWriterFront(ctx, spec) {
+			continue
+		}
+		if r.end == nil && sysinfo.Vivo(r.supervisor()) {
+			return refused("branch-locked", "held by "+r.start.Op)
+		}
+		agent := r.agent()
+		liveAgent := sysinfo.Vivo(agent)
+		if r.end != nil && !liveAgent {
 			continue
 		}
 		if ps == nil {
@@ -243,12 +287,15 @@ func (s runStore) reconcile(spec RunSpec, runs []recordedRun) error {
 		if err != nil {
 			return refused("front-unknown", r.start.Op+": "+err.Error())
 		}
+		if liveAgent {
+			holders = includeRecordedAgent(holders, ps, agent)
+		}
 		if len(holders) > 0 {
 			return refused("front-unknown", r.start.Op+": "+describeHolders(holders))
 		}
 		event := runEvent(r.start, "fin", "desconocido")
 		event.Detalle = "reconciled"
-		event.Datos = map[string]any{"ticket": spec.Ticket}
+		event.Datos = map[string]any{"ticket": dataString(r.start, "ticket")}
 		if err := s.noteUnlessRecorded(event); err != nil {
 			return err
 		}
@@ -257,6 +304,20 @@ func (s runStore) reconcile(spec RunSpec, runs []recordedRun) error {
 		}
 	}
 	return nil
+}
+
+func includeRecordedAgent(holders, ps []sysinfo.Proc, agent sysinfo.ProcesoID) []sysinfo.Proc {
+	for _, p := range holders {
+		if p.PID == agent.PID && p.Starttime == agent.Starttime {
+			return holders
+		}
+	}
+	for _, p := range ps {
+		if p.PID == agent.PID && p.Starttime == agent.Starttime {
+			return append(holders, p)
+		}
+	}
+	return append(holders, sysinfo.Proc{PID: agent.PID, Starttime: agent.Starttime, Comm: "recorded agent"})
 }
 
 func (s runStore) closeRunLife(op string) error {
@@ -302,8 +363,11 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 		Datos: map[string]any{
 			"ticket": spec.Ticket, "role": spec.Role, "branch": spec.Branch, "worktree": spec.Worktree, "pid": a.agent.PID,
 			"starttime": a.agent.Starttime, "supervisor_pid": a.supervisor.PID, "supervisor_starttime": a.supervisor.Starttime,
-			"log": spec.Log, "sandbox": mode.sandbox, "approval": mode.approval, "cmd": spec.Command, "containment": "none",
+			"log": spec.Log, "log_offset": a.logOffset, "sandbox": mode.sandbox, "approval": mode.approval, "cmd": spec.Command, "containment": "none",
 		},
+	}
+	if spec.gitDir != "" {
+		a.start.Datos["git_dir"] = spec.gitDir
 	}
 	if a.scope != "" {
 		a.start.Datos["containment"] = "cgroup"

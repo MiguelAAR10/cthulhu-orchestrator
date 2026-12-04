@@ -178,7 +178,7 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 	code := 0
 	end := runEvent(a.start, "fin", "ok")
 	end.Datos = map[string]any{"ticket": a.spec.Ticket}
-	mode, quota := readRunLog(a.log)
+	mode, quota := readRunLog(a.log, a.logOffset)
 	end.Datos["sandbox_observed"], end.Datos["approval_observed"] = mode.sandbox, mode.approval
 	if quota != "" {
 		end.Datos["error_class"] = quota
@@ -392,7 +392,7 @@ func CancelRun(op string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if r.end != nil {
+	if r.end != nil && !sysinfo.Vivo(r.agent()) {
 		return "already ended " + op, nil
 	}
 	if err := s.stopRecorded(r); err != nil {
