@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 )
 
 func runTestStore(t *testing.T, gb float64) runStore {
+	t.Setenv("ORQ_NOMBRE", "orq2")
 	t.Helper()
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, ".orq"), 0o755); err != nil {
@@ -102,7 +105,7 @@ func TestRunPresupuestoTresBuildersDosLectores(t *testing.T) {
 	s := runTestStore(t, 24)
 	runTestTicket(t, s)
 	for i := 1; i <= 3; i++ {
-		runTestAdmit(t, s, runTestSpec(t, s, "01", "topic"+string(rune('a'+i)), "build", 1))
+		runTestAdmit(t, s, runTestSpec(t, s, "01", fmt.Sprintf("topic%d", i), "build", 1))
 	}
 	_, err := s.admit(context.Background(), runTestSpec(t, s, "01", "extra", "build", 1), nil)
 	runCheckRefusal(t, err, "budget")
@@ -180,5 +183,131 @@ func TestRunContencionCgroupEsOpcional(t *testing.T) {
 	evs, err := diario.Leer(s.journal())
 	if err != nil || len(evs) != 1 || evs[0].Datos["containment"] != "none" {
 		t.Fatalf("containment: %+v, %v", evs, err)
+	}
+}
+
+func TestRunNoRepiteEscritorNiIntento(t *testing.T) {
+	s := runTestStore(t, 8)
+	runTestTicket(t, s)
+	spec := runTestSpec(t, s, "01", "a/b", "build", 1)
+	r := runTestAdmit(t, s, spec)
+	for _, provider := range []string{"codex", "agy"} {
+		other := spec
+		other.Attempt = 2
+		other.Provider = provider
+		_, err := s.admit(context.Background(), other, nil)
+		runCheckRefusal(t, err, "branch-locked")
+		if !strings.Contains(err.Error(), r.start.Op) {
+			t.Fatalf("lock holder absent from %v", err)
+		}
+	}
+	// The filename for a literal percent sequence must differ from the escaped slash.
+	runTestAdmit(t, s, runTestSpec(t, s, "01", "a%2Fb", "build", 1))
+	_ = r.cmd.Process.Kill()
+	_ = r.cmd.Wait()
+	r.close()
+	_, err := s.admit(context.Background(), spec, nil)
+	runCheckRefusal(t, err, "attempt")
+}
+
+func TestRunPreguntaRequiereArchivoNuevoTipoYCita(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, questionPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	absent := snapshotQuestion(dir)
+	const contract = "- FR1: use a working tree"
+	write("Kind: technical\n> " + contract + "\n")
+	if got, kind := runQuestion(dir, contract, absent); got != path || kind != "technical" {
+		t.Fatalf("question %q %q", got, kind)
+	}
+	future := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, future, future); err != nil {
+		t.Fatal(err)
+	}
+	alreadyThere := snapshotQuestion(dir)
+	if _, kind := runQuestion(dir, contract, alreadyThere); kind != "" {
+		t.Fatal("accepted an unchanged question with a future timestamp")
+	}
+	for _, bad := range []string{
+		"Kind: technical\n> invented\n", "> " + contract + "\n",
+		"Kind: technical\nKind: contract\n> " + contract + "\n",
+		"Kind: owner\n> " + contract + "\n", "Kind: technical\n" + contract + "\n",
+	} {
+		write(bad)
+		if _, kind := runQuestion(dir, contract, absent); kind != "" {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	write("Kind: contract\n> " + contract + "\n")
+	if got, kind := runQuestion(dir, contract, alreadyThere); got != path || kind != "contract" {
+		t.Fatalf("rewritten question %q %q", got, kind)
+	}
+}
+
+func TestRunModoObservadoYPrimerErrorDeCuota(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "run.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	_, err = fmt.Fprint(f, "sandbox: danger-full-access\napproval: never\n"+
+		strings.Repeat("line\n", 48)+"sandbox: workspace-write\nservice: RESOURCE_EXHAUSTED\nrepeated 429\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode, quota := readRunLog(f)
+	if mode.sandbox != "danger-full-access" || mode.approval != "never" || quota != "service: RESOURCE_EXHAUSTED" {
+		t.Fatalf("mode %+v, first quota line %q", mode, quota)
+	}
+}
+
+func TestRunCancelaArbolSinSupervisorSinDejarForkDuranteSenal(t *testing.T) {
+	dir := t.TempDir()
+	child := exec.Command("sh", "-c", `trap 'nohup sleep 30 & exit 0' TERM
+printf ready > ready
+while :; do sleep 0.02; done`)
+	child.Dir = dir
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = child.Process.Kill()
+		_ = child.Wait()
+		ps, _ := sysinfo.ListProcs()
+		for _, p := range sysinfo.Usan(ps, dir) {
+			_ = sysinfo.Senalar(sysinfo.ProcesoID{PID: p.PID, Starttime: p.Starttime}, syscall.SIGKILL)
+		}
+	})
+	id, err := sysinfo.Identidad(child.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the fixture never started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := stopRunTree(id, "", syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := sysinfo.ListProcs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sysinfo.Retienen(ps, dir); len(got) > 0 {
+		t.Fatalf("running descendants after cancellation: %v", got)
 	}
 }
