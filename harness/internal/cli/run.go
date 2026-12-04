@@ -22,17 +22,21 @@ Admission, budget and branch locks cover only runs started through orq2 run. Oth
 
 const resumenRun = "  orq2 run --help                supervise, list, cancel or answer a headless run\n"
 
-// Run dispatches headless commands and keeps the existing interactive command router.
+// commandRouter contains the existing commands and their worker guard.
+type commandRouter struct{}
+
+// Run dispatches headless commands and delegates the other commands to commandRouter.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if identidad.EsOrq2() && len(args) > 0 {
-		if args[0] == "run" {
+		switch args[0] {
+		case "run":
 			return runHeadless(args[1:], stdin, stdout, stderr)
 		}
 		if (args[0] == "life" || args[0] == "vida") && (len(args) == 1 || (len(args) == 2 && args[1] == "ver")) {
 			return runLifeView(stdout, stderr)
 		}
 	}
-	return runCLI(args, stdin, stdout, stderr)
+	return (commandRouter{}).Run(args, stdin, stdout, stderr)
 }
 
 func runHeadless(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
