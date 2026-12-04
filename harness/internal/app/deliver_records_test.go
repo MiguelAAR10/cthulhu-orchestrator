@@ -117,3 +117,56 @@ func TestDeliveryIntentUsesBranchAndSHA(t *testing.T) {
 		t.Fatalf("pending intent = %+v, %v, want %+v", got, err, want)
 	}
 }
+
+func TestDeliveryPRStates(t *testing.T) {
+	dir := t.TempDir()
+	script := `#!/bin/sh
+printf '%s\n' "$*" >> "$DELIVERY_GH_LOG"
+printf '%s' "$DELIVERY_GH_REPLY"
+exit "$DELIVERY_GH_STATUS"
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(dir, "gh.log")
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("DELIVERY_GH_LOG", log)
+	d := delivery{DeliverOptions: DeliverOptions{
+		Repo: "exam/demo", Branch: "feat/demo", Base: "main", Timeout: time.Second,
+	}, ctx: context.Background(), root: dir}
+	for _, tt := range []struct {
+		reply, status string
+		open, refuse  bool
+	}{
+		{`[]`, "0", false, false},
+		{`[{"number":7,"state":"OPEN"}]`, "0", true, false},
+		{`[{"number":7,"state":"OPEN"}]`, "1", false, true},
+		{`[{"number":7,"state":"CLOSED"}]`, "0", false, true},
+		{`[{"number":7,"state":"MERGED"}]`, "0", false, true},
+		{`[{"number":7,"state":"OPEN"},{"number":8,"state":"CLOSED"}]`, "0", false, true},
+		{`[{"number":0,"state":"OPEN"}]`, "0", false, true},
+		{`null`, "0", false, true},
+		{`invalid`, "0", false, true},
+	} {
+		t.Setenv("DELIVERY_GH_REPLY", tt.reply)
+		t.Setenv("DELIVERY_GH_STATUS", tt.status)
+		got, g := d.findPR()
+		if got != tt.open || (g != nil) != tt.refuse || g != nil && g.name != "pr-state" {
+			t.Errorf("PR list %q, exit %s yielded open=%t, guard=%+v", tt.reply, tt.status, got, g)
+		}
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "pr list --repo exam/demo --head feat/demo --base main --state all --json number,state,headRefOid"
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 9 {
+		t.Fatalf("expected nine reads, got %q", lines)
+	}
+	for _, line := range lines {
+		if line != want {
+			t.Fatalf("PR listing arguments = %q, want %q", line, want)
+		}
+	}
+}

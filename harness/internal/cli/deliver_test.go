@@ -319,7 +319,10 @@ func TestDeliverTicketZoneOpensProtectedPath(t *testing.T) {
 
 func TestDeliverChecksAndMerge(t *testing.T) {
 	f := newDeliveryFixture(t, deliveryChange, nil)
-	f.call(0, "published "+f.sha+" · waiting: exam-missing")
+	wantWaiting := "published " + f.sha + " · waiting: exam-missing, review-missing"
+	if got := f.call(0, "published "+f.sha); got != wantWaiting {
+		t.Fatalf("waiting line = %q, want %q", got, wantWaiting)
+	}
 	f.call(1, "refused exam-missing:", "--merge")
 	f.exam(f.base, 0, f.examHash)
 	f.call(1, "refused exam-other-sha:", "--merge")
