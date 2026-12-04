@@ -96,11 +96,15 @@ case "$1 $2" in
   oid=$(git --git-dir="$DELIVERY_REMOTE" rev-parse refs/heads/feat/01-demo)
   echo "$oid" > "$DELIVERY_DIR/head"
   printf '[{"number":7,"state":"OPEN","headRefOid":"%s"}]\n' "$oid" > "$DELIVERY_DIR/pr"
+  if [ -n "${GH_CREATE_HANG:-}" ]; then exec sleep 20; fi
   echo https://example.invalid/pull/7;;
 "pr edit") ;;
 "pr view")
   case "$*" in
-  *statusCheckRollup*) printf '{"headRefOid":"%s","mergeStateStatus":"%s","statusCheckRollup":%s}\n' "${GH_HEAD:-$(cat "$DELIVERY_DIR/head")}" "${GH_MERGEABLE:-CLEAN}" "${GH_CHECKS:-[{\"name\":\"ci\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"}]}";;
+  *statusCheckRollup*)
+    checks=${GH_CHECKS:-}
+    if [ -z "$checks" ]; then checks='[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}]'; fi
+    printf '{"headRefOid":"%s","mergeStateStatus":"%s","statusCheckRollup":%s}\n' "${GH_HEAD:-$(cat "$DELIVERY_DIR/head")}" "${GH_MERGEABLE:-CLEAN}" "$checks";;
   *) printf '{"state":"%s","mergeCommit":null}\n' "$(cat "$DELIVERY_DIR/state" 2>/dev/null || echo OPEN)";;
   esac;;
 "pr merge")
@@ -336,6 +340,21 @@ func TestDeliverChecksAndMerge(t *testing.T) {
 	}
 }
 
+func TestDeliverFixHasNoExam(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, func(string) string {
+		raw := "# Ticket 01 · Fix a display\n\n" +
+			"## Type and value\nClass: idea\nType: fix\nLanguage: en\nValue: The Owner can read the display.\n\n" +
+			"## Implementation criteria\n- Builder zone: `harness/internal/missioncontrol/**`.\n\n" +
+			"## Acceptance criterion\nGiven a display, when opened, then it renders `Ready`.\n\n" +
+			"## Ceremony\nfix: one file, criteria 1–5 hold.\nRisk: none\n\n" +
+			"## Greenfield or brownfield\nbrownfield: an existing display.\n"
+		return raw + "\n## Status\napproved\nApproved by: Miguel, 2026-12-03\nApproved revision: " + ticket.Revision(raw) + "\n"
+	})
+	f.review(f.sha, f.base, f.revision, "accept")
+	f.call(0, "ready "+f.sha)
+	f.call(0, "integrated "+f.sha, "--merge")
+}
+
 func TestDeliverRefusesMovedBase(t *testing.T) {
 	f := newDeliveryFixture(t, deliveryChange, nil)
 	f.ready()
@@ -344,6 +363,16 @@ func TestDeliverRefusesMovedBase(t *testing.T) {
 	gitT(t, f.root, "commit", "-qm", "upstream")
 	gitT(t, f.root, "push", "-q", "origin", "main")
 	f.call(1, "refused base-moved:", "--merge")
+}
+
+func TestDeliverReconcilesUncertainCreate(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	t.Setenv("GH_CREATE_HANG", "1")
+	f.call(0, "published "+f.sha)
+	f.call(0, "published "+f.sha)
+	if f.calls("pr create ") != 1 || f.calls("pr edit 7 ") != 1 {
+		t.Fatal("a timed-out create should use the existing PR on repeat")
+	}
 }
 
 func TestDeliverUncertainMergeIsNeverRepeated(t *testing.T) {

@@ -253,11 +253,11 @@ The counts come from reading the tests named. "Frozen" means the test exists but
 |---|---|---|---|
 | INV-01 | A delivery cannot exceed the authorized contract | **INSTRUCTION ONLY** | Spec review list (`templates/delivery/review-rubric.md`). No code compares the diff to the ticket scope. The frozen `slice` zone tests (`TestTrampaBloqueaSinPisarElAlcance`) are not in V1 |
 | INV-02 | Changing scope voids the approval | **CODE** | `ticket_test.go:136 TestRevision`, `cli/ticket_s0_test.go:81 TestTicketAprobacionVieja` |
-| INV-03 | Two builders never write the same conflicting zone at once | **INSTRUCTION ONLY** in V1 (frozen CODE) | V1: "one writer per zone" in `ceremonies.md`. Frozen: `slice_test.go:688 TestZonaSigueConSuWorker` |
+| INV-03 | Two builders never write the same conflicting zone at once | **INSTRUCTION ONLY** in V1 (frozen CODE) | V1: "one writer per zone" in `ceremonies.md`. Frozen: `slice_test.go:685 TestZonaSigueConSuWorker` |
 | INV-04 | The builder does not control its own acceptance evidence | **PERMISSION** (agy box) / **INSTRUCTION** (other CLIs) | `TestBuilderSinRutasProhibidas` keeps `~/cthulhu-evidence` out of the box. A worktree builder is unconstrained |
-| INV-05 | A receipt never authorizes a different commit | **INSTRUCTION ONLY** in V1 (frozen CODE) | Frozen: `slice_test.go:236 TestIntegraElSHADelRecibo`, `:153 TestSinProgresoBloqueaYReintentarInvalidaRecibosViejos` |
+| INV-05 | A receipt never authorizes a different commit | **INSTRUCTION ONLY** in V1 (frozen CODE) | Frozen: `slice_test.go:233 TestIntegraElSHADelRecibo`, `:150 TestSinProgresoBloqueaYReintentarInvalidaRecibosViejos` |
 | INV-06 | Not declared integrated before integration is checked | **INSTRUCTION ONLY** in V1 (frozen CODE) | Frozen: `recuperable_test.go:192 TestAceptadoSoloConElCommitEnMain` |
-| INV-07 | A restart does not duplicate external effects | **INSTRUCTION ONLY** in V1 (frozen CODE) | Frozen: `slice_test.go:529 TestDosCierresSimultaneosNoIntegranDosVeces`, `sellos_test.go:68`, `recuperable_test.go:124`. V1 PR/push steps have no idempotency key |
+| INV-07 | A restart does not duplicate external effects | **INSTRUCTION ONLY** in V1 (frozen CODE) | Frozen: `slice_test.go:526 TestDosCierresSimultaneosNoIntegranDosVeces`, `sellos_test.go:68`, `recuperable_test.go:124`. V1 PR/push steps have no idempotency key |
 | INV-08 | Unknown is never shown as success | **CODE** | `panel/snapshot_test.go:108`, `panel/modelo_test.go:121 TestFaseDesconocida`, `:134 TestSinDatoNuncaCero` |
 
 **Totals for the V1 chain: CODE 2 (INV-02, INV-08) · PERMISSION 1, agy box only (INV-04) · INSTRUCTION ONLY 5 (INV-01, 03, 05, 06, 07).** Four of those five already have tested code in the frozen `slice` package, so the cheapest way to harden V1 is to reuse it, not to write new guards.
