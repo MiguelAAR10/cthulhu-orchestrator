@@ -32,13 +32,19 @@ func TestDeliveryExamRecordVerdict(t *testing.T) {
 	git("config", "user.email", "exam@example.invalid")
 	examHash := digest([]byte("exam source"))
 	seal := "docs/deliveries/01/exam.sha256"
-	if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(seal)), 0o755); err != nil {
-		t.Fatal(err)
+	for name, content := range map[string]string{
+		seal:                             examHash + "  exam.sh\n",
+		"docs/deliveries/exam.sha256":    examHash + "  exam.sh\n",
+		"docs/deliveries/02/exam.sha256": "",
+	} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git("add", name)
 	}
-	if err := os.WriteFile(filepath.Join(dir, seal), []byte(examHash+"  exam.sh\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	git("add", seal)
 	git("commit", "-qm", "sealed")
 	d.baseSHA = git("rev-parse", "HEAD")
 	if err := os.WriteFile(filepath.Join(dir, seal), []byte(strings.Repeat("b", 64)), 0o644); err != nil {
@@ -73,6 +79,12 @@ func TestDeliveryExamRecordVerdict(t *testing.T) {
 			t.Fatal(err)
 		}
 		assert(d.examGuards(), tt.want)
+	}
+	for _, number := range []string{"", "02"} {
+		d.number = number
+		if d.trustedExamHash(examHash) {
+			t.Errorf("trusted the exam hash with an empty seal or ticket number %q", number)
+		}
 	}
 }
 
