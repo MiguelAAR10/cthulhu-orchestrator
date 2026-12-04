@@ -272,3 +272,27 @@ func TestSnapshotKeepsDistinctIdentifiers(t *testing.T) {
 		t.Error("constructing a model changed the caller's snapshot")
 	}
 }
+
+func TestSnapshotRefreshKeepsEvidenceWithSharedSHAPrefix(t *testing.T) {
+	v := loadGoldenFixture(t)
+	v.Evidence.Value = []panel.EvidenceV1{
+		{SHA: panel.Sourced[*string]{Value: strPtr("123456789abc1")}, Path: panel.Sourced[*string]{Value: strPtr("first.txt")}},
+		{SHA: panel.Sourced[*string]{Value: strPtr("123456789abc2")}, Path: panel.Sourced[*string]{Value: strPtr("second.txt")}},
+	}
+	m := missioncontrol.New(v, 100, 30)
+	m, _ = sendKey(m, "tab")
+	m, _ = sendKey(m, "tab")
+
+	checkSelectedEvidence := func(t *testing.T, m missioncontrol.Model) {
+		t.Helper()
+		sheet, _ := sendKey(m, "enter")
+		if frame := stripANSI(sheet.View()); !strings.Contains(frame, "first.txt") || strings.Contains(frame, "second.txt") {
+			t.Error("selected evidence should be first.txt")
+		}
+	}
+	checkSelectedEvidence(t, m)
+
+	v.Evidence.Value[0], v.Evidence.Value[1] = v.Evidence.Value[1], v.Evidence.Value[0]
+	updated, _ := m.Update(missioncontrol.SnapshotMsg{Seq: 1, View: v})
+	checkSelectedEvidence(t, updated.(missioncontrol.Model))
+}
