@@ -65,8 +65,8 @@ func (m Model) StyledLines() []StyledLine {
 	bodyHeight := max(1, h-len(top)-len(bottom))
 	bodyWidth := w
 	var inlineError string
-	if h == 1 && w > 1 && m.lastErr != nil {
-		message := " " + m.refreshError()
+	if h == 1 && w > 1 && m.lastErr != "" {
+		message := " " + m.lastErr
 		errorWidth := min(w-1, lipgloss.Width(message))
 		bodyWidth = w - errorWidth
 		inlineError = padCell(message, errorWidth)
@@ -113,8 +113,8 @@ func (m Model) chromeLines(w, h int) ([]StyledLine, []StyledLine) {
 		return nil, nil
 	}
 	var errors []StyledLine
-	if m.lastErr != nil && !m.refreshFitsFeed(w, h) {
-		for _, part := range wrapRefreshError(m.refreshError(), w) {
+	if m.lastErr != "" && !m.refreshFitsFeed(w, h) {
+		for _, part := range wrapRefreshError(m.lastErr, w) {
 			errors = append(errors, singleSpanLine(m.styles.MastheadMetaStyle(), part, w))
 		}
 		errors = errors[:min(len(errors), h-1)]
@@ -140,18 +140,14 @@ func (m Model) chromeLines(w, h int) ([]StyledLine, []StyledLine) {
 	return top, append(errors, bottom...)
 }
 
-func (m Model) refreshError() string {
-	return sanitizeSingleLine("refresh error: " + m.lastErr.Error())
-}
-
 const feedPrefix = "FEED  panel.Snapshot v1"
 
 func (m Model) refreshFitsFeed(w, h int) bool {
 	if h < 24 || w < 20 {
 		return false
 	}
-	live, _ := formatAgentsNames(m.snapshot.Resources.LiveAgents)
-	return lipgloss.Width(feedPrefix+" · live: "+live+" · "+m.refreshError()) <= w-10
+	live, _ := formatAgentsNames(m.snapshot.resources.LiveAgents)
+	return lipgloss.Width(feedPrefix+" · live: "+live+" · "+m.lastErr) <= w-10
 }
 
 func wrapRefreshError(message string, width int) []string {
@@ -172,9 +168,9 @@ func wrapRefreshError(message string, width int) []string {
 }
 
 func (m Model) renderMasthead(w, h int) []StyledLine {
-	productName, prodNull := formatNullableText(m.snapshot.Product.Name)
-	ramStr, ramNull := formatRAM(m.snapshot.Resources)
-	agentsCount, agNull := formatAgentsShort(m.snapshot.Resources.LiveAgents)
+	productName, prodNull := formatNullableText(m.snapshot.product.Name)
+	ramStr, ramNull := formatRAM(m.snapshot.resources)
+	agentsCount, agNull := formatAgentsShort(m.snapshot.resources.LiveAgents)
 	divider := singleSpanLine(m.styles.DividerStyle(), strings.Repeat("─", w), w)
 
 	if w < 20 {
@@ -251,8 +247,8 @@ func (m Model) renderMasthead(w, h int) []StyledLine {
 		}
 	}
 
-	priorities, prioNull := formatStringList(m.snapshot.Priorities)
-	purpose, purpNull := formatNullableText(m.snapshot.Product.Purpose)
+	priorities, prioNull := formatStringList(m.snapshot.priorities)
+	purpose, purpNull := formatNullableText(m.snapshot.product.Purpose)
 	nowSeg := "NOW   " + priorities
 	purpSeg := "PURPOSE " + purpose
 	combined2 := nowSeg + " · " + purpSeg
@@ -267,10 +263,10 @@ func (m Model) renderMasthead(w, h int) []StyledLine {
 		}
 	}
 
-	liveDetail, preserveLiveSource := formatAgentsNames(m.snapshot.Resources.LiveAgents)
+	liveDetail, preserveLiveSource := formatAgentsNames(m.snapshot.resources.LiveAgents)
 	feedTail := "read-only"
-	if m.lastErr != nil && m.refreshFitsFeed(w, h) {
-		feedTail = m.refreshError()
+	if m.lastErr != "" && m.refreshFitsFeed(w, h) {
+		feedTail = m.lastErr
 	}
 	feedFull := feedPrefix + " · live: " + liveDetail + " · " + feedTail
 	if lipgloss.Width(feedFull) <= avail || !preserveLiveSource {
@@ -336,9 +332,9 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 	// 1. NEEDS YOU (decisions)
 	c1, c2, c3 := decisionCols(w)
 	decRows := m.sectionRows(SectionNeedsYou)
-	decUrgent := len(decRows) > 0 || m.snapshot.Decisions.Value == nil
+	decUrgent := len(decRows) > 0 || m.snapshot.decisions.Value == nil
 	decHeaderTitle := "! NEEDS YOU"
-	if m.snapshot.Decisions.Value != nil {
+	if m.snapshot.decisions.Value != nil {
 		if len(decRows) > 0 {
 			decHeaderTitle = fmt.Sprintf("! NEEDS YOU (%d)", len(decRows))
 		} else {
@@ -353,8 +349,8 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 	})
 
 	if len(decRows) == 0 {
-		if m.snapshot.Decisions.Value == nil {
-			msg := PrefixUnknown + " " + formatUnknown(m.snapshot.Decisions.Source)
+		if m.snapshot.decisions.Value == nil {
+			msg := PrefixUnknown + " " + formatUnknown(m.snapshot.decisions.Source)
 			for _, part := range splitPreservingUnknown(msg, contentBudget, w >= 20) {
 				lines = append(lines, bodyLine{
 					line:   m.styleRowLine(false, PrefixUnknown, part+"  ", w),
@@ -362,7 +358,7 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 				})
 			}
 		} else {
-			msg := PrefixPass + " none (" + nonEmptySource(m.snapshot.Decisions.Source) + ")"
+			msg := PrefixPass + " none (" + nonEmptySource(m.snapshot.decisions.Source) + ")"
 			lines = append(lines, bodyLine{
 				line:   m.styleRowLine(false, PrefixPass, padCell(msg, contentBudget)+"  ", w),
 				rowIdx: -1,
@@ -379,8 +375,8 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 	// 2. WORKSTREAMS
 	w1, w2, w3, w4 := workstreamCols(w)
 	wsHeaderTitle := "· WORKSTREAMS"
-	if m.snapshot.Workstreams.Value != nil {
-		wsHeaderTitle = fmt.Sprintf("· WORKSTREAMS (%d)", len(m.snapshot.Workstreams.Value))
+	if m.snapshot.workstreams.Value != nil {
+		wsHeaderTitle = fmt.Sprintf("· WORKSTREAMS (%d)", len(m.snapshot.workstreams.Value))
 	}
 	wsHeaderPlain := "  " + padCell(wsHeaderTitle, w1+2) + "  " + padCell("BRANCH", w2) + "  " + padCell("OWNER", w3) + "  " + padCell("STATE", w4) + "  "
 	lines = append(lines, bodyLine{
@@ -396,8 +392,8 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 	// 3. VERIFICATION EVIDENCE
 	e1, e2, e3 := evidenceCols(w)
 	evHeaderTitle := "· VERIFICATION EVIDENCE"
-	if m.snapshot.Evidence.Value != nil {
-		evHeaderTitle = fmt.Sprintf("· VERIFICATION EVIDENCE (%d)", len(m.snapshot.Evidence.Value))
+	if m.snapshot.evidence.Value != nil {
+		evHeaderTitle = fmt.Sprintf("· VERIFICATION EVIDENCE (%d)", len(m.snapshot.evidence.Value))
 	}
 	evHeaderPlain := "  " + padCell(evHeaderTitle, e1+2) + "  " + padCell("ARTIFACT", e2) + "  " + padCell("VERDICT", e3) + "  "
 	lines = append(lines, bodyLine{
@@ -412,8 +408,8 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 
 	// 4. IDEA INBOX
 	ideaHeaderTitle := "· IDEA INBOX"
-	if m.snapshot.Ideas.Value != nil {
-		ideaHeaderTitle = fmt.Sprintf("· IDEA INBOX (%d)", len(m.snapshot.Ideas.Value))
+	if m.snapshot.ideas.Value != nil {
+		ideaHeaderTitle = fmt.Sprintf("· IDEA INBOX (%d)", len(m.snapshot.ideas.Value))
 	}
 	ideaHeaderPlain := "  " + padCell(ideaHeaderTitle, max(1, w-4)) + "  "
 	lines = append(lines, bodyLine{
@@ -576,7 +572,6 @@ func layoutRowCells(cells []Cell, baseWidths, donorOrder []int, contentBudget in
 }
 
 func splitPreservingUnknown(s string, budget int, preserveNull bool) []string {
-	s = sanitizeSingleLine(s)
 	if budget <= 0 {
 		return []string{""}
 	}
@@ -632,7 +627,7 @@ func (m Model) styleRowLine(showCursor bool, prefix, content string, w int) Styl
 	if w <= 0 {
 		return StyledLine{}
 	}
-	trimmed := strings.TrimLeft(sanitizeSingleLine(content), " ")
+	trimmed := strings.TrimLeft(content, " ")
 
 	switch w {
 	case 1:
@@ -695,7 +690,7 @@ func (m Model) renderFooter(w, h int) []StyledLine {
 		return []StyledLine{rule, keyLine}
 	}
 
-	modelsText := formatModelsLine(m.snapshot.Models)
+	modelsText := formatModelsLine(m.snapshot.models)
 	modelsLine := m.formatFooterBarLine(m.styles.FooterValueStyle(), "MODELS  ", modelsText, w)
 
 	focusText := "none"
@@ -749,20 +744,20 @@ type dossierItem struct {
 func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
 	var raw []dossierItem
 	add := func(prefix, text string) {
-		raw = append(raw, dossierItem{prefix: prefix, text: sanitizeSingleLine(text)})
+		raw = append(raw, dossierItem{prefix: prefix, text: text})
 	}
 
 	switch row.Section {
 	case SectionNeedsYou:
-		if row.Index >= 0 && row.Index < len(m.snapshot.Decisions.Value) {
-			d := m.snapshot.Decisions.Value[row.Index]
+		if row.Index >= 0 && row.Index < len(m.snapshot.decisions.Value) {
+			d := m.snapshot.decisions.Value[row.Index]
 			wsID := d.WorkstreamID.Value
 			kind := d.Kind.Value
 			add("", fmt.Sprintf("· DECISION DOSSIER · %s", wsID))
 			add("", "")
 			add(PrefixDecide, fmt.Sprintf("Action      %s %s (%s)", PrefixDecide, kind, nonEmptySource(d.Kind.Source)))
 			add("", fmt.Sprintf("Workstream  %s (%s)", wsID, nonEmptySource(d.WorkstreamID.Source)))
-			if ws, ok := findWorkstream(m.snapshot.Workstreams.Value, wsID); ok {
+			if ws, ok := m.snapshot.findWorkstream(row.ID); ok {
 				add("", fmt.Sprintf("Title       %s", formatDossierSourcedText(ws.Name)))
 				add("", fmt.Sprintf("Branch      %s", formatDossierSourcedText(ws.Branch)))
 				add("", fmt.Sprintf("Owner       %s", formatDossierSourcedText(ws.OwnerRole)))
@@ -773,23 +768,23 @@ func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
 		}
 
 	case SectionWorkstreams:
-		if m.snapshot.Workstreams.Value == nil {
+		if m.snapshot.workstreams.Value == nil {
 			add("", "· WORKSTREAM DOSSIER")
 			add("", "")
-			add(PrefixUnknown, fmt.Sprintf("Workstreams  %s %s", PrefixUnknown, formatUnknown(m.snapshot.Workstreams.Source)))
-		} else if len(m.snapshot.Workstreams.Value) == 0 || row.Index < 0 || row.Index >= len(m.snapshot.Workstreams.Value) {
+			add(PrefixUnknown, fmt.Sprintf("Workstreams  %s %s", PrefixUnknown, formatUnknown(m.snapshot.workstreams.Source)))
+		} else if len(m.snapshot.workstreams.Value) == 0 || row.Index < 0 || row.Index >= len(m.snapshot.workstreams.Value) {
 			add("", "· WORKSTREAM DOSSIER")
 			add("", "")
-			add(PrefixActive, fmt.Sprintf("Workstreams  %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.Workstreams.Source)))
+			add(PrefixActive, fmt.Sprintf("Workstreams  %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.workstreams.Source)))
 		} else {
-			ws := m.snapshot.Workstreams.Value[row.Index]
+			ws := m.snapshot.workstreams.Value[row.Index]
 			focusLabel, _ := workstreamFocusLabel(ws)
 			add("", fmt.Sprintf("· WORKSTREAM DOSSIER · %s", focusLabel))
 			add("", "")
 			add("", formatTCADDStrip())
 			phasePrefix, phaseText := formatDossierStatus(ws.State)
 			add(phasePrefix, fmt.Sprintf("Phase       %s", phaseText))
-			if dec, hasDec := pendingDecisionMap(m.snapshot.Decisions.Value)[ws.ID.Value]; hasDec {
+			if dec, hasDec := m.snapshot.pendingDecisions()[row.ID]; hasDec {
 				add(PrefixDecide, fmt.Sprintf("Decision    %s %s (%s)", PrefixDecide, dec.Kind.Value, nonEmptySource(dec.Kind.Source)))
 			}
 			add("", "")
@@ -798,22 +793,22 @@ func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
 			add("", fmt.Sprintf("Branch      %s", formatDossierSourcedText(ws.Branch)))
 			add("", fmt.Sprintf("Owner       %s", formatDossierSourcedText(ws.OwnerRole)))
 			add("", fmt.Sprintf("Activity    %s", formatDossierSourcedText(ws.LastActivity)))
-			for _, taskItem := range relatedBacklogItems(m.snapshot.Backlog, ws.ID.Value) {
+			for _, taskItem := range m.snapshot.relatedBacklogItems(row.ID) {
 				add(taskItem.prefix, taskItem.text)
 			}
 		}
 
 	case SectionEvidence:
-		if m.snapshot.Evidence.Value == nil {
+		if m.snapshot.evidence.Value == nil {
 			add("", "· VERIFICATION EVIDENCE DOSSIER")
 			add("", "")
-			add(PrefixUnknown, fmt.Sprintf("Evidence  %s %s", PrefixUnknown, formatUnknown(m.snapshot.Evidence.Source)))
-		} else if len(m.snapshot.Evidence.Value) == 0 || row.Index < 0 || row.Index >= len(m.snapshot.Evidence.Value) {
+			add(PrefixUnknown, fmt.Sprintf("Evidence  %s %s", PrefixUnknown, formatUnknown(m.snapshot.evidence.Source)))
+		} else if len(m.snapshot.evidence.Value) == 0 || row.Index < 0 || row.Index >= len(m.snapshot.evidence.Value) {
 			add("", "· VERIFICATION EVIDENCE DOSSIER")
 			add("", "")
-			add(PrefixActive, fmt.Sprintf("Evidence  %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.Evidence.Source)))
+			add(PrefixActive, fmt.Sprintf("Evidence  %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.evidence.Source)))
 		} else {
-			ev := m.snapshot.Evidence.Value[row.Index]
+			ev := m.snapshot.evidence.Value[row.Index]
 			p, vd := formatDossierStatus(ev.Verdict)
 			add("", "· VERIFICATION EVIDENCE DOSSIER")
 			add("", "")
@@ -825,13 +820,13 @@ func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
 	case SectionIdeas:
 		add("", "· IDEA INBOX DOSSIER")
 		add("", "")
-		if m.snapshot.Ideas.Value == nil {
-			add(PrefixUnknown, fmt.Sprintf("Inbox   %s %s", PrefixUnknown, formatUnknown(m.snapshot.Ideas.Source)))
-		} else if row.Index >= 0 && row.Index < len(m.snapshot.Ideas.Value) {
-			add(PrefixActive, fmt.Sprintf("Idea    %s %s", PrefixActive, m.snapshot.Ideas.Value[row.Index]))
-			add("", fmt.Sprintf("Source  %s", nonEmptySource(m.snapshot.Ideas.Source)))
+		if m.snapshot.ideas.Value == nil {
+			add(PrefixUnknown, fmt.Sprintf("Inbox   %s %s", PrefixUnknown, formatUnknown(m.snapshot.ideas.Source)))
+		} else if row.Index >= 0 && row.Index < len(m.snapshot.ideas.Value) {
+			add(PrefixActive, fmt.Sprintf("Idea    %s %s", PrefixActive, m.snapshot.ideas.Value[row.Index]))
+			add("", fmt.Sprintf("Source  %s", nonEmptySource(m.snapshot.ideas.Source)))
 		} else {
-			add(PrefixActive, fmt.Sprintf("Inbox   %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.Ideas.Source)))
+			add(PrefixActive, fmt.Sprintf("Inbox   %s none (%s)", PrefixActive, nonEmptySource(m.snapshot.ideas.Source)))
 		}
 	}
 
@@ -885,7 +880,8 @@ func formatTCADDStrip() string {
 	return "T·C·A·D·D   T·Translate · C·Context · A·Analyze · D·Develop · D·Doc&Demo"
 }
 
-func relatedBacklogItems(backlog panel.BacklogV1, wsID string) []dossierItem {
+func (s snapshotView) relatedBacklogItems(wsID string) []dossierItem {
+	backlog := s.backlog
 	if backlog.Items.Value == nil {
 		return []dossierItem{{
 			prefix: PrefixUnknown,
@@ -893,8 +889,9 @@ func relatedBacklogItems(backlog panel.BacklogV1, wsID string) []dossierItem {
 		}}
 	}
 	var out []dossierItem
-	for _, item := range backlog.Items.Value {
-		if wsID != "" && (item.ID.Value == wsID || strings.HasPrefix(item.ID.Value, wsID+"/")) {
+	for i, item := range backlog.Items.Value {
+		id := s.taskIDs[i]
+		if wsID != "" && (id == wsID || strings.HasPrefix(id, wsID+"/")) {
 			prefix, statusDisp, _ := classifyRecordedStatus(item.Status)
 			title, _ := formatNullableText(item.Title)
 			out = append(out, dossierItem{
@@ -910,15 +907,6 @@ func relatedBacklogItems(backlog panel.BacklogV1, wsID string) []dossierItem {
 		}}
 	}
 	return out
-}
-
-func findWorkstream(list []panel.WorkstreamV1, id string) (panel.WorkstreamV1, bool) {
-	for _, ws := range list {
-		if ws.ID.Value == id {
-			return ws, true
-		}
-	}
-	return panel.WorkstreamV1{}, false
 }
 
 func decisionCols(w int) (int, int, int) {
@@ -1004,7 +992,7 @@ func formatAgentsNames(agents panel.Sourced[[]panel.AgentV1]) (string, bool) {
 	for _, a := range agents.Value {
 		names = append(names, a.Name.Value)
 	}
-	return sanitizeSingleLine(strings.Join(names, ", ")), false
+	return strings.Join(names, ", "), false
 }
 
 func formatStringList(list panel.Sourced[[]string]) (string, bool) {
@@ -1014,24 +1002,15 @@ func formatStringList(list panel.Sourced[[]string]) (string, bool) {
 	if len(list.Value) == 0 {
 		return "none (" + nonEmptySource(list.Source) + ")", false
 	}
-	return sanitizeSingleLine(strings.Join(list.Value, " · ")), false
+	return strings.Join(list.Value, " · "), false
 }
 
-func formatModelsLine(models panel.Sourced[map[string]string]) string {
+func formatModelsLine(models panel.Sourced[[]string]) string {
 	if models.Value == nil {
 		return formatUnknown(models.Source)
 	}
 	if len(models.Value) == 0 {
 		return "none (" + nonEmptySource(models.Source) + ")"
 	}
-	keys := make([]string, 0, len(models.Value))
-	for k := range models.Value {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	pairs := make([]string, 0, len(keys))
-	for _, k := range keys {
-		pairs = append(pairs, k+":"+strings.TrimSpace(models.Value[k]))
-	}
-	return sanitizeSingleLine(strings.Join(pairs, " · ")) + " (" + nonEmptySource(models.Source) + ")"
+	return strings.Join(models.Value, " · ") + " (" + nonEmptySource(models.Source) + ")"
 }

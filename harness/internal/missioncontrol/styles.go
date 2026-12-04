@@ -124,6 +124,7 @@ func padCell(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
+	// Keep padding safe if a caller supplies text outside the snapshot boundary.
 	s = sanitizeSingleLine(s)
 	w := lipgloss.Width(s)
 	if w == width {
@@ -155,7 +156,7 @@ func padCell(s string, width int) string {
 
 func sanitizeSingleLine(s string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) {
 			return '?'
 		}
 		return r

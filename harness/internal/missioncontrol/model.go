@@ -91,7 +91,7 @@ type SnapshotMsg struct {
 // Model is the pure Mission Control Bubble Tea state machine.
 // It performs zero I/O in Init, Update, or View.
 type Model struct {
-	snapshot    panel.ViewV1
+	snapshot    snapshotView
 	styles      Styles
 	width       int
 	height      int
@@ -100,7 +100,7 @@ type Model struct {
 	sheetScroll int
 	appliedSeq  uint64
 	rows        []Row
-	lastErr     error
+	lastErr     string
 }
 
 // New constructs a Mission Control model for the given v1 snapshot and terminal dimensions.
@@ -113,17 +113,16 @@ func New(snapshot panel.ViewV1, width, height int, opts ...Option) Model {
 		height = 30
 	}
 	m := Model{
-		snapshot: snapshot,
-		styles:   NewStyles(nil),
-		width:    width,
-		height:   height,
+		styles: NewStyles(nil),
+		width:  width,
+		height: height,
 	}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&m)
 		}
 	}
-	m.rows = selectableRows(snapshot)
+	m.setSnapshot(snapshot)
 	m.cursor = 0
 	return m
 }
@@ -150,17 +149,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.appliedSeq = msg.Seq
 		if msg.Err != nil {
-			m.lastErr = msg.Err
+			m.lastErr = "refresh error: " + sanitizeSingleLine(msg.Err.Error())
 			return m, nil
 		}
-		m.lastErr = nil
-		hadDecisions := len(m.snapshot.Decisions.Value) > 0
+		m.lastErr = ""
+		hadDecisions := len(m.snapshot.decisions.Value) > 0
 		var prevRow *Row
 		if len(m.rows) > 0 {
 			prevRow = &m.rows[m.cursor]
 		}
-		m.snapshot = msg.View
-		m.rows = selectableRows(msg.View)
+		m.setSnapshot(msg.View)
 		if !hadDecisions && len(msg.View.Decisions.Value) > 0 {
 			m.cursor = 0
 			m.sheetScroll = 0
@@ -333,20 +331,19 @@ func (m Model) Rows() []Row {
 }
 
 // selectableRows is the single shared row builder used by both Model navigation and View rendering.
-func selectableRows(v panel.ViewV1) []Row {
+func selectableRows(v snapshotView) []Row {
 	var rows []Row
-	pendingByWS := pendingDecisionMap(v.Decisions.Value)
+	pendingByWS := v.pendingDecisions()
 
 	// 1. NEEDS YOU: selectable rows only when decisions exist, so cursor starts on first decision
 	// when present and skips directly to WORKSTREAMS when no decisions are pending.
-	for i, d := range v.Decisions.Value {
+	for i, d := range v.decisions.Value {
 		wsID := d.WorkstreamID.Value
-		kind := sanitizeSingleLine(d.Kind.Value)
-		wsTitle := lookupWorkstreamTitle(v.Workstreams.Value, wsID)
-		focusLabel := sanitizeSingleLine(wsID)
+		kind := d.Kind.Value
+		wsTitle := lookupWorkstreamTitle(v, v.decisionIDs[i])
+		focusLabel := wsID
 		col1 := PrefixDecide + " " + focusLabel
 		if wsTitle != "" && wsTitle != wsID {
-			wsTitle = sanitizeSingleLine(wsTitle)
 			focusLabel += " " + wsTitle
 			col1 += "  " + wsTitle
 		}
@@ -356,7 +353,7 @@ func selectableRows(v panel.ViewV1) []Row {
 			Section:   SectionNeedsYou,
 			Index:     i,
 			Prefix:    PrefixDecide,
-			ID:        wsID,
+			ID:        v.decisionIDs[i],
 			Summary:   summary,
 			FocusHead: PrefixDecide + " " + focusLabel,
 			FocusTail: fmt.Sprintf("%s (%s)", kind, src),
@@ -369,8 +366,8 @@ func selectableRows(v panel.ViewV1) []Row {
 	}
 
 	// 2. WORKSTREAMS
-	if v.Workstreams.Value == nil {
-		u := formatUnknown(v.Workstreams.Source)
+	if v.workstreams.Value == nil {
+		u := formatUnknown(v.workstreams.Source)
 		rows = append(rows, Row{
 			Section:   SectionWorkstreams,
 			Index:     -1,
@@ -382,8 +379,8 @@ func selectableRows(v panel.ViewV1) []Row {
 			TailNull:  true,
 			Cells:     []Cell{{Text: PrefixUnknown + " " + u, HasNull: true}},
 		})
-	} else if len(v.Workstreams.Value) == 0 {
-		emptyText := "none (" + nonEmptySource(v.Workstreams.Source) + ")"
+	} else if len(v.workstreams.Value) == 0 {
+		emptyText := "none (" + nonEmptySource(v.workstreams.Source) + ")"
 		rows = append(rows, Row{
 			Section:   SectionWorkstreams,
 			Index:     -1,
@@ -395,13 +392,12 @@ func selectableRows(v panel.ViewV1) []Row {
 			Cells:     []Cell{{Text: PrefixActive + " " + emptyText}},
 		})
 	} else {
-		for i, ws := range v.Workstreams.Value {
-			prefix, stateDisplay, stateNull := classifyWorkstreamState(ws, pendingByWS[ws.ID.Value].Kind.Value)
+		for i, ws := range v.workstreams.Value {
+			prefix, stateDisplay, stateNull := classifyWorkstreamState(ws, pendingByWS[v.workstreamIDs[i]].Kind.Value)
 			label, labelNull := workstreamDisplayLabel(ws)
 			branch, branchNull := formatNullableText(ws.Branch)
 			owner, ownerNull := formatNullableText(ws.OwnerRole)
 			focusTitle, titleNull := workstreamFocusLabel(ws)
-			focusTitle = sanitizeSingleLine(focusTitle)
 			tail := fmt.Sprintf("owner %s · %s", owner, stateDisplay)
 			summary := fmt.Sprintf("%s %s · %s", prefix, focusTitle, tail)
 			head := prefix + " " + focusTitle
@@ -412,13 +408,13 @@ func selectableRows(v panel.ViewV1) []Row {
 				Section:   SectionWorkstreams,
 				Index:     i,
 				Prefix:    prefix,
-				ID:        ws.ID.Value,
+				ID:        v.workstreamIDs[i],
 				Summary:   summary,
 				FocusHead: head,
 				FocusTail: tail,
 				TailNull:  ownerNull || stateNull,
 				Cells: []Cell{
-					{Text: sanitizeSingleLine(label), HasNull: labelNull},
+					{Text: label, HasNull: labelNull},
 					{Text: branch, HasNull: branchNull},
 					{Text: owner, HasNull: ownerNull},
 					{Text: stateDisplay, HasNull: stateNull},
@@ -428,8 +424,8 @@ func selectableRows(v panel.ViewV1) []Row {
 	}
 
 	// 3. VERIFICATION EVIDENCE
-	if v.Evidence.Value == nil {
-		u := formatUnknown(v.Evidence.Source)
+	if v.evidence.Value == nil {
+		u := formatUnknown(v.evidence.Source)
 		rows = append(rows, Row{
 			Section:   SectionEvidence,
 			Index:     -1,
@@ -441,8 +437,8 @@ func selectableRows(v panel.ViewV1) []Row {
 			TailNull:  true,
 			Cells:     []Cell{{Text: PrefixUnknown + " " + u, HasNull: true}},
 		})
-	} else if len(v.Evidence.Value) == 0 {
-		emptyText := "none (" + nonEmptySource(v.Evidence.Source) + ")"
+	} else if len(v.evidence.Value) == 0 {
+		emptyText := "none (" + nonEmptySource(v.evidence.Source) + ")"
 		rows = append(rows, Row{
 			Section:   SectionEvidence,
 			Index:     -1,
@@ -454,14 +450,14 @@ func selectableRows(v panel.ViewV1) []Row {
 			Cells:     []Cell{{Text: PrefixActive + " " + emptyText}},
 		})
 	} else {
-		for i, ev := range v.Evidence.Value {
+		for i, ev := range v.evidence.Value {
 			prefix, verdictDisplay, verdictNull := classifyRecordedStatus(ev.Verdict)
 			sha, shaNull := shortSHA(ev.SHA)
 			path, pathNull := formatNullableText(ev.Path)
 			summary := fmt.Sprintf("%s %s · %s · %s", prefix, sha, path, verdictDisplay)
 			id := sha
 			if ev.SHA.Value != nil {
-				id = *ev.SHA.Value
+				id = v.evidenceIDs[i]
 			}
 			rows = append(rows, Row{
 				Section: SectionEvidence,
@@ -479,8 +475,8 @@ func selectableRows(v panel.ViewV1) []Row {
 	}
 
 	// 4. IDEA INBOX
-	if v.Ideas.Value == nil {
-		u := formatUnknown(v.Ideas.Source)
+	if v.ideas.Value == nil {
+		u := formatUnknown(v.ideas.Source)
 		rows = append(rows, Row{
 			Section:   SectionIdeas,
 			Index:     -1,
@@ -492,8 +488,8 @@ func selectableRows(v panel.ViewV1) []Row {
 			TailNull:  true,
 			Cells:     []Cell{{Text: PrefixUnknown + " " + u, HasNull: true}},
 		})
-	} else if len(v.Ideas.Value) == 0 {
-		emptyText := "none (" + nonEmptySource(v.Ideas.Source) + ")"
+	} else if len(v.ideas.Value) == 0 {
+		emptyText := "none (" + nonEmptySource(v.ideas.Source) + ")"
 		rows = append(rows, Row{
 			Section:   SectionIdeas,
 			Index:     -1,
@@ -505,9 +501,8 @@ func selectableRows(v panel.ViewV1) []Row {
 			Cells:     []Cell{{Text: PrefixActive + " " + emptyText}},
 		})
 	} else {
-		src := nonEmptySource(v.Ideas.Source)
-		for i, idea := range v.Ideas.Value {
-			idea = sanitizeSingleLine(idea)
+		src := nonEmptySource(v.ideas.Source)
+		for i, idea := range v.ideas.Value {
 			rows = append(rows, Row{
 				Section: SectionIdeas,
 				Index:   i,
@@ -525,19 +520,9 @@ func selectableRows(v panel.ViewV1) []Row {
 	return rows
 }
 
-func pendingDecisionMap(decisions []panel.DecisionV1) map[string]panel.DecisionV1 {
-	out := make(map[string]panel.DecisionV1, len(decisions))
-	for _, d := range decisions {
-		if d.WorkstreamID.Value != "" {
-			out[d.WorkstreamID.Value] = d
-		}
-	}
-	return out
-}
-
-func lookupWorkstreamTitle(workstreams []panel.WorkstreamV1, id string) string {
-	for _, ws := range workstreams {
-		if ws.ID.Value == id && ws.Name.Value != nil {
+func lookupWorkstreamTitle(v snapshotView, id string) string {
+	for i, ws := range v.workstreams.Value {
+		if v.workstreamIDs[i] == id && ws.Name.Value != nil {
 			return *ws.Name.Value
 		}
 	}
@@ -555,7 +540,7 @@ func classifyWorkstreamState(ws panel.WorkstreamV1, pendingDecisionKind string) 
 		if raw == "" {
 			return PrefixDecide, PrefixDecide, false
 		}
-		return PrefixDecide, PrefixDecide + " " + sanitizeSingleLine(raw), false
+		return PrefixDecide, PrefixDecide + " " + raw, false
 	}
 	return classifyRecordedStatus(ws.State)
 }
@@ -569,16 +554,15 @@ func classifyRecordedStatus(status panel.Sourced[*string]) (string, string, bool
 	if raw == "" {
 		return PrefixActive, PrefixActive, false
 	}
-	display := sanitizeSingleLine(raw)
 	switch strings.ToLower(raw) {
 	case "aprobacion", "decide":
-		return PrefixDecide, PrefixDecide + " " + display, false
+		return PrefixDecide, PrefixDecide + " " + raw, false
 	case "bloqueado", "fail", "failed", "fallo", "rechazado", "error", "timeout":
-		return PrefixFail, PrefixFail + " " + display, false
+		return PrefixFail, PrefixFail + " " + raw, false
 	case "verificado", "aceptado", "pass", "paso", "passed", "ok", "hecha", "done":
-		return PrefixPass, PrefixPass + " " + display, false
+		return PrefixPass, PrefixPass + " " + raw, false
 	default:
-		return PrefixActive, PrefixActive + " " + display, false
+		return PrefixActive, PrefixActive + " " + raw, false
 	}
 }
 
@@ -587,7 +571,7 @@ func formatUnknown(source string) string {
 	if src == "" {
 		return "unknown"
 	}
-	return "unknown (" + sanitizeSingleLine(src) + ")"
+	return "unknown (" + src + ")"
 }
 
 func nonEmptySource(source string) string {
@@ -595,14 +579,14 @@ func nonEmptySource(source string) string {
 	if src == "" {
 		return "unrecorded"
 	}
-	return sanitizeSingleLine(src)
+	return src
 }
 
 func formatNullableText(s panel.Sourced[*string]) (string, bool) {
 	if s.Value == nil {
 		return formatUnknown(s.Source), true
 	}
-	return sanitizeSingleLine(*s.Value), false
+	return *s.Value, false
 }
 
 func formatDossierSourcedText(s panel.Sourced[*string]) string {
@@ -624,7 +608,7 @@ func shortSHA(sha panel.Sourced[*string]) (string, bool) {
 	if sha.Value == nil {
 		return formatUnknown(sha.Source), true
 	}
-	v := sanitizeSingleLine(strings.TrimSpace(*sha.Value))
+	v := strings.TrimSpace(*sha.Value)
 	end := min(12, len(v))
 	for end < len(v) && !utf8.RuneStart(v[end]) {
 		end--
