@@ -19,7 +19,7 @@ var repositoryName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 var ticketNumber = regexp.MustCompile(`^[0-9]+`)
 var lineNumber = regexp.MustCompile(`:[0-9]+$`)
 var codeToken = regexp.MustCompile("\x60([^\x60]+)\x60")
-var endZones = regexp.MustCompile(`[.!?][[:space:]]+Nothing\b`)
+var endZones = regexp.MustCompile(`(?:^|[.!?][[:space:]]+)Nothing\b`)
 var shellFence = regexp.MustCompile("^(\x60{3,}|~{3,})")
 var globEscapes = strings.NewReplacer("\\", "\\\\", "?", "\\?", "[", "\\[")
 
@@ -193,6 +193,7 @@ func ticketZones(raw string) []string {
 		if !ok {
 			continue
 		}
+		text = strings.TrimSpace(text)
 		if stop := endZones.FindStringIndex(text); stop != nil {
 			text = text[:stop[0]]
 		}
