@@ -14,7 +14,7 @@ const usoAlias = `  English aliases (the Spanish names keep working):
 
 // usoAliasOrq2 lists the aliases of the orq2-only commands, shown only under orq2.
 const usoAliasOrq2 = `    dispatch = despachar · builder profile = builder perfil
-`
+` + resumenRun
 
 // comandoAlias maps an English command to its Spanish name.
 var comandoAlias = map[string]string{
