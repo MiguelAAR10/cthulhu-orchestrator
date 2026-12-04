@@ -71,7 +71,7 @@ Every product path is relative to the product repo. A brownfield doc that alread
 ## 5. Delivery rules
 - Trust boundary: the builder, boxed or in a worktree, works only on its own branch; every host step (push, PR, receipt, evidence, exam) is the Orchestrator's, as a delivery operation, not product code.
 - One front = one branch `feat|fix|refactor|test|chore/<NN>-<slug>` = one PR = one builder, with conventional commits. A deliverable may span stacked PRs, integrated in order. Atena's doc diff lands in its last PR, as its own last commit or not.
-- A fix brief, for a fix ceremony or a repair round, holds only the goal (for a repair, the finding and the contract quoted verbatim), an effort cap and the verify command. It adds no clause.
+- Every builder starts with the six-section brief in `templates/delivery/brief.md`. Use the short form at the end for a repair round, with the goal (finding and verbatim contract), an effort cap and the verify command.
 - Red evidence: the builder pastes the failing red run into its findings before implementing. A test is deleted or disabled only with a note the reviewer must accept.
 - The review keeps two blocking lists apart, never one blended score: **Spec** (built the right thing; each finding quotes the ticket; behaviour the ticket did not name blocks, on slices as on fixes) and **Standards** (built right; each finding cites a constraint or a criteria id).
 - A second failed receipt on one front: the Orchestrator starts a fresh builder from the ticket, the red test and a failure summary, never from the old thread.
