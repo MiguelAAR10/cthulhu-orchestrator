@@ -87,20 +87,21 @@ func (d *delivery) run() DeliverResult {
 		return d.alreadyIntegrated()
 	}
 
-	open, g := d.findPR()
-	if g != nil {
-		return d.refuse(g)
-	}
-	if open && d.Merge {
+	if d.Merge {
 		pending, err := d.mergeIntent()
 		if err != nil {
 			return d.refuse(guard("journal", "could not read prior merge requests"))
 		}
 		if pending != nil {
+			d.pr = pending.pr
 			return d.unknown("a merge request is already recorded and the base still lacks the commit")
 		}
 	}
 
+	open, g := d.findPR()
+	if g != nil {
+		return d.refuse(g)
+	}
 	if result := d.publish(open); result != nil {
 		return *result
 	}

@@ -65,7 +65,7 @@ func (d *delivery) mergeIntent() (*mergeIntentRecord, error) {
 	}
 	event, found := diario.Ultimo(events, func(event diario.Evento) bool {
 		return event.Tipo == "entrega" && event.Paso == "merge_requested" &&
-			event.Datos["sha"] == d.SHA && event.Datos["branch"] == d.Branch
+			event.Datos["sha"] == d.SHA
 	})
 	if !found {
 		return nil, nil

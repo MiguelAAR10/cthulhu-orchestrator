@@ -16,8 +16,12 @@ import (
 const Limite = 60 * time.Second
 
 // comando stops child processes too, including a credential helper holding an output pipe.
-func comando(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", args...)
+func comando(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	// Git puede avisar sobre injertos incluso al leer /dev/null.
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "advice.graftFileDeprecated=false"}, args...)...)
+	cmd.Dir = dir
+	// Lee la historia original aunque el repositorio tenga reemplazos o injertos locales.
+	cmd.Env = append(cmd.Environ(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 100 * time.Millisecond
@@ -39,8 +43,7 @@ func sinRespuesta(args []string) error {
 func Salida(ctx context.Context, dir string, args ...string) (string, error) {
 	ctx, cancel := plazo(ctx)
 	defer cancel()
-	cmd := comando(ctx, args...)
-	cmd.Dir = dir
+	cmd := comando(ctx, dir, args...)
 	out, err := cmd.CombinedOutput()
 	s := strings.TrimSpace(string(out))
 	if ctx.Err() != nil {
@@ -71,8 +74,7 @@ func Dueno(ctx context.Context, root string, args ...string) (string, error) {
 func ConEntrada(ctx context.Context, root string, stdin []byte, args ...string) (string, error) {
 	ctx, cancel := plazo(ctx)
 	defer cancel()
-	cmd := comando(ctx, append(append([]string{}, seguro...), args...)...)
-	cmd.Dir = root
+	cmd := comando(ctx, root, append(append([]string{}, seguro...), args...)...)
 	cmd.Stdin = bytes.NewReader(stdin)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
@@ -88,8 +90,7 @@ func ConEntrada(ctx context.Context, root string, stdin []byte, args ...string) 
 
 // Archivo devuelve el comando `git archive <sha>` del repo principal, para conectar su salida a una caja.
 func Archivo(ctx context.Context, root, sha string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", append(append([]string{}, seguro...), "archive", "--format=tar", sha)...)
-	cmd.Dir = root
+	cmd := comando(ctx, root, append(append([]string{}, seguro...), "archive", "--format=tar", sha)...)
 	cmd.WaitDelay = 2 * time.Second
 	return cmd
 }
@@ -98,8 +99,7 @@ func Archivo(ctx context.Context, root, sha string) *exec.Cmd {
 func Codigo(ctx context.Context, root string, args ...string) (salida string, codigo int, err error) {
 	ctx, cancel := plazo(ctx)
 	defer cancel()
-	cmd := comando(ctx, append(append([]string{}, seguro...), args...)...)
-	cmd.Dir = root
+	cmd := comando(ctx, root, append(append([]string{}, seguro...), args...)...)
 	out, errRun := cmd.CombinedOutput()
 	s := strings.TrimSpace(string(out))
 	if ctx.Err() != nil {
@@ -135,8 +135,7 @@ func EsAncestro(ctx context.Context, root, a, b string) (bool, error) {
 func Bytes(ctx context.Context, root string, args ...string) ([]byte, error) {
 	ctx, cancel := plazo(ctx)
 	defer cancel()
-	cmd := comando(ctx, append(append([]string{}, seguro...), args...)...)
-	cmd.Dir = root
+	cmd := comando(ctx, root, append(append([]string{}, seguro...), args...)...)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
 	out, err := cmd.Output()

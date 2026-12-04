@@ -144,12 +144,17 @@ func (d *delivery) readChecks() (prChecks, error) {
 }
 
 func (p prChecks) successful(name string) bool {
+	found := false
 	for _, check := range p.StatusCheckRollup {
-		if check.Name == name && check.Status == "COMPLETED" && check.Conclusion == "SUCCESS" {
-			return true
+		if check.Name != name {
+			continue
 		}
+		if check.Status != "COMPLETED" || check.Conclusion != "SUCCESS" {
+			return false
+		}
+		found = true
 	}
-	return false
+	return found
 }
 
 func (d *delivery) remotePRState() (string, error) {
