@@ -61,7 +61,7 @@ Every request takes the **lightest lane that still ends in proof**.
 
 | Ceremony | Take it when | Ticket |
 |---|---|---|
-| **answer** | a Learning question, status or demo | none: answer in product words from read-only sources. Name any fix-criterion-5 risk the topic touches (money, data, auth, external, irreversible) |
+| **answer** | a Learning question, status or demo | An answer makes no ticket. Answer in product words from read-only sources. Even when the result is "no change needed", name any fix-criterion-5 risk the topic touches (money, data, auth, external, irreversible). |
 | **fix** | all five fix criteria hold (below) | ≤3 questions to the Owner |
 | **slice** | anything else in an existing product | full phases |
 | **project** | greenfield: a new product, or a new service with its own architecture and stack | slice phases + architecture, services, stack |
