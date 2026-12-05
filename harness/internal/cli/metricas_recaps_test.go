@@ -23,7 +23,7 @@ Language: en
 Value: Miguel sees the delivery's cost.
 
 ## Acceptance criterion
-Given a delivery, when metrics runs, then it reports the delivery's cost.
+Given a delivery, when metrics runs, then it reports 1 delivery's cost.
 
 ## Ceremony
 fix: one output line
