@@ -112,6 +112,10 @@ func snapshotFrom(root string, sources snapshotSources) (ViewV1, error) {
 	if len(fronts) > 0 {
 		workstreams = withV1Rows(fronts, journalSource+" + "+worktreeSource, workstreams)
 	}
+	decisions := buildDecisions(open)
+	if pending := ownerDecisions(tickets, runs); pending != nil {
+		decisions = withV1Rows(pending, ticketSource+"#Status + "+journalSource, decisions)
+	}
 
 	return ViewV1{
 		SchemaVersion: 1,
@@ -119,7 +123,7 @@ func snapshotFrom(root string, sources snapshotSources) (ViewV1, error) {
 		Priorities:    sourced[[]string](nil, unrecorded),
 		Backlog:       buildBacklog(tickets, open, closed, plans),
 		Workstreams:   workstreams,
-		Decisions:     withV1Rows(ownerDecisions(tickets, runs), ticketSource+"#Status + "+journalSource, buildDecisions(open)),
+		Decisions:     decisions,
 		Evidence:      withV1Rows(evidence.rows, evidence.directorySource("*")+"/receipt-*.md", buildEvidence(receipts, open)),
 		Resources:     readResources(sources.meminfo, sources.vivos, sources.panes, sources.alive),
 		Models:        readModels(logPath("config.json")),
