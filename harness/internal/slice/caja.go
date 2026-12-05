@@ -53,14 +53,7 @@ func (r Repo) gitCodigo(args ...string) (string, int, error) {
 
 // esAncestro dice si a está contenido en b, según el repo principal.
 func (r Repo) esAncestro(a, b string) (bool, error) {
-	_, code, err := r.gitCodigo("merge-base", "--is-ancestor", a, b)
-	if err != nil {
-		return false, err
-	}
-	if code > 1 {
-		return false, fmt.Errorf("git merge-base --is-ancestor %s %s: código %d", a, b, code)
-	}
-	return code == 0, nil
+	return gitx.EsAncestro(context.Background(), r.Root, a, b)
 }
 
 // enCaja corre argv encerrado y devuelve salida, código y si salió bien. err solo si la caja no arrancó.

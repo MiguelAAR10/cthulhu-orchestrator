@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -129,6 +130,22 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
+func printVersion(stdout io.Writer) {
+	release, revision, modified := "unknown", "unknown", "unknown"
+	if info, ok := debug.ReadBuildInfo(); ok {
+		release = info.Main.Version
+		for _, setting := range info.Settings {
+			switch setting.Key {
+			case "vcs.revision":
+				revision = setting.Value
+			case "vcs.modified":
+				modified = setting.Value
+			}
+		}
+	}
+	fmt.Fprintf(stdout, "cthulhu %s revision=%s modified=%s\n", release, revision, modified)
+}
+
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("cthulhu", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -136,6 +153,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	onceFlag := fs.Bool("once", false, "render one frame to stdout and exit")
 	widthFlag := fs.Int("width", 100, "initial frame width in columns")
 	heightFlag := fs.Int("height", 30, "initial frame height in rows")
+	versionFlag := fs.Bool("version", false, "print build revision and exit")
 
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -143,6 +161,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "cthulhu: unexpected argument %q\n", fs.Arg(0))
 		return 2
+	}
+	if *versionFlag {
+		printVersion(stdout)
+		return 0
 	}
 
 	var widthSet, heightSet bool

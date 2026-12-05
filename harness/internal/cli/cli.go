@@ -179,7 +179,7 @@ const usage = `orq ` + Version + ` · harness de orquestador-2
 `
 
 // Run devuelve el código de salida. En `gate`, cualquier pánico termina en 2 (bloquear).
-func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
+func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	slice.Version = identidad.Nombre() + " " + Version
 	crudo := stdout // panel --json prints data, not text to rewrite
 	stdout, stderr = identidad.Escritor(stdout), identidad.Escritor(stderr)
@@ -299,8 +299,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		fmt.Fprint(stderr, uso())
 		return 1
 	default:
-		fmt.Fprint(stderr, uso())
-		return 1
+		return deliverCommands{}.Run(args, stdout, stderr)
 	}
 }
 

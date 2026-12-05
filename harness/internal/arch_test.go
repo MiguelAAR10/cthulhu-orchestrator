@@ -4,11 +4,31 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+func TestCthulhuArtifactsStayUntracked(t *testing.T) {
+	const root = "../.."
+	if _, err := os.Stat(filepath.Join(root, ".git")); os.IsNotExist(err) {
+		t.Skip("requires a Git checkout")
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("git", "ls-files", "--", ".cthulhu/")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if len(out) != 0 {
+		t.Fatalf("tracked .cthulhu artifacts:\n%s", out)
+	}
+}
 
 // Capas de orq. Un paquete solo importa paquetes de su capa o de una más baja:
 //
@@ -21,7 +41,7 @@ var capa = map[string]int{
 	"config": 1, "diario": 1, "skilleval": 1, "ticket": 1, "recursos": 1, "watch": 1, "escriba": 1, "calidad": 1, "tui": 1, "vida": 1, "panel": 1, "missioncontrol": 1,
 	// adaptadores y base: todo lo que ejecuta un proceso o lee el sistema
 	"terminal": 0, "terminal/herdr": 0, "terminal/orca": 0, "terminal/fake": 0, "agente": 0, "testgit": 0,
-	"sandbox": 0, "gitx": 0, "sysinfo": 0, "orqdir": 0, "identidad": 0, "limits": 0, "state": 0, "aviso": 0,
+	"sandbox": 0, "gitx": 0, "ghx": 0, "sysinfo": 0, "orqdir": 0, "identidad": 0, "limits": 0, "state": 0, "aviso": 0,
 }
 
 func TestLosImportsSoloBajan(t *testing.T) {
@@ -46,6 +66,12 @@ func TestLosImportsSoloBajan(t *testing.T) {
 		prueba := strings.HasSuffix(p, "_test.go")
 		for _, im := range f.Imports {
 			ruta, _ := strconv.Unquote(im.Path.Value)
+			if pkg == "cli" && strings.HasPrefix(filepath.Base(p), "deliver") && (ruta == "os/exec" || ruta == "orq/internal/gitx") {
+				t.Errorf("%s importa %q: deliver ejecuta procesos a través de app", p, ruta)
+			}
+			if pkg == "cli" && strings.HasPrefix(filepath.Base(p), "run") && (ruta == "os/exec" || ruta == "orq/internal/gitx") {
+				t.Errorf("%s imports %q: the run CLI delegates process and Git operations to app", p, ruta)
+			}
 			dep, interno := strings.CutPrefix(ruta, "orq/internal/")
 			if !interno {
 				continue
