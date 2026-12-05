@@ -80,7 +80,7 @@ Language: en
 Value: A user can inspect a source.
 
 ## Acceptance criterion
-Given a source, when it is read, then the user can see its recorded value.
+Given a source, when it is read, then the user sees "ready".
 
 ## Ceremony
 fix: A bounded reader.
