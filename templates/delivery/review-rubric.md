@@ -52,6 +52,14 @@ The §2 total grades quality inside the Standards axis; it never offsets a §1a 
 
 **Verdict:** Spec <PASS | REJECT (§1a list)> · Standards <PASS | FIX (list) | REJECT (§1b list)>, reported apart; ACCEPT only when both pass and the §2 total is ≥ 80 (slice, project)
 
+Commit: <candidate SHA>
+
+Base: <origin/BASE tip at review>
+
+Ticket revision: <approved ticket SHA256 from origin/BASE>
+
+Verdict: <accept|reject>
+
 ## 3. Extra checks by change type
 | Type | Extra checks |
 |---|---|

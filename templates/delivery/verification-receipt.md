@@ -22,6 +22,8 @@ builds harness/cmd/orq and writes its own recibo.md.
 - **PR:** <number or URL: filled by the Orchestrator on the host>
 - **Verified by:** <builder model> · **Date and time:** <YYYY-MM-DD HH:MM TZ>
 - **Verification skill:** `.agents/skills/verify-<product>/SKILL.md` at `<sha>` · features driven: <list from its feature map, or "none: fix without a skill, commands below">
+- **Verify command:** `<repository CI entry point, e.g. make ci>`
+- **Mode:** <trusted-local | isolated>
 - **Environment:** <OS, runtime versions, store version, ports, clean data dir or seed name>
 - **Builder brief:** sha256 `<sha256 of the brief the builder was started with: filled by the Orchestrator on the host>`
 - **Complexity and duplication** (limits from `CONSTRAINTS.md`): <each changed function within limits | FAIL: function, value, limit | no limit set>. A function over a limit fails this receipt.

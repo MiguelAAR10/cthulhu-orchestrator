@@ -97,7 +97,7 @@ Record the headline hours, the red-on-parent check, the three looks and the repa
 
 ## 7. Frozen until a real product needs them
 - G0–G7 hardening;
-- `orq plan`, `orq2 dispatch` and worker zones: the proven path is `plan.md` read as text plus one builder per front (a worktree, or `orq2 builder run` for agy), started by the Orchestrator;
+- `orq slice` (including `harness/internal/slice`), `orq plan`, `orq2 dispatch` and worker zones: the proven path is `plan.md` read as text plus one builder per front (a worktree, or `orq2 builder run` for agy), started by the Orchestrator;
 - branches `v2/g5-memoria`, `v2/panel`, `v2/tui`, `v2/memoria`, `v2/locks`;
 - the `harness/internal/perfil/catalogo.json` skill catalog;
 - the D1–D41 roadmap;
