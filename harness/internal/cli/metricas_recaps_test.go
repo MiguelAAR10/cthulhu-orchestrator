@@ -50,7 +50,7 @@ func newRecapFixture(t *testing.T, mergeDate string, editApproval, editMerge fun
 	name := "tickets/01-metrics.md"
 	writeRecapFixtureFile(t, root, name, draft)
 	recapCommit(t, root, recapApprovedAt, "draft ticket")
-	approved := strings.TrimSuffix(draft, "draft\n") + "approved\nApproved by: Miguel, 2026-12-01\nApproved revision: " + ticket.Revision(draft) + "\n"
+	approved := approveRecapTicket(draft)
 	if editApproval != nil {
 		approved = editApproval(approved)
 	}
@@ -66,6 +66,10 @@ func newRecapFixture(t *testing.T, mergeDate string, editApproval, editMerge fun
 	recapDate(t, mergeDate)
 	gitT(t, root, "merge", "-q", "--no-ff", "-m", "merge delivery", "delivery")
 	return recapFixture{root, start, gitT(t, root, "rev-parse", "HEAD"), head}
+}
+
+func approveRecapTicket(draft string) string {
+	return strings.TrimSuffix(draft, "draft\n") + "approved\nApproved by: Miguel, 2026-12-01\nApproved revision: " + ticket.Revision(draft) + "\n"
 }
 
 func recapDate(t *testing.T, date string) {
@@ -134,7 +138,7 @@ func TestRecapFolderOrderAndRows(t *testing.T) {
 	first := f
 	gitT(t, f.root, "checkout", "-qb", "second-delivery")
 	secondDraft := strings.ReplaceAll(draftRecapTicket, "Ticket 01", "Ticket 00")
-	secondApproved := strings.TrimSuffix(secondDraft, "draft\n") + "approved\nApproved by: Miguel, 2026-12-01\nApproved revision: " + ticket.Revision(secondDraft) + "\n"
+	secondApproved := approveRecapTicket(secondDraft)
 	writeRecapFixtureFile(t, f.root, "tickets/00-other.md", secondApproved)
 	first.approved = recapCommit(t, f.root, recapApprovedAt, "approve second ticket")
 	writeRecapFixtureFile(t, f.root, "other.txt", "second delivery\n")
@@ -192,8 +196,14 @@ func TestRecapRequiresBothOwnerTimeRows(t *testing.T) {
 
 func TestRecapMissingMetricsTable(t *testing.T) {
 	f := newRecapFixture(t, recapMergedAt, nil, nil)
-	writeRecapFixtureFile(t, f.root, recapFile, strings.Replace(f.table("2.2", "head "+f.head), "## Metrics for this slice", "## Results", 1))
-	assertRecapRefused(t, "blank row: metrics table")
+	body := f.table("2.2", "head "+f.head)
+	for _, missing := range []string{
+		strings.Replace(body, "## Metrics for this slice", "## Results", 1),
+		"~~~md\n" + body + "~~~\n",
+	} {
+		writeRecapFixtureFile(t, f.root, recapFile, missing)
+		assertRecapRefused(t, "blank row: metrics table")
+	}
 }
 
 func TestRecapHoursMismatch(t *testing.T) {
@@ -212,6 +222,15 @@ func TestRecapNegativeHours(t *testing.T) {
 	f := newRecapFixture(t, "2026-12-01T09:59:59Z", nil, nil)
 	f.write(t, "0.0")
 	assertRecapRefused(t, "hours mismatch: written 0.0, git -0.0")
+}
+
+func TestRecapZeroHours(t *testing.T) {
+	f := newRecapFixture(t, recapApprovedAt, nil, nil)
+	f.write(t, "0.0")
+	out, errs, code := run(t, "metrics")
+	if code != 0 || !strings.Contains(out, "01 · hours aprobado→merge (git) · 0.0\n") {
+		t.Fatalf("zero duration refused, exit %d\n%s%s", code, out, errs)
+	}
 }
 
 func TestRecapUnknownCommitRefused(t *testing.T) {
@@ -240,6 +259,25 @@ func TestRecapApprovedCommitIsTheStatusChange(t *testing.T) {
 	f.approved = recapCommit(t, f.root, recapApprovedAt, "touch ticket after approval")
 	f.write(t, "9.9")
 	assertRecapRefused(t, "not the approved commit of ticket 01")
+}
+
+func TestRecapApprovesNewRevision(t *testing.T) {
+	f := newRecapFixture(t, recapMergedAt, nil, nil)
+	newDraft := strings.Replace(draftRecapTicket, "delivery's cost", "delivery's measured cost", 1)
+	writeRecapFixtureFile(t, f.root, "tickets/01-metrics.md", approveRecapTicket(newDraft))
+	f.approved = recapCommit(t, f.root, recapApprovedAt, "approve revised ticket")
+	gitT(t, f.root, "checkout", "-qb", "revised-delivery")
+	writeRecapFixtureFile(t, f.root, "another.txt", "another change\n")
+	f.head = recapCommit(t, f.root, recapApprovedAt, "deliver revised ticket")
+	gitT(t, f.root, "checkout", "-q", "main")
+	recapDate(t, recapMergedAt)
+	gitT(t, f.root, "merge", "-q", "--no-ff", "-m", "merge revised ticket", "revised-delivery")
+	f.merge = gitT(t, f.root, "rev-parse", "HEAD")
+	f.write(t, "2.2")
+	out, errs, code := run(t, "metrics")
+	if code != 0 || !strings.Contains(out, "01 · hours aprobado→merge (git) · 2.2\n") {
+		t.Fatalf("new approval refused, exit %d\n%s%s", code, out, errs)
+	}
 }
 
 func TestRecapRequiresReadyApproval(t *testing.T) {
@@ -383,6 +421,21 @@ func TestRecapSizeLimit(t *testing.T) {
 	f := newRecapFixture(t, recapMergedAt, nil, nil)
 	writeRecapFixtureFile(t, f.root, recapFile, f.table("2.2", "head "+f.head)+strings.Repeat("x", 1<<20))
 	assertRecapRefused(t, "recap exceeds 1 MiB")
+}
+
+func TestRecapFileCountLimit(t *testing.T) {
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	root := repoCLI(t)
+	for i := 0; i < 1025; i++ {
+		writeRecapFixtureFile(t, root, fmt.Sprintf("docs/deliveries/%04d/recap-slice.md", i), "")
+	}
+	out, errs, code := run(t, "metrics")
+	if code != 1 || !strings.HasPrefix(out, "recaps: 1025 ") ||
+		strings.Count(errs, ": blank row: metrics table\n") != 1024 ||
+		strings.Contains(errs, "deliveries/1024/recap-slice.md") ||
+		!strings.Contains(errs, "more than 1024 recap files") {
+		t.Fatalf("file limit not enforced, exit %d with %d refusals", code, strings.Count(errs, "refused "))
+	}
 }
 
 func TestRecapRejectsPathsOutsideProject(t *testing.T) {
