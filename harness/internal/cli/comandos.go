@@ -24,6 +24,7 @@ var comandos = map[string][]string{
 	"vida":     {"registrar", "cerrar", "ver", "arranque", "vigilar"},
 	"builder":  {"run", "perfil"}, // orq2 only
 	"deliver":  nil,               // orq2 only
+	"run":      {"list", "cancel", "answer"},
 	"skill":    {"eval", "notas", "comparar", "atena", "orquestador", "planificador", "astra", "scout", "worker", "verificador"},
 }
 

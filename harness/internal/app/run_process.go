@@ -1,0 +1,446 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"orq/internal/sandbox"
+	"orq/internal/sysinfo"
+)
+
+const (
+	runTermGrace    = 120 * time.Millisecond
+	runCleanupLimit = 800 * time.Millisecond
+	runPoll         = 15 * time.Millisecond
+	runScopeLimit   = 600 * time.Millisecond
+)
+
+func subreaper() error {
+	const prSetChildSubreaper = 36
+	_, _, err := syscall.Syscall6(syscall.SYS_PRCTL, prSetChildSubreaper, 1, 0, 0, 0, 0)
+	if err != 0 {
+		return err
+	}
+	return nil
+}
+
+func (s runStore) command(ctx context.Context, spec RunSpec) (*exec.Cmd, error) {
+	if !spec.Box {
+		cmd := exec.Command(spec.Command[0], spec.Command[1:]...)
+		return cmd, cmd.Err
+	}
+	tickets := filepath.Join(s.root, "tickets")
+	if _, err := os.Stat(tickets); os.IsNotExist(err) {
+		tickets = ""
+	} else if err != nil {
+		return nil, err
+	}
+	box, args, err := sandbox.Builder(spec.Worktree, tickets, spec.Command)
+	if err != nil {
+		return nil, err
+	}
+	return sandbox.Command(ctx, box, args...)
+}
+
+func scopeName(op string) string { return "orq-run-" + op + ".scope" }
+
+func systemdScopeAvailable() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), runScopeLimit)
+	defer cancel()
+	return exec.CommandContext(ctx, "systemd-run", "--user", "--scope", "--quiet", "--", "/usr/bin/true").Run() == nil
+}
+
+func (a *activeRun) startHeld(target *exec.Cmd, stdin io.Reader, scope bool) (*os.File, error) {
+	if scope {
+		if gate, err := a.startInScope(target, stdin); err == nil {
+			return gate, nil
+		}
+	}
+	return a.startShell(target, stdin, "")
+}
+
+func (a *activeRun) startInScope(target *exec.Cmd, stdin io.Reader) (*os.File, error) {
+	name := scopeName(a.start.Op)
+	gate, err := a.startShell(target, stdin, name)
+	if err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(runScopeLimit)
+	for time.Now().Before(deadline) && sysinfo.Vivo(a.agent) {
+		path := sysinfo.Cgroup(a.agent.PID)
+		if filepath.Base(path) == name {
+			a.scope = path
+			return gate, nil
+		}
+		time.Sleep(runPoll)
+	}
+	_ = gate.Close()
+	_ = a.cmd.Process.Kill()
+	_ = a.cmd.Wait()
+	if err := a.log.Truncate(0); err != nil {
+		return nil, err
+	}
+	if _, err := a.log.Seek(0, 0); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("transient scope did not start")
+}
+
+func (a *activeRun) startShell(target *exec.Cmd, stdin io.Reader, scope string) (*os.File, error) {
+	// exec preserves the PID and start time. EOF leaves the launch unperformed
+	// if the supervisor dies before it finishes writing the admission records.
+	args := []string{"/bin/sh", "-c", `IFS= read -r start <&3 || exit 1; exec 3<&-; exec "$@"`, "orq-run"}
+	if scope != "" {
+		args = append([]string{"systemd-run", "--user", "--scope", "--quiet", "--unit", scope, "--"}, args...)
+	}
+	if target.Env != nil {
+		args = append(args, "/usr/bin/env", "-i")
+		args = append(args, target.Env...)
+	}
+	args = append(args, target.Path)
+	args = append(args, target.Args[1:]...)
+
+	read, gate, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	defer read.Close()
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = a.spec.Worktree, stdin, a.log, a.log
+	cmd.ExtraFiles = []*os.File{read}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		_ = gate.Close()
+		return nil, err
+	}
+	id, err := sysinfo.Identidad(cmd.Process.Pid)
+	if err != nil {
+		_ = gate.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, err
+	}
+	a.cmd, a.agent = cmd, id
+	return gate, nil
+}
+
+func (s runStore) supervise(a *activeRun, signals <-chan os.Signal) (int, error) {
+	wait := make(chan error, 1)
+	go func() { wait <- a.cmd.Wait() }()
+	forced := false
+	var completed error
+loop:
+	for {
+		select {
+		case completed = <-wait:
+			break loop
+		case sig := <-signals:
+			if sig == syscall.SIGHUP {
+				continue
+			}
+			forced = true
+			stopErr := stopRunTree(a.supervisor, a.scope, sig.(syscall.Signal))
+			select {
+			case completed = <-wait:
+			case <-time.After(runPoll):
+				_ = sysinfo.Senalar(a.agent, syscall.SIGKILL)
+				completed = <-wait
+			}
+			if stopErr != nil {
+				completed = errors.Join(completed, stopErr)
+			}
+			break loop
+		}
+	}
+	cleanupErr := stopRunTree(a.supervisor, a.scope, syscall.SIGKILL)
+	reapRunChildren()
+	ps, err := sysinfo.ListProcs()
+	var holders []sysinfo.Proc
+	if err == nil {
+		holders, err = runHolders(ps, a.spec.Worktree, a.scope)
+	}
+	cleanupErr = errors.Join(cleanupErr, err)
+	if len(holders) > 0 {
+		cleanupErr = errors.Join(cleanupErr, refused("holders", describeHolders(holders)))
+	}
+	return s.finish(a, completed, cleanupErr, forced)
+}
+
+func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool) (int, error) {
+	code := 0
+	end := runEvent(a.start, "fin", "ok")
+	end.Datos = map[string]any{"ticket": a.spec.Ticket}
+	mode, quota := readRunLog(a.log, a.logOffset)
+	end.Datos["sandbox_observed"], end.Datos["approval_observed"] = mode.sandbox, mode.approval
+	if quota != "" {
+		end.Datos["error_class"] = quota
+	}
+	var exit *exec.ExitError
+	if errors.As(completed, &exit) {
+		status := exit.Sys().(syscall.WaitStatus)
+		code = status.ExitStatus()
+		if status.Signaled() {
+			code = 128 + int(status.Signal())
+			end.Datos["signal"] = int(status.Signal())
+		}
+	} else if completed != nil {
+		code = 1
+	}
+	if _, signaled := end.Datos["signal"]; !signaled {
+		end.Datos["exit_code"] = code
+	}
+
+	if code != 0 || forced || cleanupErr != nil {
+		end.Resultado = "fallo"
+	}
+	if cleanupErr != nil {
+		end.Detalle = cleanupErr.Error()
+	}
+	if code == 75 && cleanupErr == nil && !forced && a.spec.Role == "build" {
+		if path, kind := runQuestion(a.spec.Worktree, a.contract, a.question); kind != "" {
+			end.Resultado = "question"
+			end.Datos["question"], end.Datos["kind"] = path, kind
+		}
+	}
+	unlock, err := s.life.Bloquear()
+	if err != nil {
+		return code, err
+	}
+	defer unlock()
+	if err := s.noteUnlessRecorded(end); err != nil {
+		return code, err
+	}
+	return code, s.closeRunLife(a.start.Op)
+}
+
+func reapRunChildren() {
+	for {
+		n, err := syscall.Wait4(-1, nil, syscall.WNOHANG, nil)
+		if err != nil || n <= 0 {
+			return
+		}
+	}
+}
+
+func stopRunTree(root sysinfo.ProcesoID, scope string, first syscall.Signal) error {
+	known := make(map[sysinfo.ProcesoID]struct{})
+	var freezeErr error
+	if root.PID != os.Getpid() {
+		// With no subreaper left, preserve parentage until every known process
+		// has stopped forking. Killing a parent first would lose its new children.
+		freezeErr = freezeRunTree(root, scope, known)
+		for id := range known {
+			_ = sysinfo.Senalar(id, syscall.SIGKILL)
+		}
+		first = syscall.SIGKILL
+	}
+	started := time.Now()
+	empty := false
+	for {
+		ps, err := sysinfo.ListProcs()
+		if err != nil {
+			return err
+		}
+		owned, scopeErr := runTree(ps, root, scope, known)
+		if len(owned) == 0 && empty {
+			return errors.Join(freezeErr, scopeErr)
+		}
+		empty = len(owned) == 0
+		elapsed := time.Since(started)
+		sig := first
+		if elapsed >= runTermGrace {
+			sig = syscall.SIGKILL
+		}
+		for _, id := range owned {
+			if _, seen := known[id]; !seen || sig == syscall.SIGKILL {
+				_ = sysinfo.Senalar(id, sig)
+			}
+			known[id] = struct{}{}
+		}
+		if elapsed >= runCleanupLimit {
+			return fmt.Errorf("could not stop %d owned processes", len(owned))
+		}
+		time.Sleep(runPoll)
+	}
+}
+
+func freezeRunTree(root sysinfo.ProcesoID, scope string, known map[sysinfo.ProcesoID]struct{}) error {
+	deadline := time.Now().Add(runCleanupLimit)
+	for {
+		ps, err := sysinfo.ListProcs()
+		if err != nil {
+			return err
+		}
+		owned, scopeErr := runTree(ps, root, scope, known)
+		stopped := make(map[sysinfo.ProcesoID]bool)
+		for _, p := range ps {
+			if p.State == "T" || p.State == "t" {
+				stopped[sysinfo.ProcesoID{PID: p.PID, Starttime: p.Starttime}] = true
+			}
+		}
+		allStopped := true
+		for _, id := range owned {
+			known[id] = struct{}{}
+			if !stopped[id] {
+				allStopped = false
+				_ = sysinfo.Senalar(id, syscall.SIGSTOP)
+			}
+		}
+		if allStopped {
+			return scopeErr
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("could not freeze the process tree for pid %d", root.PID)
+		}
+		time.Sleep(runPoll)
+	}
+}
+
+func runTree(ps []sysinfo.Proc, root sysinfo.ProcesoID, scope string, known map[sysinfo.ProcesoID]struct{}) ([]sysinfo.ProcesoID, error) {
+	wanted := make(map[int]bool)
+	for id := range known {
+		if sysinfo.Vivo(id) {
+			wanted[id.PID] = true
+			for _, p := range sysinfo.Descendientes(ps, id.PID) {
+				wanted[p.PID] = true
+			}
+		}
+	}
+	if sysinfo.Vivo(root) {
+		if root.PID != os.Getpid() {
+			wanted[root.PID] = true
+		}
+		for _, p := range sysinfo.Descendientes(ps, root.PID) {
+			wanted[p.PID] = true
+		}
+	}
+	var scopeErr error
+	if scope != "" {
+		var members []int
+		members, scopeErr = sysinfo.MiembrosCgroup(scope)
+		for _, pid := range members {
+			wanted[pid] = true
+		}
+	}
+	var ids []sysinfo.ProcesoID
+	for _, p := range ps {
+		if !wanted[p.PID] || p.PID == os.Getpid() {
+			continue
+		}
+		id := sysinfo.ProcesoID{PID: p.PID, Starttime: p.Starttime}
+		if sysinfo.Vivo(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, scopeErr
+}
+
+func runHolders(ps []sysinfo.Proc, dir, scope string) ([]sysinfo.Proc, error) {
+	if !filepath.IsAbs(dir) {
+		return nil, fmt.Errorf("invalid recorded worktree %q", dir)
+	}
+	holders := sysinfo.Retienen(ps, dir)
+	if scope == "" {
+		return holders, nil
+	}
+	pids, err := sysinfo.MiembrosCgroup(scope)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[int]bool)
+	for _, p := range holders {
+		seen[p.PID] = true
+	}
+	members := make(map[int]bool)
+	for _, pid := range pids {
+		members[pid] = true
+	}
+	for _, p := range ps {
+		if !seen[p.PID] && members[p.PID] && sysinfo.Vivo(sysinfo.ProcesoID{PID: p.PID, Starttime: p.Starttime}) {
+			holders = append(holders, p)
+		}
+	}
+	return holders, nil
+}
+
+func describeHolders(holders []sysinfo.Proc) string {
+	names := make([]string, 0, len(holders))
+	for _, p := range holders {
+		names = append(names, fmt.Sprintf("%d %s", p.PID, p.Comm))
+	}
+	return strings.Join(names, ", ")
+}
+
+func CancelRun(op string) (string, error) {
+	s, err := openRunStore()
+	if err != nil {
+		return "", err
+	}
+	runs, err := s.readRuns()
+	if err != nil {
+		return "", err
+	}
+	r, err := namedRun(runs, op)
+	if err != nil {
+		return "", err
+	}
+	if r.end != nil && !sysinfo.Vivo(r.agent()) {
+		return "already ended " + op, nil
+	}
+	if err := s.stopRecorded(r); err != nil {
+		return "", err
+	}
+
+	dir := dataString(r.start, "worktree")
+	ps, err := sysinfo.ListProcs()
+	if err != nil {
+		return "", err
+	}
+	holders, err := runHolders(ps, dir, r.scope())
+	if err != nil {
+		return "", err
+	}
+	if len(holders) > 0 {
+		return "", refused("holders", describeHolders(holders))
+	}
+	return fmt.Sprintf("cancelled %s: 0 processes hold %s", op, dir), nil
+}
+
+func (s runStore) stopRecorded(r recordedRun) error {
+	sup := r.supervisor()
+	if sysinfo.Vivo(sup) {
+		if err := sysinfo.Senalar(sup, syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			return err
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) && sysinfo.Vivo(sup) {
+			runs, err := s.readRuns()
+			if err != nil {
+				return err
+			}
+			current, err := namedRun(runs, r.start.Op)
+			if err != nil {
+				return err
+			}
+			if current.end != nil {
+				return nil
+			}
+			time.Sleep(runPoll)
+		}
+		if sysinfo.Vivo(sup) {
+			return refused("supervisor", "cleanup is still in progress for "+r.start.Op)
+		}
+	}
+	if agent := r.agent(); sysinfo.Vivo(agent) {
+		return stopRunTree(agent, r.scope(), syscall.SIGTERM)
+	}
+	return nil
+}

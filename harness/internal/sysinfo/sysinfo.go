@@ -2,7 +2,6 @@
 package sysinfo
 
 import (
-	"bytes"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,8 +22,9 @@ func FreeGB(path string) (float64, error) {
 
 // Proc es lo mínimo que el gate necesita de un proceso.
 type Proc struct {
-	PID, PPID int
-	Comm, Cwd string
+	PID, PPID        int
+	Starttime        uint64
+	Comm, Cwd, State string
 }
 
 // ListProcs lee /proc. Los procesos ilegibles se omiten.
@@ -44,7 +44,12 @@ func ListProcs() ([]Proc, error) {
 			continue
 		}
 		p := Proc{PID: pid, Comm: strings.TrimSpace(string(c))}
-		p.PPID, _ = parentPID(pid)
+		fields, err := statFields(pid)
+		if err == nil && len(fields) > 19 {
+			p.State = fields[0]
+			p.PPID, _ = strconv.Atoi(fields[1])
+			p.Starttime, _ = strconv.ParseUint(fields[19], 10, 64)
+		}
 		p.Cwd, _ = os.Readlink(filepath.Join("/proc", e.Name(), "cwd"))
 		out = append(out, p)
 	}
@@ -70,24 +75,6 @@ func Workers(procs []Proc, names []string, isWorker func(cwd string) bool) []Pro
 		}
 	}
 	return out
-}
-
-func parentPID(pid int) (int, bool) {
-	raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
-	if err != nil {
-		return 0, false
-	}
-	// El comm va entre paréntesis y puede tener espacios: cortar tras el último ')'.
-	i := bytes.LastIndexByte(raw, ')')
-	if i < 0 {
-		return 0, false
-	}
-	fields := strings.Fields(string(raw[i+1:]))
-	if len(fields) < 2 {
-		return 0, false
-	}
-	p, err := strconv.Atoi(fields[1])
-	return p, err == nil
 }
 
 // DirSizeBytes suma archivos regulares sin seguir symlinks y cuenta hardlinks una vez.
@@ -166,7 +153,7 @@ func Usan(procs []Proc, dir string) []Proc {
 		if p.PID == os.Getpid() || p.Cwd == "" {
 			continue
 		}
-		if c := filepath.Clean(p.Cwd); c == dir || strings.HasPrefix(c, dir+string(filepath.Separator)) {
+		if dentro(p.Cwd, dir) {
 			out = append(out, p)
 		}
 	}
