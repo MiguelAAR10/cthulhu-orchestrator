@@ -133,7 +133,8 @@ func assertRecapRefused(t *testing.T, want string) {
 
 func TestRecapFolderOrderAndRows(t *testing.T) {
 	f := newRecapFixture(t, recapMergedAt, nil, nil)
-	f.write(t, "2.1")
+	body := strings.Replace(f.table("2.1", "head "+f.head), "| Owner interventions | 2 | log |", "| Owner interventions | 2 |", 1)
+	writeRecapFixtureFile(t, f.root, recapFile, body)
 	// Have the wider delivery sort first by folder, even when the second has fewer hours.
 	first := f
 	gitT(t, f.root, "checkout", "-qb", "second-delivery")
@@ -208,7 +209,7 @@ func TestRecapMissingMetricsTable(t *testing.T) {
 
 func TestRecapHoursMismatch(t *testing.T) {
 	f := newRecapFixture(t, recapMergedAt, nil, nil)
-	for _, written := range []string{"2.09999", "2.30001", "9.9", "NaN", "unknown"} {
+	for _, written := range []string{"2.09999", "2.30001", "9.9", "NaN", "unknown", "123456789012345678901"} {
 		f.write(t, written)
 		assertRecapRefused(t, "hours mismatch: written "+written+", git 2.2")
 	}
@@ -226,11 +227,15 @@ func TestRecapNegativeHours(t *testing.T) {
 
 func TestRecapZeroHours(t *testing.T) {
 	f := newRecapFixture(t, recapApprovedAt, nil, nil)
-	f.write(t, "0.0")
-	out, errs, code := run(t, "metrics")
-	if code != 0 || !strings.Contains(out, "01 · hours aprobado→merge (git) · 0.0\n") {
-		t.Fatalf("zero duration refused, exit %d\n%s%s", code, out, errs)
+	for _, written := range []string{"0.0", "-0.1", "0.1" + strings.Repeat("0", 2000)} {
+		f.write(t, written)
+		out, errs, code := run(t, "metrics")
+		if code != 0 || !strings.Contains(out, "01 · hours aprobado→merge (git) · 0.0\n") {
+			t.Fatalf("zero duration refused, exit %d\n%s%s", code, out, errs)
+		}
 	}
+	f.write(t, "-0.100001")
+	assertRecapRefused(t, "hours mismatch: written -0.100001, git 0.0")
 }
 
 func TestRecapUnknownCommitRefused(t *testing.T) {
@@ -277,6 +282,50 @@ func TestRecapApprovesNewRevision(t *testing.T) {
 	out, errs, code := run(t, "metrics")
 	if code != 0 || !strings.Contains(out, "01 · hours aprobado→merge (git) · 2.2\n") {
 		t.Fatalf("new approval refused, exit %d\n%s%s", code, out, errs)
+	}
+}
+
+func TestRecapApprovalInRootCommit(t *testing.T) {
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	root := repoCLI(t)
+	gitT(t, root, "checkout", "-q", "--orphan", "approved-root")
+	writeRecapFixtureFile(t, root, "tickets/01-metrics.md", approveRecapTicket(draftRecapTicket))
+	approved := recapCommit(t, root, recapApprovedAt, "start with approved ticket")
+	gitT(t, root, "checkout", "-qb", "from-root")
+	writeRecapFixtureFile(t, root, "feature.txt", "delivery\n")
+	head := recapCommit(t, root, recapApprovedAt, "deliver from root")
+	gitT(t, root, "checkout", "-q", "approved-root")
+	recapDate(t, recapMergedAt)
+	gitT(t, root, "merge", "-q", "--no-ff", "-m", "merge root delivery", "from-root")
+	f := recapFixture{root, approved, gitT(t, root, "rev-parse", "HEAD"), head}
+	f.write(t, "2.2")
+	out, errs, code := run(t, "metrics")
+	if code != 0 || !strings.Contains(out, "01 · hours aprobado→merge (git) · 2.2\n") {
+		t.Fatalf("root approval refused, exit %d\n%s%s", code, out, errs)
+	}
+}
+
+func TestRecapApprovalRequiresReadableHistory(t *testing.T) {
+	f := newRecapFixture(t, recapMergedAt, nil, nil)
+	parent := gitT(t, f.root, "rev-parse", f.approved+"^")
+	f.write(t, "2.2")
+	bin := t.TempDir()
+	const script = `#!/bin/sh
+case " $* " in *"$TEST_RECAP_GIT_FAILURE"*) exit 1 ;; esac
+PATH=${PATH#*:}
+exec git "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, fail := range []string{
+		"cat-file blob " + f.approved + ":tickets/01-metrics.md",
+		"log -1 --format=%P",
+		"cat-file blob " + parent + ":tickets/01-metrics.md",
+	} {
+		t.Setenv("TEST_RECAP_GIT_FAILURE", fail)
+		assertRecapRefused(t, "not the approved commit of ticket 01")
 	}
 }
 
