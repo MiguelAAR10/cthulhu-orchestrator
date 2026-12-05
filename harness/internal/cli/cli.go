@@ -299,8 +299,7 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 		fmt.Fprint(stderr, uso())
 		return 1
 	default:
-		fmt.Fprint(stderr, uso())
-		return 1
+		return deliverCommands{}.Run(args, stdout, stderr)
 	}
 }
 
