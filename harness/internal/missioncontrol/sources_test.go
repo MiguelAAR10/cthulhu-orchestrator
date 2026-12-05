@@ -77,11 +77,14 @@ func TestV1StatesAreDrawn(t *testing.T) {
 	view := panel.ViewV1{Workstreams: panel.Sourced[[]panel.WorkstreamV1]{Value: []panel.WorkstreamV1{}}}
 	for i, state := range states {
 		branch := "side/" + string(rune('a'+i))
+		if state == "verifying" {
+			branch = "feat/02-mission-control-tui"
+		}
 		ws := panel.WorkstreamV1{
 			ID:        panel.Sourced[string]{Value: "refs/heads/" + branch},
 			Branch:    panel.Sourced[*string]{Value: strPtr(branch)},
 			Name:      panel.Sourced[*string]{Value: strPtr(branch)},
-			OwnerRole: panel.Sourced[*string]{Value: strPtr("build")},
+			OwnerRole: panel.Sourced[*string]{Value: strPtr("build"), Source: ".orq/diario.jsonl#op=fixture"},
 			State:     panel.Sourced[*string]{Source: ".orq/diario.jsonl#op=fixture (no end event)"},
 		}
 		if state != "" {
@@ -99,5 +102,29 @@ func TestV1StatesAreDrawn(t *testing.T) {
 		if !strings.Contains(frame, want) {
 			t.Errorf("missing %q in frame", want)
 		}
+	}
+	for _, pattern := range []string{`approveTicket`, `answerQuestion`, `side/b .*question`, `feat/02-mission-control-tui .*verifying`} {
+		if got := len(regexp.MustCompile(pattern).FindAllString(frame, -1)); got != 1 {
+			t.Errorf("pattern %q occurs %d times, want 1", pattern, got)
+		}
+	}
+}
+
+func TestStaleEvidenceDoesNotInventATip(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	for _, source := range []string{
+		"refs/heads/side/old",
+		"unrecorded = fedcba9876543210fedcba9876543210fedcba98",
+		"refs/heads/side/old = deadbeef",
+		"refs/heads/side/old = NotHexNotHexNotHexNotHexNotHexNotHex1234",
+	} {
+		t.Run(source, func(t *testing.T) {
+			ev := v1Evidence(strPtr(sha), "01/receipt-01234567.md", "stale", source)
+			view := panel.ViewV1{Evidence: panel.Sourced[[]panel.EvidenceV1]{Value: []panel.EvidenceV1{ev}}}
+			frame := stripANSI(missioncontrol.New(view, 80, 24).View())
+			if !strings.Contains(frame, "[!] stale") || strings.Contains(frame, "[!] stale · tip") {
+				t.Errorf("stale receipt should alert without inventing a tip:\n%s", frame)
+			}
+		})
 	}
 }
