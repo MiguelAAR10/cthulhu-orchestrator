@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,13 +12,14 @@ import (
 	"strings"
 	"time"
 
+	"orq/internal/config"
 	"orq/internal/diario"
 	"orq/internal/gitx"
 	"orq/internal/plan"
 	"orq/internal/slice"
+	"orq/internal/sysinfo"
 	"orq/internal/terminal"
 	"orq/internal/terminal/herdr"
-	"orq/internal/ticket"
 	"orq/internal/vida"
 )
 
@@ -36,7 +38,10 @@ const (
 // Snapshot reads the Mission Control view for the supplied project root. Each call
 // reads current sources once. Missing or unreadable sources leave nullable values.
 func Snapshot(root string) (ViewV1, error) {
-	return snapshot(root, "/proc/meminfo", vidaRecordsDir(), herdr.Nuevo().Paneles)
+	return snapshotFrom(root, snapshotSources{
+		meminfo: "/proc/meminfo", vivos: vidaRecordsDir(), panes: herdr.Nuevo().Paneles,
+		evidence: evidenceRoot(), owner: readOwner, alive: sysinfo.Vivo,
+	})
 }
 
 // Keep the path in sync with app.RaizVida, which lives above panel in the import layers.
@@ -54,7 +59,14 @@ func vidaRecordsDir() string {
 	return filepath.Join(home, ".local", "state", "cthulhu", vida.DirVivos)
 }
 
-func snapshot(root, meminfo, vivos string, panes func(context.Context) ([]terminal.PanelEstado, error)) (ViewV1, error) {
+type snapshotSources struct {
+	meminfo, vivos, evidence string
+	panes                    func(context.Context) ([]terminal.PanelEstado, error)
+	owner                    func(string) (string, error)
+	alive                    func(sysinfo.ProcesoID) bool
+}
+
+func snapshotFrom(root string, sources snapshotSources) (ViewV1, error) {
 	if root == "" {
 		return ViewV1{}, fmt.Errorf("panel: project root is empty")
 	}
@@ -69,9 +81,11 @@ func snapshot(root, meminfo, vivos string, panes func(context.Context) ([]termin
 	if !info.IsDir() {
 		return ViewV1{}, fmt.Errorf("panel: %s is not a directory", root)
 	}
-	orq := filepath.Join(root, ".orq")
+	projectConfig := config.RutaProyecto(root)
+	orq := filepath.Dir(projectConfig)
+	orqInfo, orqErr := os.Lstat(orq)
 	// An absent or symlinked .orq has no project state.
-	if !directorio(orq) {
+	if orqErr != nil || !orqInfo.IsDir() {
 		orq = ""
 	}
 	logPath := func(name string) string {
@@ -86,17 +100,28 @@ func snapshot(root, meminfo, vivos string, panes func(context.Context) ([]termin
 	plans := readObjects[plan.Plan](logPath("planes"), ".json")
 	events := readLog[diario.Evento](logPath("diario.jsonl"), MaxEventosLeer)
 	receipts := readLog[slice.Recibo](logPath("recibos.jsonl"), MaxRegistros)
-	paths := checkedOutBranches(root)
+	product := readProduct(logPath("PROYECTO.md"))
+	blockedProjectConfig := orq == "" && !os.IsNotExist(orqErr)
+	tickets := readTickets(root, logPath(filepath.Base(projectConfig)), blockedProjectConfig, sources.owner)
+	runs := readRuns(events)
+	paths, heads := readGitSources(root)
+	evidence := readDeliveryEvidence(sources.evidence, product.Name.Value, heads, runs)
+	fronts := runWorkstreams(paths, heads, runs, tickets, evidence, sources.alive)
+	legacyPaths := slices.DeleteFunc(slices.Clone(paths), func(branch string) bool { return runs[branch] != nil })
+	workstreams := buildWorkstreams(open, legacyPaths, events)
+	if len(fronts) > 0 {
+		workstreams = withV1Rows(fronts, journalSource+" + "+worktreeSource, workstreams)
+	}
 
 	return ViewV1{
 		SchemaVersion: 1,
-		Product:       readProduct(logPath("PROYECTO.md")),
+		Product:       product,
 		Priorities:    sourced[[]string](nil, unrecorded),
-		Backlog:       buildBacklog(root, open, closed, plans),
-		Workstreams:   buildWorkstreams(open, paths, events),
-		Decisions:     buildDecisions(open),
-		Evidence:      buildEvidence(receipts, open),
-		Resources:     readResources(meminfo, vivos, panes),
+		Backlog:       buildBacklog(tickets, open, closed, plans),
+		Workstreams:   workstreams,
+		Decisions:     withV1Rows(ownerDecisions(tickets, runs), ticketSource+"#Status + "+journalSource, buildDecisions(open)),
+		Evidence:      withV1Rows(evidence.rows, evidence.directorySource("*")+"/receipt-*.md", buildEvidence(receipts, open)),
+		Resources:     readResources(sources.meminfo, sources.vivos, sources.panes, sources.alive),
 		Models:        readModels(logPath("config.json")),
 		Ideas:         sourced[[]string](nil, unrecorded),
 	}, nil
@@ -133,7 +158,9 @@ func readLog[T any](path string, limit int) []T {
 	out := []T{}
 	for _, line := range lines {
 		var row *T
-		if json.Unmarshal(line, &row) == nil && row != nil {
+		decoder := json.NewDecoder(bytes.NewReader(line))
+		decoder.UseNumber()
+		if json.Valid(line) && decoder.Decode(&row) == nil && row != nil {
 			out = append(out, *row)
 		}
 	}
@@ -194,7 +221,7 @@ func readModels(path string) Sourced[map[string]string] {
 	return sourced(models, ".orq/config.json#roles.*.modelo")
 }
 
-func readResources(meminfo, vivos string, panes func(context.Context) ([]terminal.PanelEstado, error)) ResourcesV1 {
+func readResources(meminfo, vivos string, panes func(context.Context) ([]terminal.PanelEstado, error), alive func(sysinfo.ProcesoID) bool) ResourcesV1 {
 	r := ResourcesV1{
 		RAMFreeBytes:  sourced[*uint64](nil, "/proc/meminfo#MemFree"),
 		RAMTotalBytes: sourced[*uint64](nil, "/proc/meminfo#MemTotal"),
@@ -224,30 +251,39 @@ func readResources(meminfo, vivos string, panes func(context.Context) ([]termina
 		return r
 	}
 	r.LiveAgents.Value = []AgentV1{}
-	if len(records) == 0 {
-		return r
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	current, err := panes(ctx)
-	if err != nil {
-		r.LiveAgents.Value = nil
-		return r
-	}
-	live := map[string]bool{}
-	for _, p := range current {
-		if p.Agente != "" {
-			live[p.ID] = true
+	livePanes := map[string]bool{}
+	if slices.ContainsFunc(records, func(row object[vida.Registro]) bool { return row.value.Panel != "" }) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		current, err := panes(ctx)
+		if err != nil {
+			r.LiveAgents.Value = nil
+			return r
+		}
+		for _, p := range current {
+			if p.Agente != "" {
+				livePanes[p.ID] = true
+			}
 		}
 	}
 	for _, row := range records {
 		record := row.value
-		if record.Nombre == "" || record.Panel == "" || !live[record.Panel] {
+		if record.Nombre == "" {
+			continue
+		}
+		nameField := "#name"
+		switch {
+		case record.PID != 0 || record.Starttime != 0:
+			if record.PID <= 0 || record.Starttime == 0 || !alive(sysinfo.ProcesoID{PID: record.PID, Starttime: record.Starttime}) {
+				continue
+			}
+			nameField = "#pid"
+		case !livePanes[record.Panel]:
 			continue
 		}
 		source := "orq vida: vivos/" + row.name
 		r.LiveAgents.Value = append(r.LiveAgents.Value, AgentV1{
-			Name:     sourced(record.Nombre, source+"#name"),
+			Name:     sourced(record.Nombre, source+nameField),
 			LastSeen: timeValue(record.Visto, source+"#last_seen"),
 		})
 	}
@@ -261,16 +297,29 @@ func timeValue(ts time.Time, source string) Sourced[*string] {
 	return textValue(ts.UTC().Format(time.RFC3339Nano), source)
 }
 
-func checkedOutBranches(root string) []string {
+func readGitSources(root string) (branches []string, heads map[string]string) {
 	if info, err := os.Lstat(filepath.Join(root, ".git")); err != nil || info.Mode()&os.ModeSymlink != 0 {
-		return nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	raw, err := gitx.Principal(ctx, root, "worktree", "list", "--porcelain", "-z")
-	if err != nil || len(raw) > MaxArchivo {
-		return nil
+	if err == nil && len(raw) <= MaxArchivo {
+		branches = parseWorktreeBranches(raw)
 	}
+	raw, err = gitx.Principal(ctx, root, "for-each-ref", "--format=%(objectname) %(refname:strip=2)", "refs/heads/")
+	if err == nil && len(raw) <= MaxArchivo {
+		heads = make(map[string]string)
+		for line := range strings.SplitSeq(raw, "\n") {
+			if sha, branch, ok := strings.Cut(line, " "); ok && validHex(sha, 40) && branch != "" {
+				heads[branch] = sha
+			}
+		}
+	}
+	return branches, heads
+}
+
+func parseWorktreeBranches(raw string) []string {
 	out := []string{}
 	records := strings.Split(raw, "\x00\x00")
 	for _, record := range records[1:] {
@@ -297,7 +346,7 @@ func sliceID(nn, filename string) string {
 	return "S-" + nn
 }
 
-func buildBacklog(root string, open []object[slice.Estado], closed []slice.Registro, plans []object[plan.Plan]) BacklogV1 {
+func buildBacklog(tickets []ticketRecord, open []object[slice.Estado], closed []slice.Registro, plans []object[plan.Plan]) BacklogV1 {
 	b := BacklogV1{Items: sourced[[]BacklogItemV1](nil, ticketSource+" + "+sliceSource+" + "+closedSource+" + "+planSource)}
 	add := func(id, title, status, source string, dependencies []string, dependencySource string) {
 		b.Items.Value = append(b.Items.Value, BacklogItemV1{
@@ -308,23 +357,16 @@ func buildBacklog(root string, open []object[slice.Estado], closed []slice.Regis
 		})
 	}
 
-	paths, err := archivosAcotados(filepath.Join(root, "tickets"), ".md")
-	if open != nil || closed != nil || plans != nil || (err == nil && len(paths) == 0) {
+	if open != nil || closed != nil || plans != nil || tickets != nil {
 		b.Items.Value = []BacklogItemV1{}
 	}
-	for _, path := range paths {
-		raw, err := leerAcotado(path, MaxArchivo)
-		if err != nil {
-			continue
-		}
-		source := "tickets/" + filepath.Base(path)
-		title, ok := strings.CutPrefix(primeraLinea(string(raw)), "# ")
-		if !ok {
-			title = ""
-		}
-		status := ticket.Check(string(raw), ticket.Opciones{}).Estado
-		add(source, title, status, source, nil, unrecorded)
-		b.Items.Value[len(b.Items.Value)-1].Status.Source += "#Status"
+	for _, row := range tickets {
+		b.Items.Value = append(b.Items.Value, BacklogItemV1{
+			ID:           sourced(row.path, row.path),
+			Title:        textValue(row.title, row.path),
+			Status:       row.status,
+			Dependencies: sourced[[]string](nil, unrecorded),
+		})
 	}
 	seen := map[string]bool{}
 	for _, row := range open {

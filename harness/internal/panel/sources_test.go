@@ -3,7 +3,6 @@ package panel
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -34,13 +33,7 @@ func newSourceFixture(t *testing.T) sourceFixture {
 
 func (f sourceFixture) git(args ...string) string {
 	f.t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=Panel Test", "-c", "user.email=panel@example.test", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"}, args...)...)
-	cmd.Dir = f.root
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		f.t.Fatalf("git %v: %v: %s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
+	return fixtureGit(f.t, f.root, args...)
 }
 
 func (f sourceFixture) front(branch string) string {
@@ -434,4 +427,80 @@ func TestSnapshotNoEscribe(t *testing.T) {
 			t.Errorf("snapshot wrote under %s", root)
 		}
 	}
+}
+
+func TestRunWithIncompleteProcessIdentityNeverChecksLiveness(t *testing.T) {
+	f := newSourceFixture(t)
+	for _, part := range []struct {
+		name  string
+		pid   int
+		start uint64
+	}{
+		{"no-pid", 0, 12},
+		{"no-start", 12, 0},
+	} {
+		path := f.front(part.name)
+		writeSnapshotFixture(t, f.root, map[string]string{
+			".orq/diario.jsonl": runStart("run", "01", "build", part.name, path, part.pid, part.start),
+		})
+		view, err := snapshotFrom(f.root, snapshotSources{
+			evidence: f.evidence, owner: readOwner,
+			alive: func(sysinfo.ProcesoID) bool {
+				t.Error("incomplete process identity reached the liveness check")
+				return true
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, front := range view.Workstreams.Value {
+			if *front.Branch.Value == part.name {
+				expectPanelText(t, front.State, "", ".orq/diario.jsonl#op=run (no end event)")
+			}
+		}
+	}
+}
+
+func TestV1ReadsAtMostOneHundredReceiptsWithoutFollowingFiles(t *testing.T) {
+	f := newSourceFixture(t)
+	label := f.receipt("01", "main")
+	exam := "exam-" + f.head[:8] + ".json"
+	record := fmt.Sprintf(`{"sha":"%s","exit_code":0}`, f.head)
+	writeSnapshotFixture(t, f.root, map[string]string{"outside.json": record})
+	if err := os.Symlink(filepath.Join(f.root, "outside.json"), filepath.Join(f.evidence, "demo-co", "01", exam)); err != nil {
+		t.Fatal(err)
+	}
+	f.writeEvidence("01", "receipt-00000000.md", "- **Commit:** "+f.head+" on main\n"+strings.Repeat("x", MaxArchivo))
+	for i := 1; i < 100; i++ {
+		f.writeEvidence("02", fmt.Sprintf("receipt-%08d.md", i), "# No commit")
+	}
+	rows := f.snapshot().Evidence.Value
+	if len(rows) != 100 {
+		t.Fatalf("receipt count = %d, want 100", len(rows))
+	}
+	expectPanelText(t, rows[0].SHA, "", "<evidence>/demo-co/01/receipt-00000000.md#Commit")
+	expectPanelText(t, rows[1].SHA, f.head, label+"#Commit")
+	expectPanelText(t, rows[1].Verdict, "", "<evidence>/demo-co/01/"+exam)
+	if got := rows[99].Path.Source; got != "<evidence>/demo-co/02/receipt-00000098.md" {
+		t.Errorf("last retained receipt = %q", got)
+	}
+}
+
+func TestBoundedOwnerRejectsSymlinksAndOversizedFiles(t *testing.T) {
+	f := newSourceFixture(t)
+	ownerRecord := `{"owner":"Rosa"}`
+	writeSnapshotFixture(t, f.root, map[string]string{
+		"tickets/01.md": approvedTicket("Rosa"),
+		"outside.json":  ownerRecord,
+	})
+	configPath := filepath.Join(f.root, ".orq", "config.json")
+	if err := os.Symlink(filepath.Join(f.root, "outside.json"), configPath); err != nil {
+		t.Fatal(err)
+	}
+	expectPanelText(t, f.snapshot().Backlog.Items.Value[0].Status, "stale", "tickets/01.md#Status (revision)")
+	if err := os.Remove(configPath); err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshotFixture(t, f.root, map[string]string{".orq/config.json": ownerRecord + strings.Repeat(" ", MaxArchivo)})
+	expectPanelText(t, f.snapshot().Backlog.Items.Value[0].Status, "stale", "tickets/01.md#Status (revision)")
 }

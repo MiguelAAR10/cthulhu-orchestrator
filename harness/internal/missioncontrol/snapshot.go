@@ -41,7 +41,9 @@ func (m *Model) setSnapshot(v panel.ViewV1) {
 	}
 	for _, evidence := range v.Evidence.Value {
 		var id string
-		if evidence.SHA.Value != nil {
+		if isDeliveryReceipt(evidence) {
+			id = evidence.Path.Source
+		} else if evidence.SHA.Value != nil {
 			id = *evidence.SHA.Value
 		}
 		s.evidenceIDs = append(s.evidenceIDs, id)
