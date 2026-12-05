@@ -225,6 +225,17 @@ func TestRecapNegativeHours(t *testing.T) {
 	assertRecapRefused(t, "hours mismatch: written 0.0, git -0.0")
 }
 
+func TestRecapWrittenHoursWithRepeatingBoundary(t *testing.T) {
+	f := newRecapFixture(t, "2026-12-01T12:12:01Z", nil, nil)
+	f.write(t, "2.3002777777777777777777")
+	out, errs, code := run(t, "metrics")
+	if code != 0 || !strings.Contains(out, "01 · hours aprobado→merge (git) · 2.2\n") {
+		t.Fatalf("hours just within tolerance refused, exit %d\n%s%s", code, out, errs)
+	}
+	f.write(t, "2.3002777777777777777778")
+	assertRecapRefused(t, "hours mismatch: written 2.3002777777777777777778, git 2.2")
+}
+
 func TestRecapZeroHours(t *testing.T) {
 	f := newRecapFixture(t, recapApprovedAt, nil, nil)
 	for _, written := range []string{"0.0", "-0.1", "0.1" + strings.Repeat("0", 2000)} {
