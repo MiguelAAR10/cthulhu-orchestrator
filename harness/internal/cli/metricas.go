@@ -6,11 +6,13 @@ import (
 	"io"
 	"time"
 
+	"orq/internal/app"
+	"orq/internal/identidad"
 	"orq/internal/slice"
 )
 
 func runMetricas(args []string, stdout, stderr io.Writer) int {
-	p, err := abrirProyecto()
+	p, err := app.OpenMetrics()
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -33,6 +35,10 @@ func runMetricas(args []string, stdout, stderr io.Writer) int {
 		raw, _ := json.MarshalIndent(m, "", "  ")
 		fmt.Fprintln(stdout, string(raw))
 		return 0
+	}
+	code := 0
+	if identidad.EsOrq2() {
+		code = printRecapMetrics(p, stdout, stderr)
 	}
 	cerrados := m.Aceptados + m.Rechazados
 	fmt.Fprintf(stdout, "slices aceptados e integrados: %d · rechazados: %d\n", m.Aceptados, m.Rechazados)
@@ -67,5 +73,5 @@ func runMetricas(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "fixes que subieron a slice: %d (cuentan en slice, donde terminaron)\n", m.Ascendidos)
 	fmt.Fprintf(stdout, "en cuarentena: %d · recursos sobrantes: `orq doctor`\n", m.Cuarentena)
 	fmt.Fprintln(stdout, "costo por slice y tiempo humano: n/d (orq no los registra todavía)")
-	return 0
+	return code
 }

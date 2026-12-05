@@ -95,7 +95,7 @@ One sequence, in this order; `SKILL.md` §9 says which steps each ceremony takes
     - Slice, project: `docs/deliveries/NN/recap-slice.md` from `$CTHULHU/templates/delivery/recap-slice.md`, written from the diff (`git diff <base>..<sha>`), with its metrics rows filled (the hours from the «aprobado» commit to the merge commit, the red-on-parent check, the Owner's three looks, repair rounds); the reviewer blocks on an empty row (rubric §1b). Fix: one recap line in the PR.
     - Living docs: they already landed by step 7's rule; a doc change found after integration is a `docs(<NN>): …` commit by Atena. The Orchestrator never edits or commits them.
     - One lesson: `orq learn add "<lesson>" --evidence <recap or PR>`. A lesson recorded a second time becomes a check (a linter rule, a type, a test or a boundary guard) in the next delivery, or its lesson line says why none fits.
-    - Metrics: `orq metrics` reports them for deliveries run through `orq slice`; otherwise the recap's metrics table is the record.
+    - Metrics: run `orq2 metrics` at close. It reads the recap tables in folder order and refuses blank rows. Cite the approved and merge commits in the headline Source cell, followed by the PR number or the delivered head SHA. Record the Owner's learning and decision minutes separately from operational supervision.
     - Only when the delivery launched agents in Herdr panes: close each pane and run `orq2 life close <name>` (`criteria/herdr-sessions.md`).
 
 ### Tests by risk

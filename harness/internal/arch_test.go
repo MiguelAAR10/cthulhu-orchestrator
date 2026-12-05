@@ -72,6 +72,9 @@ func TestLosImportsSoloBajan(t *testing.T) {
 			if pkg == "cli" && strings.HasPrefix(filepath.Base(p), "run") && (ruta == "os/exec" || ruta == "orq/internal/gitx") {
 				t.Errorf("%s imports %q: the run CLI delegates process and Git operations to app", p, ruta)
 			}
+			if pkg == "cli" && strings.HasPrefix(filepath.Base(p), "metricas") && (ruta == "os/exec" || ruta == "orq/internal/gitx") {
+				t.Errorf("%s imports %q: the metrics CLI delegates Git operations to app", p, ruta)
+			}
 			dep, interno := strings.CutPrefix(ruta, "orq/internal/")
 			if !interno {
 				continue
