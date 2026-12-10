@@ -25,7 +25,7 @@ Value: Miguel deja de reintentar a mano el `ci` de GitHub: un fallo rojo vuelve 
 - Red first: commit `harness/internal/gitx/vida_test.go` with `TestNingunProcesoGitSobreviveALaLlamada` before the fix and paste its failing output. It fetches three one-commit bundles through `gitx.Principal` with `GIT_TRACE2_EVENT` set to a temp folder, waits until every traced process has exited and none appeared for 300 ms, and fails for each child process whose `atexit` time is later than the `atexit` of the top-level command that started it, with the message `after the call that started it returned`. The wait is part of the test: it must not race its own cleanup while red.
 - The red needs Git 2.47 or newer: on the Owner's Git 2.43 the maintenance is not detached and the test passes on the base. Run the acceptance block on the CI runner or with a newer Git first in `PATH`; the diagnosis has the 3-minute build recipe.
 - Reuse: no new helper package. `harness/internal/testgit` and the `TestMain` calls stay as they are; they still cover Git started outside `gitx`.
-- Builder zone, three files: `harness/internal/gitx/gitx.go` (the one argument list in `comando`), `harness/internal/gitx/vida_test.go` (new), and `validacion/fixtures-no-race.sh` (new, the acceptance block). Nothing in `harness/internal/app`, `harness/internal/slice`, `Makefile` or `.github/`.
+- Builder zone: three files, `harness/internal/gitx/gitx.go` (the one argument list in `comando`), `harness/internal/gitx/vida_test.go` (new), and `validacion/fixtures-no-race.sh` (new, the acceptance block). Nothing in `harness/internal/app`, `harness/internal/slice`, `Makefile` or `.github/`.
 
 ## Flow
 1. The Owner reads this ticket back and answers «aprobado»; `orq2 ticket check --ready` on the ticket exits 0 and it lands on `harness-v2` as a `docs(08)` commit.
@@ -98,4 +98,4 @@ brownfield: `harness/internal/gitx/gitx.go`, `harness/internal/gitx/mantenimient
 ## Status
 approved
 Approved by: Miguel, 2026-12-10
-Approved revision: f8d8ea7d373ae78e87e51343ca7e7045a7c683f7a853adc8de86bee191262052
+Approved revision: 6c062bc7a6da83daf2d4b1de66df6220074c001c0901db6fdff744ff8568ffc2
