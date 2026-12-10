@@ -165,12 +165,9 @@ func archivosAcotados(dir, ext string) ([]string, error) {
 		return nil, err
 	}
 	defer fh.Close()
-	ents, err := fh.ReadDir(maxDirEntries + 1)
-	if err != nil && err != io.EOF {
+	ents, err := readBoundedDir(fh)
+	if err != nil {
 		return nil, err
-	}
-	if len(ents) > maxDirEntries {
-		return nil, fmt.Errorf("directory exceeds %d entries", maxDirEntries)
 	}
 	out := []string{}
 	for _, e := range ents {
@@ -182,21 +179,38 @@ func archivosAcotados(dir, ext string) ([]string, error) {
 	return out, nil
 }
 
+func readBoundedDir(dir *os.File) ([]os.DirEntry, error) {
+	entries, err := dir.ReadDir(maxDirEntries + 1)
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	if len(entries) > maxDirEntries {
+		return nil, fmt.Errorf("directory exceeds %d entries", maxDirEntries)
+	}
+	return entries, nil
+}
+
 func abrirRegular(path string) (*os.File, error) {
 	fh, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
-	info, err := fh.Stat()
-	if err != nil {
+	if err := checkRegular(fh); err != nil {
 		fh.Close()
 		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		fh.Close()
-		return nil, fmt.Errorf("not a regular file")
-	}
 	return fh, nil
+}
+
+func checkRegular(fh *os.File) error {
+	info, err := fh.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("not a regular file")
+	}
+	return nil
 }
 
 func leerAcotado(p string, max int64) ([]byte, error) {
@@ -205,7 +219,11 @@ func leerAcotado(p string, max int64) ([]byte, error) {
 		return nil, err
 	}
 	defer fh.Close()
-	raw, err := io.ReadAll(io.LimitReader(fh, max+1))
+	return readBounded(fh, max)
+}
+
+func readBounded(reader io.Reader, max int64) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(reader, max+1))
 	if err != nil {
 		return nil, err
 	}

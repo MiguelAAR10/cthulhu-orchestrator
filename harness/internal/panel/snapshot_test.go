@@ -5,12 +5,27 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"orq/internal/gitx"
+	"orq/internal/sysinfo"
 	"orq/internal/terminal"
 )
+
+func snapshot(root, meminfo, vivos string, panes func(context.Context) ([]terminal.PanelEstado, error)) (ViewV1, error) {
+	return snapshotFrom(root, snapshotSources{meminfo: meminfo, vivos: vivos, panes: panes, owner: readOwner, alive: sysinfo.Vivo})
+}
+
+func fixtureGit(t *testing.T, root string, args ...string) string {
+	t.Helper()
+	config := []string{"-c", "user.name=Panel Test", "-c", "user.email=panel@example.test", "-c", "commit.gpgsign=false"}
+	out, err := gitx.Principal(context.Background(), root, append(config, args...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
 
 func writeSnapshotFixture(t *testing.T, root string, files map[string]string) {
 	t.Helper()
@@ -46,11 +61,7 @@ func TestSnapshotV1Golden(t *testing.T) {
 		{"commit", "--quiet", "--allow-empty", "-m", "Fixture"},
 		{"worktree", "add", "--quiet", "-b", "feat/documentation", filepath.Join(t.TempDir(), "docs")},
 	} {
-		cmd := exec.Command("git", append([]string{"-c", "user.name=Panel Test", "-c", "user.email=panel@example.test", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"}, args...)...)
-		cmd.Dir = root
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
+		fixtureGit(t, root, args...)
 	}
 
 	before := huellaArbol(t, root)
@@ -150,11 +161,7 @@ func TestSnapshotIgnoresSymlinkedGit(t *testing.T) {
 		{"commit", "--quiet", "--allow-empty", "-m", "Fixture"},
 		{"worktree", "add", "--quiet", "-b", "feat/linked", linked},
 	} {
-		cmd := exec.Command("git", append([]string{"-c", "user.name=Panel Test", "-c", "user.email=panel@example.test", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"}, args...)...)
-		cmd.Dir = repo
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
+		fixtureGit(t, repo, args...)
 	}
 
 	view, err := snapshot(linked, "", "", nil)

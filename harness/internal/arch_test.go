@@ -72,6 +72,10 @@ func TestLosImportsSoloBajan(t *testing.T) {
 			if pkg == "cli" && strings.HasPrefix(filepath.Base(p), "run") && (ruta == "os/exec" || ruta == "orq/internal/gitx") {
 				t.Errorf("%s imports %q: the run CLI delegates process and Git operations to app", p, ruta)
 			}
+			if pkg == "panel" && (ruta == "os/exec" ||
+				ruta == "orq/internal/slice" && strings.HasSuffix(filepath.Base(p), "_sources.go")) {
+				t.Errorf("%s imports %q: panel queries use adapters and V1 readers are independent of slice", p, ruta)
+			}
 			dep, interno := strings.CutPrefix(ruta, "orq/internal/")
 			if !interno {
 				continue
