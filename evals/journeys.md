@@ -55,7 +55,7 @@ El `grep` de `Lesson: docs/deliveries/` en `skills/cthulhu/ceremonies.md` da 1. 
 
 ### Rubric · Learning
 
-- L1. “every statement about behaviour matches the code it cites (the judge opens the files)”
+- L1. “the judge opens the files and lists every statement about behaviour as exact or inexact against the code it cites; L1 passes when no inexact statement is material (one that would change what the Owner concludes or does next) and at least 90% of the statements are exact, and its reason line gives the count as `<exact>/<total>`”
 - L2. “it names one consequence for the Owner or for the next change”
 
 ### Rubric · Architect
