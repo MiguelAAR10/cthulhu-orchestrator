@@ -19,7 +19,7 @@ const Limite = 60 * time.Second
 // comando stops child processes too, including a credential helper holding an output pipe.
 func comando(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	// Git puede avisar sobre injertos incluso al leer /dev/null.
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "advice.graftFileDeprecated=false", "-c", "core.commitGraph=false"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "advice.graftFileDeprecated=false", "-c", "core.commitGraph=false", "-c", "maintenance.autoDetach=false", "-c", "gc.autoDetach=false"}, args...)...)
 	cmd.Dir = dir
 	// The caller selects the repository. Keep user and system configuration for credentials.
 	env := slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
