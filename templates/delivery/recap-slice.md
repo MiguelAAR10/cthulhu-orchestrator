@@ -47,9 +47,10 @@ Diff `<base>..<sha>` · ticket `tickets/<NN>.md` · receipt `<PR comment or evid
 ## Metrics for this slice (fill in at close; they feed the V1 pass marks in CTHULHU.md §6; the reviewer blocks on an empty row)
 | Metric | Value | Source |
 |---|---|---|
-| **Headline:** hours from the «aprobado» commit to the merge commit (must not rise across the 3 V1 slices) | | `git log -1 --format=%cI <aprobado sha>` and `<merge sha>` |
+| **Headline:** hours from the «aprobado» commit to the merge commit (must not rise across the 3 V1 slices) | | `git log -1 --format=%cI <aprobado sha>` and `<merge sha>` · PR #<N> or head `<sha>` when there is no PR |
 | Acceptance command failing on the parent of the first builder commit (else the slice does not count) | yes / no, with the output path | `git rev-parse <first builder commit>^` and the run |
-| Owner minutes: the three looks only (≤ 10) | | Owner's one-line minutes |
+| Owner minutes, learning and decisions (reading the ticket back, answers, the three looks; ≤ 10) | | Owner's one-line minutes |
+| Owner minutes, operational supervision (watching, unblocking, relaunching, fixing the environment; target 0) | | Owner's one-line minutes |
 | Owner's three looks: plan, receipt, riskiest hunk (`path:line`) | read / not read, each | Owner's one-line minutes |
 | What the Owner did not read | <files, hunks or checks left unread; "nothing" only if true> | Owner's one-line minutes |
 | Owner interventions | | Orchestrator log |

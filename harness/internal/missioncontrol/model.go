@@ -1,6 +1,7 @@
 package missioncontrol
 
 import (
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strings"
@@ -50,8 +51,9 @@ const (
 
 // Cell holds one column's text for a Focus List row and whether it carries a null provenance marker.
 type Cell struct {
-	Text    string
-	HasNull bool
+	Text     string
+	HasNull  bool
+	minWidth int
 }
 
 type Row struct {
@@ -349,6 +351,15 @@ func selectableRows(v snapshotView) []Row {
 		}
 		src := nonEmptySource(d.Kind.Source)
 		summary := fmt.Sprintf("%s %s · %s (%s)", PrefixDecide, focusLabel, kind, src)
+		listSource := src
+		switch kind {
+		case "approveTicket":
+			summary = fmt.Sprintf("%s %s · %s", PrefixDecide, focusLabel, src)
+		case "answerQuestion":
+			col1 = PrefixDecide + " " + wsID
+			summary = fmt.Sprintf("%s %s · %s", PrefixDecide, wsID, src)
+			listSource = ""
+		}
 		rows = append(rows, Row{
 			Section:   SectionNeedsYou,
 			Index:     i,
@@ -360,7 +371,7 @@ func selectableRows(v snapshotView) []Row {
 			Cells: []Cell{
 				{Text: col1},
 				{Text: kind},
-				{Text: src},
+				{Text: listSource},
 			},
 		})
 	}
@@ -396,6 +407,10 @@ func selectableRows(v snapshotView) []Row {
 			prefix, stateDisplay, stateNull := classifyWorkstreamState(ws, pendingByWS[v.workstreamIDs[i]].Kind.Value)
 			label, labelNull := workstreamDisplayLabel(ws)
 			branch, branchNull := formatNullableText(ws.Branch)
+			branchCell := Cell{Text: branch, HasNull: branchNull}
+			if !branchNull && strings.HasPrefix(ws.OwnerRole.Source, ".orq/diario.jsonl#op=") {
+				branchCell.minWidth = lipgloss.Width(branch)
+			}
 			owner, ownerNull := formatNullableText(ws.OwnerRole)
 			focusTitle, titleNull := workstreamFocusLabel(ws)
 			tail := fmt.Sprintf("owner %s · %s", owner, stateDisplay)
@@ -415,7 +430,7 @@ func selectableRows(v snapshotView) []Row {
 				TailNull:  ownerNull || stateNull,
 				Cells: []Cell{
 					{Text: label, HasNull: labelNull},
-					{Text: branch, HasNull: branchNull},
+					branchCell,
 					{Text: owner, HasNull: ownerNull},
 					{Text: stateDisplay, HasNull: stateNull},
 				},
@@ -451,12 +466,16 @@ func selectableRows(v snapshotView) []Row {
 		})
 	} else {
 		for i, ev := range v.evidence.Value {
-			prefix, verdictDisplay, verdictNull := classifyRecordedStatus(ev.Verdict)
+			prefix, verdict := evidenceVerdictCell(ev)
 			sha, shaNull := shortSHA(ev.SHA)
+			shaCell := Cell{Text: sha, HasNull: shaNull}
+			if isDeliveryReceipt(ev) && !shaNull {
+				shaCell.minWidth = len(sha)
+			}
 			path, pathNull := formatNullableText(ev.Path)
-			summary := fmt.Sprintf("%s %s · %s · %s", prefix, sha, path, verdictDisplay)
+			summary := fmt.Sprintf("%s %s · %s · %s", prefix, sha, path, verdict.Text)
 			id := sha
-			if ev.SHA.Value != nil {
+			if isDeliveryReceipt(ev) || ev.SHA.Value != nil {
 				id = v.evidenceIDs[i]
 			}
 			rows = append(rows, Row{
@@ -466,9 +485,9 @@ func selectableRows(v snapshotView) []Row {
 				ID:      id,
 				Summary: summary,
 				Cells: []Cell{
-					{Text: sha, HasNull: shaNull},
+					shaCell,
 					{Text: path, HasNull: pathNull},
-					{Text: verdictDisplay, HasNull: verdictNull},
+					verdict,
 				},
 			})
 		}
@@ -518,6 +537,38 @@ func selectableRows(v snapshotView) []Row {
 	}
 
 	return rows
+}
+
+func isDeliveryReceipt(ev panel.EvidenceV1) bool {
+	return strings.HasPrefix(ev.Path.Source, "<evidence>/")
+}
+
+func evidenceVerdictCell(ev panel.EvidenceV1) (string, Cell) {
+	if isDeliveryReceipt(ev) {
+		if ev.SHA.Value == nil {
+			return PrefixDecide, Cell{Text: PrefixDecide}
+		}
+		if ev.Verdict.Value != nil && *ev.Verdict.Value == "stale" {
+			text := PrefixDecide + " stale"
+			if tip := recordedTipPrefix(ev.Verdict.Source); tip != "" {
+				text += " · tip " + tip
+			}
+			return PrefixDecide, Cell{Text: text, minWidth: lipgloss.Width(text)}
+		}
+	}
+	prefix, text, unknown := classifyRecordedStatus(ev.Verdict)
+	return prefix, Cell{Text: text, HasNull: unknown}
+}
+
+func recordedTipPrefix(source string) string {
+	ref, tip, _ := strings.Cut(source, " = ")
+	if !strings.HasPrefix(ref, "refs/heads/") || len(tip) != 40 {
+		return ""
+	}
+	if _, err := hex.DecodeString(tip); err != nil {
+		return ""
+	}
+	return tip[:12]
 }
 
 func lookupWorkstreamTitle(v snapshotView, id string) string {

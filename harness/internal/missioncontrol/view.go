@@ -384,7 +384,13 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 		rowIdx: -1,
 	})
 	for _, ir := range m.sectionRows(SectionWorkstreams) {
-		lines = append(lines, m.renderRowBodyLines(ir.idx, ir.row, []int{w1, w2, w3, w4}, []int{1, 2, 0, 3}, w)...)
+		widths := []int{w1, w2, w3, w4}
+		if len(ir.row.Cells) == 4 {
+			branchExtra := min(max(0, w4-16), max(0, ir.row.Cells[1].minWidth-w2))
+			widths[1] += branchExtra
+			widths[3] -= branchExtra
+		}
+		lines = append(lines, m.renderRowBodyLines(ir.idx, ir.row, widths, []int{1, 2, 0, 3}, w)...)
 	}
 
 	lines = append(lines, blank)
@@ -401,7 +407,13 @@ func (m Model) renderFocusListBodyLines(w int) []bodyLine {
 		rowIdx: -1,
 	})
 	for _, ir := range m.sectionRows(SectionEvidence) {
-		lines = append(lines, m.renderRowBodyLines(ir.idx, ir.row, []int{e1, e2, e3}, []int{1, 0, 2}, w)...)
+		widths := []int{e1, e2, e3}
+		if len(ir.row.Cells) == 3 {
+			verdictExtra := min(e2-6, max(0, ir.row.Cells[2].minWidth-e3))
+			widths[1] -= verdictExtra
+			widths[2] += verdictExtra
+		}
+		lines = append(lines, m.renderRowBodyLines(ir.idx, ir.row, widths, []int{1, 0, 2}, w)...)
 	}
 
 	lines = append(lines, blank)
@@ -518,7 +530,7 @@ func layoutRowCells(cells []Cell, baseWidths, donorOrder []int, contentBudget in
 			if donor == i || donor >= len(cells) || cells[donor].HasNull {
 				continue
 			}
-			shrinkable := widths[donor] - minNonNullCol
+			shrinkable := widths[donor] - max(minNonNullCol, cells[donor].minWidth)
 			if shrinkable > 0 {
 				take := min(extra, shrinkable)
 				widths[donor] -= take
@@ -810,6 +822,14 @@ func (m Model) buildDrillDownItems(w int, row Row) []dossierItem {
 		} else {
 			ev := m.snapshot.evidence.Value[row.Index]
 			p, vd := formatDossierStatus(ev.Verdict)
+			if isDeliveryReceipt(ev) {
+				if ev.SHA.Value == nil {
+					p, vd = PrefixDecide, PrefixDecide
+				} else if prefix, cell := evidenceVerdictCell(ev); prefix == PrefixDecide {
+					p = prefix
+					vd = cell.Text + " (" + nonEmptySource(ev.Verdict.Source) + ")"
+				}
+			}
 			add("", "· VERIFICATION EVIDENCE DOSSIER")
 			add("", "")
 			add("", fmt.Sprintf("Commit SHA  %s", formatDossierSourcedText(ev.SHA)))
