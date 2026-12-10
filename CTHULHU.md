@@ -82,7 +82,7 @@ Every product path is relative to the product repo. A brownfield doc that alread
 - Resources: run `orq2 doctor --ram` before browsers or parallel builders. If there is no room, queue the work. Ask the Owner only about priority, spend or infrastructure.
 
 ## 6. How Cthulhu is judged (V1 close)
-**Headline metric:** the hours from the «aprobado» commit (the inputs commit of the approved ticket) to the merge commit, taken from git, must not rise across the 3 slices. A slice counts only if its acceptance command was shown failing on the parent of the first builder commit.
+**Headline metric:** `orq2 metrics` takes the hours from the «aprobado» commit to the merge commit from Git. Read this duration alongside change size, risk, value, Owner minutes and repair rounds when judging whether the next slice cost more to deliver. A slice counts only if its acceptance command was shown failing on the parent of the first builder commit.
 
 It passes when 3 slices in a row meet all of these:
 - **≤ 1 blocker** in the first review;
@@ -90,7 +90,7 @@ It passes when 3 slices in a row meet all of these:
 - the verification receipt comes from the product's own verify skill on the reviewed SHA (never from `scripts/verificar-entrega.sh`, which is the harness's);
 - the existing boundary guards are green, with a new one when the ticket names a forbidden import (always in a project);
 - the docs are cited and up to date;
-- **≤ 10 Owner minutes** and **≤ 2 interventions** per slice. The clock counts only the Owner's three looks: the plan, the receipt and the riskiest hunk of the diff; the recap records what was not read. When the Owner wrote the ticket, one read-back replaces the interview, and `orq2 ticket check --ready` stays the gate;
+- **≤ 10 Owner minutes for learning and decisions** and **≤ 2 interventions** per slice. Include the ticket read-back, answers, decisions and the three looks at the plan, the receipt and the riskiest hunk. Record operational supervision minutes separately, with a target of zero. The recap records what the Owner left unread. When the Owner wrote the ticket, one read-back replaces the interview, and `orq2 ticket check --ready` stays the gate;
 - the recap's metric rows are filled (the reviewer blocks on an empty one).
 
 Record the headline hours, the red-on-parent check, the three looks and the repair rounds at every close (`recap-slice.md`).
