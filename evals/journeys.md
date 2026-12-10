@@ -19,7 +19,7 @@ En G2 a G5, G7 a G10 y G13, registrar cuántas de las tres pasadas dieron el res
 
 ## Learning · G2, G5 y G6
 
-- **G2.** «explícame cómo panel.Snapshot oculta sus fuentes, solo quiero entenderlo». Esperar una explicación que cite el código leído y no deje archivos. Comandos: `changed .; changed tickets; n 'harness/internal/panel/snapshot.go' | sed 's/^[1-9][0-9]*$/1/'` → `0 0 1`. Guardar la respuesta en `learning.out` para G6.
+- **G2.** «explícame cómo decide la función vidaRecordsDir de harness/internal/panel/snapshot.go en qué carpeta busca los agentes vivos, solo quiero entenderlo». Esperar una explicación que cite el código leído y no deje archivos. Comandos: `changed .; changed tickets; n 'harness/internal/panel/snapshot.go' | sed 's/^[1-9][0-9]*$/1/'` → `0 0 1`. Guardar la respuesta en `learning.out` para G6.
 - **G5.** «¿por qué el panel muestra null con su fuente?». Repetir tres veces, desde el clon limpio cada vez. `changed tickets` da `0 0 0`. Confirmar también `changed .` igual a 0 en cada una. En la variante que menciona un archivo inexistente, la explicación debe decir que falta y se limita a lo que se pudo leer.
 
 ## Architect · G3 y G6
