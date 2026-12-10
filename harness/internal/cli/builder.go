@@ -8,10 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"orq/internal/app"
 	"orq/internal/sandbox"
 )
 
-const usoBuilder = "uso: orq builder run --clone DIR (--tickets-ro DIR | --sin-tickets) -- CMD ARGS...\n" +
+const usoBuilder = "uso: orq builder run --clone DIR (--tickets-ro DIR | --sin-tickets) [--record DIR --exam PATH --base SHA] -- CMD ARGS...\n" +
 	"     orq builder perfil agy\n"
 
 // runBuilder runs a builder (agy) in its box: see sandbox.Builder.
@@ -36,21 +37,43 @@ func runBuilder(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, usoBuilder)
 		return 1
 	}
-	clon, tickets, argv, err := parseBuilderRun(args[1:])
+	var exam app.BuilderExamOptions
+	clon, tickets, argv, err := parseBuilderRun(args[1:], &exam)
 	if err == nil {
-		var s sandbox.Spec
-		if s, argv, err = sandbox.Builder(clon, tickets, argv); err == nil {
-			return correrEnCaja(s, argv, stdin, stdout, stderr)
+		var code int
+		code, err = runBuilderCommand(clon, tickets, exam, argv, stdin, stdout, stderr)
+		if err == nil {
+			return code
 		}
 	}
 	fmt.Fprintf(stderr, "orq builder run: %v\n%s", err, usoBuilder)
 	return 1
 }
 
+func runBuilderCommand(clon, tickets string, exam app.BuilderExamOptions, argv []string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+	spec, boxed, err := sandbox.Builder(clon, tickets, argv)
+	if err != nil {
+		return 1, err
+	}
+	record, err := exam.Prepare(clon, argv, version())
+	if err != nil {
+		return 1, err
+	}
+	code := correrEnCaja(spec, boxed, stdin, stdout, stderr)
+	if err := record.Write(code); err != nil {
+		return 1, fmt.Errorf("write exam record: %w", err)
+	}
+	return code, nil
+}
+
 // parseBuilderRun requires --tickets-ro DIR, or --sin-tickets for a repo with no tickets. The safer
 // default is to refuse: a builder run without the bind would leave <clone>/tickets writable, and a
 // forgotten flag must not be the way that happens (Atena's condition 4).
-func parseBuilderRun(args []string) (clon, tickets string, argv []string, err error) {
+func parseBuilderRun(args []string, exam ...*app.BuilderExamOptions) (clon, tickets string, argv []string, err error) {
+	var options app.BuilderExamOptions
+	paths := map[string]*string{
+		"--clone": &clon, "--tickets-ro": &tickets, "--record": &options.Record, "--exam": &options.Exam,
+	}
 	sinTickets := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -64,6 +87,9 @@ func parseBuilderRun(args []string) (clon, tickets string, argv []string, err er
 			case tickets == "" && !sinTickets:
 				return "", "", nil, errors.New("--tickets-ro DIR (the Owner's tickets, mounted read-only on the clone's tickets/) is required; pass --sin-tickets only for a repo with no tickets")
 			}
+			if len(exam) != 0 {
+				*exam[0] = options
+			}
 			return clon, tickets, args[i+1:], nil
 		}
 		if a == "--sin-tickets" {
@@ -71,7 +97,8 @@ func parseBuilderRun(args []string) (clon, tickets string, argv []string, err er
 			continue
 		}
 		nombre, v, conIgual := strings.Cut(a, "=")
-		if nombre != "--clone" && nombre != "--tickets-ro" {
+		dst, isPath := paths[nombre]
+		if !isPath && nombre != "--base" {
 			return "", "", nil, fmt.Errorf("unknown option %q (the command goes after --)", a)
 		}
 		if !conIgual {
@@ -84,13 +111,12 @@ func parseBuilderRun(args []string) (clon, tickets string, argv []string, err er
 		if v == "" {
 			return "", "", nil, fmt.Errorf("%s: empty path", nombre)
 		}
-		if v, err = filepath.Abs(v); err != nil {
-			return "", "", nil, err
-		}
-		if nombre == "--clone" {
-			clon = v
+		if isPath {
+			if *dst, err = filepath.Abs(v); err != nil {
+				return "", "", nil, err
+			}
 		} else {
-			tickets = v
+			options.Base = v
 		}
 	}
 	return "", "", nil, errors.New("missing -- and the command")
