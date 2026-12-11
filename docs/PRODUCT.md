@@ -1,15 +1,16 @@
 # Product: Cthulhu
 
-- **Status:** draft · last changed 2026-12-03 by the mentor's product-value review (sections 23–33), turned into the product doc
-- **Sibling docs:** `CONTEXT.md` (repo root, not yet written); `docs/ARCHITECTURE.md`, `docs/CONSTRAINTS.md` (not yet written), `docs/BACKLOG.md`, `docs/adr/`; one folder per delivery in `docs/deliveries/NN/`
+- **Status:** draft · last changed 2026-12-10 to separate what is implemented, what is verified and what is still a hypothesis (mentor request); base `harness-v2` at `bf0cc59` plus this docs change
+- **Sibling docs:** `CONTEXT.md` (repo root); `docs/architecture/ARCHITECTURE.md`, `docs/BACKLOG.md`, `docs/adr/`; `docs/CONSTRAINTS.md` is not written; delivery recaps in `docs/deliveries/NN/` (01–06 and 08; 07 holds the sealed exam hash only)
 - **Operating manual:** `CTHULHU.md`. This file says *what and why*; the manual says *how*.
 
-**Mission: the engineering organization you own.** Cthulhu gives a founder or a team the capabilities of an intelligent software development organization. It does not stop at generating code, running agents or closing tickets. It turns human intent into software that is valuable, maintainable, evolvable and independently verified.
+**Mission: the engineering organization you own.** Cthulhu gives a founder or a team the capabilities of an intelligent software development organization. It does not stop at generating code, running agents or closing tickets. It turns human intent into software that is valuable, maintainable, evolvable and independently verified. That is the target; section 1 says how much of it exists.
 
 Status words used below:
-- **demonstrated:** evidence exists, and its path is given;
-- **partial:** artefacts or a partial implementation exist, but the full loop has not run;
-- **hypothesis:** this is the product direction, with no evidence yet.
+- **implemented:** the code or document is in the repo on `harness-v2`, and its path is given;
+- **verified:** evidence exists (a release gate, a test run, a delivery), and it is named. Release gates R01–R15 are in `~/cthulhu-evidence/release/gates.md`; PASS needs evidence on a named SHA;
+- **in closing:** built on a branch, not integrated on `harness-v2`;
+- **hypothesis / not built:** product direction, no code on the base.
 
 ## 1. Problem and users
 Models make writing code cheap. They do not make *developing software* cheap. Developing software means:
@@ -22,9 +23,9 @@ A solo founder with agents gets a lot of code and still has no organization behi
 
 | Symptom | Evidence |
 |---|---|
-| Agent work that is "done" but wrong or unverified | S2 notetaker: Codex rejected 5 versions with real defects and accepted the 6th (`CTHULHU.md` §4) |
-| Many experiments, no integrated factory | Owner directive of 2026-12-03 ("ten open projects and no finished factory"); `~/cthulhu-evidence/radiografia/2026-12-03/RADIOGRAFIA.md` |
-| CI red for weeks while work kept landing | GitHub Actions failed on every push from `f9ba5ed` to `7a6af11`; first green run was 47198258355 on `7e5f492` |
+| Agent work that is "done" but wrong or unverified | S2 notetaker: Codex rejected 5 versions with real defects and accepted the 6th (`CTHULHU.md` §4). Ticket 01: a 9/9 exam passed while 5 real defects remained; the reviewer rejected 3 rounds (`docs/deliveries/01/recap-slice.md`) |
+| Many experiments, no integrated factory | Owner directive of 2026-12-03 ("ten open projects and no finished factory"); `~/cthulhu-evidence/radiografia/2026-12-03/RADIOGRAFIA.md`. Since then tickets 01–06 and 08 are integrated (section 1.1) |
+| CI red for weeks while work kept landing | GitHub Actions failed on every push from `f9ba5ed` to `7a6af11`; later about 1 run in 2 failed on a race in `gitx`. Ticket 08 fixed it: 7 of 7 runs green without a rerun after `dd1a9cd` (gate R15) |
 | Lights-off factories fail without human steering | Practitioner research: `~/cthulhu-evidence/research/2026-12-03-x/findings.md` (Horthy, "Why Software Factories Fail") |
 
 | User | What they do with the product | How often |
@@ -32,16 +33,51 @@ A solo founder with agents gets a lot of code and still has no organization behi
 | Founder / Owner | Gives intent, decides value and risk, approves contracts, accepts deliveries | daily |
 | Engineering team or CTO (later) | Governs several repositories and aligns agents with developers | daily (hypothesis) |
 
+### 1.1 What exists today, by state
+**Implemented and integrated, with what verifies it** (`harness-v2` at `bf0cc59`)
+
+| Capability | Path | Verified by | Limit |
+|---|---|---|---|
+| Mission Control TUI, read-only (ticket 01) | `harness/cmd/cthulhu`, `harness/internal/missioncontrol`, `docs/mission-control/tui.md` | PR #3, exam 9/9 and reviewer accept at round 4 (`docs/deliveries/01/recap-slice.md`) | Gate R12 PARTIAL: TUI not re-inspected on 2026-12-10 |
+| Delivery guards and merge on the exact reviewed SHA (ticket 02) | `harness/internal/cli/deliver.go`, `harness/internal/app/deliver_github.go` (`gh pr merge --match-head-commit`) | R07 PASS: tickets 03, 04 and 08 were merged by `orq2 deliver --merge` itself; 08: candidate `d9577b8`, merge `dd1a9cd` (`~/cthulhu-evidence/cthulhu/08/receipt-d9577b86.md`) | Ticket 02 itself landed as PR #6, not through `deliver` |
+| Panel sources: tickets, runs, evidence (ticket 03) | `harness/internal/panel/*_sources.go`, `orq2 panel --json` | Merged by `deliver` (`~/cthulhu-evidence/cthulhu/03/receipt-final.md`); R12: `panel --json` answers with sourced values | R12 PARTIAL |
+| Metrics from recaps, `orq2 metrics` (ticket 04) | `harness/internal/cli/metricas_recaps.go`, `harness/internal/app/recaps.go` | Merged by `deliver` (`~/cthulhu-evidence/cthulhu/04/receipt-final.md`) | Prints hours, size, risk, first-review blockers and repair rounds for deliveries 01–06 and 08; the Owner-minutes rows say `pending · Owner` |
+| Installer, `make cthulhu` (ticket 05) | `scripts/install-cthulhu.sh`, `validacion/instalador-enlace.sh` | R01 PARTIAL: exit 0 in the main checkout; on another checkout exit 2 with one truthful GAP | Not run on a machine with no previous install |
+| Headless supervised runs, `orq2 run` (ticket 06) | `harness/internal/cli/run.go`, `CTHULHU.md` §4 "Headless runs" | R11 PARTIAL (one live cancel and resume); R10 PARTIAL (admission tests pass, no live RAM refusal) | Covers only runs started through it; no crash or reboot case |
+| CI fix: `gitx` waits for the Git maintenance it starts (ticket 08) | `harness/internal/gitx`, `validacion/fixtures-no-race.sh` | R15 PASS: `ci` green first try on `697951d`, `dd1a9cd`, `734598e`; 7 of 7 after the fix | — |
+| Contract integrity: editing an approved ticket voids the approval | `harness/internal/ticket/ticket.go`, `orq2 ticket check --ready` | R05 PARTIAL: seen live twice (tickets 08 and 07 amendments) | The approver is not authenticated |
+| Cross-vendor review | `templates/delivery/review-rubric.md`, `CTHULHU.md` §5 | R08 PASS: rejections by Codex and Grok on file; Grok accepted 08 | Static review only in the last case |
+| Criteria pack: seven engineering areas plus Herdr sessions | `criteria/` (9 files with the README) | Written; reviews cite their ids. Quality of the selection is not measured | — |
+| Entry skill `/cthulhu`: classify, one question per message, ticket, delivery chain | `skills/cthulhu/SKILL.md`, `skills/cthulhu/ceremonies.md` | Used for tickets 01–08; no routing gate has run (R02, R06 not run or blocked) | Briefs for 07 and 08 were hand-written |
+| Execution modes named (Trusted Local, Isolated) | `docs/adr/0002-execution-modes.md` | ADR is `proposed`, not accepted | agy-only box: `harness/internal/sandbox/builder.go` |
+
+**Ticket 07, built and examined, not integrated:** branch `feat/07-journeys` at `ada08dc`; ticket `tickets/07-learning-architect-journeys.md`, revision `728fe7ed…`. On 2026-12-10 the independent reviewer rejected the candidate on one criterion (Learning L1); nothing was merged.
+
+| Capability | What is and is not shown |
+|---|---|
+| Learning, Architect and Factory journeys in `skills/cthulhu/SKILL.md` | Not on the base. On the branch the effect checks hold: exam of record on `79223e9` matched 41/41, 34/34 and 34/34 with 8 judged verdicts pass; the scoped rerun on `ada08dc` matched 25/25, 6/6 and 6/6 (`~/cthulhu-evidence/cthulhu/07/exam-ada08dcc-outside-box.txt`). R02 stays blocked until 07 is integrated |
+| Learning quality criterion L1 | Not met on the candidate. The Owner changed L1 on 2026-12-10 from zero tolerance (7 of 7 judged runs failed on a whole-module question) to a measurement: no material inexact statement and at least 90% exact. On `ada08dc` the judge passed the answer of record; the independent reviewer counted 17 of 19 statements exact (89.5%), none material, and rejected on the 90% line (`~/cthulhu-evidence/cthulhu/07/review-ada08dcc-round2-REJECT.md`). Accuracy of broad explanations is known insufficient and is not claimed |
+| Value challenge against `docs/PRODUCT.md` and `docs/BACKLOG.md` (FR8–FR11) | Cases G7–G11 written; R03 blocked by 07 |
+| Builder brief template | Ticket 07 FR12 asks for six filled sections from `templates/delivery/brief.md`; the file on the base is the old one |
+| `Lesson:` line in commits that change `criteria/` | Delivered by 07; R14 blocked by 07 |
+
+**Pending hypothesis / not built:**
+- Brain connection (a separate knowledge repo read by the value check and the Architect journey): backlog only.
+- Configuration studio; multi-project panel; browser verification: backlog only.
+- AER mascots interface on localhost: not built. Mission Control is a Go TUI.
+- Decision Studio: a local HTML prototype exists outside the repo; it is the next experience improvement after the GO/NO-GO.
+- Time and token savings, cost per delivery, total human attention: unmeasured (section 2).
+
 ### The 7 things Cthulhu lets the user do (§24)
 | # | Capability | Status | Evidence |
 |---|---|---|---|
-| 01 | **Build from zero:** idea → researched alternatives → architecture → incremental deliveries | partial | Notetaker S2 (`~/cthulhu-evidence/s2/`); product and delivery templates in `templates/` |
-| 02 | **Understand any codebase:** reconstruct the architecture, modules and debt | partial | ProjectAudit (radiografía) of Cthulhu itself (`~/cthulhu-evidence/radiografia/2026-12-03/`); notetaker architecture scout (`~/cthulhu-evidence/s2/arquitectura-notetaker-actual.md`) |
+| 01 | **Build from zero:** idea → researched alternatives → architecture → incremental deliveries | partial | Notetaker S2 (`~/cthulhu-evidence/s2/`); templates in `templates/`; architecture doc R04 PARTIAL |
+| 02 | **Understand any codebase:** reconstruct the architecture, modules and debt | partial | ProjectAudit (radiografía) of Cthulhu itself (`~/cthulhu-evidence/radiografia/2026-12-03/`); Learning journey is in closing (07) |
 | 03 | **Evolve complex products** without losing coherence | hypothesis | — |
-| 04 | **Multiply execution** across agents, providers and models | partial | 2026-12-03: three streams in parallel. Codex built the Mission Control data, Gemini the TUI, Opus the package, each on its own worktree. Merges `62c7f69`, `7a6af11`, `7e5f492` |
-| 05 | **Ship with confidence:** tests, reviews, PR and integration on evidence | partial | Cross-vendor rejections that found real defects (Grok: `~/cthulhu-evidence/review/01-mission-control-data/review.md`); CI green `7e5f492`. The PR-on-SHA loop has never run |
-| 06 | **Preserve engineering knowledge** across models and sessions | partial | `criteria/`, `CTHULHU.md`, `~/cthulhu-evidence/` in git, ADRs. Switching provider without loss has not been tested |
-| 07 | **Become a better engineer:** explanations, diagrams, decisions, evidence | partial | Reports to the mentor (`~/cthulhu-evidence/auditoria/2026-12-03/informe-maestro-v1.html`); every review finding names its principle (`templates/delivery/review-rubric.md`) |
+| 04 | **Multiply execution** across agents, providers and models | partial | Three streams in parallel on 2026-12-03 (merges `62c7f69`, `7a6af11`, `7e5f492`); R09 PASS on an earlier SHA (`4b5f03b`), not re-run |
+| 05 | **Ship with confidence:** tests, reviews, PR and integration on evidence | verified for the delivery loop | R07 PASS, R08 PASS, R15 PASS (section 1.1). Not shown: authenticated approval, isolation of builders |
+| 06 | **Preserve engineering knowledge** across models and sessions | partial | `criteria/`, `CTHULHU.md`, `~/cthulhu-evidence/` in git, ADRs. R13 PARTIAL (no delivery has updated living docs); switching provider without loss has not been tested |
+| 07 | **Become a better engineer:** explanations, diagrams, decisions, evidence | partial | Reports to the mentor (`~/cthulhu-evidence/auditoria/2026-12-03/informe-maestro-v1.html`); findings name their principle (`templates/delivery/review-rubric.md`). Journeys in closing |
 
 These are outcomes, not seven subsystems to build.
 
@@ -50,20 +86,20 @@ These are outcomes, not seven subsystems to build.
 
 | Dimension | Promise | Status |
 |---|---|---|
-| A · Product Intelligence: build the right thing | It is not obedient by default. It challenges a poor request, researches alternatives and explains consequences; the Owner keeps the final say | partial. 1 case: Atena challenged the AER board premise (`~/cthulhu-evidence/aer-equipo/discovery/ALTERNATIVAS.md`) |
+| A · Product Intelligence: build the right thing | It is not obedient by default. It challenges a poor request, researches alternatives and explains consequences; the Owner keeps the final say | partial. 1 case: Atena challenged the AER board premise (`~/cthulhu-evidence/aer-equipo/discovery/ALTERNATIVAS.md`); the value challenge is in closing (07, R03 blocked) |
 | B · Engineering Intelligence: build it right | It chooses patterns from explicit criteria and says why it rejects the others | partial. `criteria/*.md` written; selection quality not measured |
-| C · Execution Intelligence: multiply capacity | A role-based organization replaces the founder's manual supervision | partial. See capability 04 |
-| D · Trust Intelligence: autonomy without blind trust | Contracts, tests, permissions, independent review and reproducible evidence, never "the model said done" | partial. Sandbox and blind exam proven in S2; isolation proven only for `agy` (`CTHULHU.md` §4) |
+| C · Execution Intelligence: multiply capacity | A role-based organization replaces the founder's manual supervision | partial. `orq2 run` and `orq2 deliver` take over host steps (section 1.1); no time saving is measured |
+| D · Trust Intelligence: autonomy without blind trust | Contracts, tests, permissions, independent review and reproducible evidence, never "the model said done" | partial. Merge on the exact SHA and cross-vendor review verified (R07, R08); box proven only for `agy`; approver not authenticated |
 | E · Evolution Intelligence: keep value for years | Each feature preserves or improves the conditions for the next one | hypothesis |
-| F · Institutional Intelligence: knowledge outside the model | Knowledge is engineering capital that survives a provider change | hypothesis |
+| F · Institutional Intelligence: knowledge outside the model | Knowledge is engineering capital that survives a provider change | hypothesis (Brain connection not built) |
 
 **North Star:** accepted deliveries per hour of human attention, where an accepted delivery is valuable, independently verified and integrated, and quality and maintainability hold.
 
 | Supporting metric | How it is measured | Limit |
 |---|---|---|
 | **Owner review clock** | The three looks (plan, receipt, riskiest hunk), ≤10 min per slice (`CTHULHU.md` §6) | Measures review only |
-| **Total human attention** | Every Owner minute: discovery, coordination, status questions and unblocking. Recorded **separately** from the review clock | Not recorded automatically yet; the recap row is filled by hand |
-| Cycle time | Hours from the «aprobado» commit to the merge commit, from git | Comparable only between slices of similar size and risk |
+| **Total human attention** | Every Owner minute: discovery, coordination, status questions and unblocking. Recorded **separately** from the review clock | Not recorded automatically; the recap row is filled by hand |
+| Cycle time | `orq2 metrics`: hours from the «aprobado» commit to the merge commit, from git | Implemented, with numbers for deliveries 01–06 and 08. Comparable only between slices of similar size and risk |
 | Cost per accepted delivery | Provider usage per delivery | No quota or usage integration exists; report it as unknown |
 | First-pass acceptance | Blockers in the first review | — |
 | Escaped defects, rework, recurring-error reduction | Recap rows, `orq learn` | Needs several deliveries |
@@ -75,25 +111,24 @@ These are outcomes, not seven subsystems to build.
 
 ## 3. Out of v1
 - Hundreds of concurrent PRs, as in Lauren Tan's scale: review capacity is the bottleneck, so more builders only queue work. Pull it in when the review and integration throughput is measured.
-- Strong isolation for Claude and Codex builders: the bwrap box is proven only for `agy`. Pull it in when an unattended or sensitive task needs it.
+- Strong isolation for Claude and Codex builders: the bwrap box is proven only for `agy`. Builders run trusted-local. Pull it in when an unattended or sensitive task needs it.
 - Cryptographic Owner authentication: the ticket hash proves the content was not changed, not who approved it. Pull it in before any unattended protected action.
-- A web Mission Control: the TUI comes first, and HTML is only an export.
+- A web Mission Control or a localhost mascots screen: the Go TUI is what exists, and HTML is only an export.
+- A daemon or runtime service: none exists (`docs/adr/0001-local-first-file-state.md`, `docs/adr/0003-gears-as-events.md`).
 - Automatic provider quota and cost reading: no integration exists.
 
 ## 4. Discarded options, in order, with the reason
-1. A message bus, Redis or a distributed broker for the orchestrator (2026-12-03, decided by the Owner after evaluation against `criteria/backend.md`): one machine with ≤6 agents has no measured messaging bottleneck. The append-only journal, RAM admission and one-writer-per-zone already give the guarantees. The real bottleneck is the Orchestrator's manual host steps.
+1. A message bus, Redis or a distributed broker for the orchestrator (2026-12-03, decided by the Owner after evaluation against `criteria/backend.md`): one machine with ≤6 agents has no measured messaging bottleneck. The append-only journal, RAM admission and one-writer-per-zone already give the guarantees. The manual host steps that were the bottleneck are now taken by `orq2 deliver`.
 2. Rewriting the harness or building a new orchestration generation (2026-12-03, Release Consolidation Directive): the Go harness's guarantees are proven; G0–G7, `dispatch` and the `v2/*` branches are frozen (`CTHULHU.md` §7).
 3. A localhost web dashboard first (2026-12-03, Owner decision): 300–600 MB of resident RAM against about 15 MB for a Go TUI next to Herdr.
 4. Installing more skills, for example the 40+ generic ECC skills (2026-12-03): the mentor's audit said to reuse what exists first. Only `search-first` was considered.
-5. Fixed models per role (2026-12-03, Owner correction): the model is the client's choice; `orq models` only suggests one.
+5. Cheaper models for building, or fixed models per role (2026-12-03, Owner correction): the Owner chooses the model per role by quality, total cost and difficulty; `orq models` only suggests one.
 
 ## 5. Evidence on hand
-- S2 notetaker delivery: `~/cthulhu-evidence/s2/` (blind exam 28/29 in the box + 1 external; 5 rejected versions).
-- The 2026-12-03 audit and X-ray: `~/cthulhu-evidence/auditoria/2026-12-03/`, `~/cthulhu-evidence/radiografia/2026-12-03/`.
-- Practitioner research (28 dated sources): `~/cthulhu-evidence/research/2026-12-03-x/findings.md`.
-- Mission Control design lab: `~/cthulhu-evidence/design/2026-12-03-mission-control/`.
-- CI green: GitHub Actions run 47198258355 on `7e5f492`.
-- **Missing:** no accepted slice through the full ticket gate; no total-attention log; no cost data; no comparison against a well-configured native agent.
+- Release gates R01–R15 at `697951d`: PASS 4 (R07, R08, R09 on an earlier SHA, R15), PARTIAL 7, NOT RUN 1, blocked by 07: 3 (`~/cthulhu-evidence/release/gates.md`; the CI run ids are listed there).
+- Delivery receipts and reviews for tickets 01–08: `~/cthulhu-evidence/cthulhu/NN/`.
+- S2 notetaker: `~/cthulhu-evidence/s2/` (blind exam 28/29 in the box + 1 external). Audit and X-ray of 2026-12-03: `~/cthulhu-evidence/auditoria/2026-12-03/`, `~/cthulhu-evidence/radiografia/2026-12-03/`. Research: `~/cthulhu-evidence/research/2026-12-03-x/findings.md`. Design lab: `~/cthulhu-evidence/design/2026-12-03-mission-control/`.
+- **Missing:** time and token savings; cost data; a total-attention log (the Owner-minutes rows of the recaps are pending); the three slices in a row of the success test; a comparison against a well-configured native agent; accuracy of broad Learning explanations.
 
 ## 6. Principles
 1. **Truth before visualization:** state is derived from real sources; an unknown is shown as unknown, never as success.
@@ -119,40 +154,34 @@ Almost none of Cthulhu's individual capabilities is new. The bet is in how they 
 ### Differentiators to demonstrate (5 + 2)
 | # | Differentiator | How to demonstrate it | Status |
 |---|---|---|---|
-| D1 | Adaptive Engineering Intelligence | An agent app and an ERP receive different strategies | hypothesis |
+| D1 | Adaptive Engineering Intelligence | An agent app and an ERP receive different strategies | hypothesis (R02 blocked by 07) |
 | D2 | Institutional Memory | Switch provider without rebuilding the project's knowledge | hypothesis |
-| D3 | Product and Design Judgement | Improve an initial proposal before building it | partial (AER board premise challenged) |
-| D4 | Verifiable Autonomy | Integrated PRs with minimal human attention and independent evidence | partial (cross-vendor rejections; PR loop not run) |
+| D3 | Product and Design Judgement | Improve an initial proposal before building it | partial (AER board premise challenged; value challenge in closing) |
+| D4 | Verifiable Autonomy | Integrated PRs with minimal human attention and independent evidence | partial (cross-vendor rejections; merge on exact SHA by `orq2 deliver`; human attention not measured) |
 | D5 | Compounding Engineering Knowledge | Fewer recurring defects and lower evolution cost in comparable work | hypothesis |
 | D6 | Brownfield Intelligence | Recover a chaotic project: reconstruct, reconcile and stabilize without a rewrite | partial (ProjectAudit of Cthulhu itself) |
 | D7 | Contextual Critical Reasoning | Detect contradictions and never let an ambiguous word ("demo") weaken authorized constraints | hypothesis |
 
 ### Moat assessment: hypothesis, not a demonstrated commercial moat (§30)
-| Asset | Difficulty to replicate (1–5) |
-|---|---|
-| Interface and dashboard | 1 |
-| Agent orchestration | 2 |
-| Skills and workflows | 2 |
-| Validated criteria pack | 3 |
-| Longitudinal evaluations | 4 |
-| Institutional intelligence | 5 |
+Difficulty to replicate, 1–5: interface and dashboard 1; agent orchestration 2; skills and workflows 2; validated criteria pack 3; longitudinal evaluations 4; institutional intelligence 5.
 
 ### Not claimed
 - That Cthulhu beats a well-configured native agent on quality, cost, autonomy or cycle time.
+- Any time or token saving: none is measured.
 - That it can manage hundreds of concurrent PRs.
 - Any productivity or economic return, such as the mentor's "9×" or "$25,200/yr". Those are illustrative simulations.
 - That builders other than `agy` are isolated: a worktree is not a sandbox.
 - That a ticket approval authenticates the Owner: it proves integrity, not identity.
 - That the exam's independence is an access boundary: it rests on the brief and a separate folder.
+- That Learning explanations of a whole module are accurate enough: known insufficient (ticket 07, L1).
 - A new technology category. "Adaptive Autonomous Engineering" is our product framing and a hypothesis to validate.
 
 ## 7. Idea parking lot
-- 2026-12-03 · Mission Control with the animated cast (the Dreamer for the orchestrator, Edge Octos per agent) and semantic zoom · promote after slice 01 is accepted.
-- 2026-12-03 · `orq2 deliver`: deterministic host steps (push, PR, receipt) to remove the Orchestrator bottleneck · promote when the waits are measured in slice 01.
+- 2026-12-03 · Mission Control with the animated cast (the Dreamer for the orchestrator, Edge Octos per agent) and semantic zoom · not built; slice 01 is integrated, so this can be promoted when the Owner decides.
 - 2026-12-03 · Recovery Mode (Discover → Reconstruct → Reconcile → Stabilize → Align → Evolve) on a real brownfield repo · promote when an Owner project needs it.
 - 2026-12-03 · Critical-reasoning evals: stale memory, a doc that contradicts an ADR, the "demo" ambiguity, instructions inside a retrieved file · promote after the 3 proof slices.
 - 2026-12-03 · Knowledge units from Parnas, Ousterhout, Evans, Kleppmann and Ford, added to `criteria/` as principle → criterion → decision → constraint → test · promote when a review cites a missing principle.
 
 ## 8. Open decisions for the Owner
-- **The first proof slice:** approve ticket 01 (Mission Control TUI through the full gate). Recommended by Atena and Astra · blocks the 3-slice count.
+- **Ticket 07:** the candidate `ada08dc` passes every effect check and 7 of 8 quality verdicts and misses Learning L1 by one statement (17/19 against 90%). Options: (a) keep it out and open a Learning-accuracy ticket with a redesigned measurement (judge and reviewer of the same model disagreed on the count); (b) a further repair and scoped rerun; (c) split 07 so Architect, Factory and the value challenge integrate without the Learning verdict (the mentor rejected an exception merge). It blocks gates R02, R03 and R14.
 - **Owner authentication for protected actions:** (a) document trusted local mode only; (b) require a GitHub PR approval from the Owner's account; (c) a signed commit with a key that agents cannot reach. Recommendation: (a) for V1, (b) before any unattended run · blocks nothing in V1.

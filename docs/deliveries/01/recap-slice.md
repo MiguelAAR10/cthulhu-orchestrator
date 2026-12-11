@@ -38,3 +38,18 @@
 
 ## Skills that actually shaped the output
 `tdd` and `principle-test-behavior-not-implementation` (loaded by the builder) and `verify-cthulhu` v2. The pinned catalog skills left no trace in this brownfield slice (audit S01).
+
+## Metrics for this slice (fill in at close; they feed the V1 pass marks in CTHULHU.md §6; the reviewer blocks on an empty row)
+| Metric | Value | Source |
+|---|---|---|
+| **Headline:** hours from the «aprobado» commit to the merge commit (must not rise across the 3 V1 slices) | 3.8 | `git log -1 --format=%cI dff74bf` (2026-12-03T17:54:02-05:00) and `2cdaee3` (2026-12-03T21:41:02-05:00) · PR #3. First approval; re-approved at 07403a0 on 2026-12-03T18:10:00-05:00 after the builder change |
+| Acceptance command failing on the parent of the first builder commit (else the slice does not count) | not verifiable · `~/cthulhu-evidence/exam/cthulhu-01/red-on-parent-80ba140.txt` names parent 80ba140 but git gives 07403a0 for the parent of the first builder commit 5e2bd66, and the file shows missing-directory errors, not an exam run | `git rev-parse 5e2bd66^` = 07403a0 |
+| Owner minutes, learning and decisions (reading the ticket back, answers, the three looks; ≤ 10) | pending · Owner | Owner's one-line minutes; no record of Owner minutes in `~/cthulhu-evidence/cthulhu/` (searched canal, atena, sesiones, BACKLOG.md) |
+| Owner minutes, operational supervision (watching, unblocking, relaunching, fixing the environment; target 0) | pending · Owner | Owner's one-line minutes; not recorded in `~/cthulhu-evidence/cthulhu/` |
+| Owner's three looks: plan, receipt, riskiest hunk (`path:line`) | pending · Owner | Owner's one-line minutes |
+| What the Owner did not read | pending · Owner | Owner's one-line minutes |
+| Owner interventions | not recorded | no Orchestrator log in `~/cthulhu-evidence/cthulhu/` (looked in canal, atena, sesiones, BACKLOG.md) |
+| Blockers in the first review | 4 (spec 3 · standards 1) | `~/cthulhu-evidence/cthulhu/01/review-c50c59c.md` |
+| Repair rounds (builder) | 3 | recap table «Repair rounds»: heads c50c59c, 04d3ab8, 7b0cc4c rejected; bb58e22 accepted |
+| Orchestrator product commits (must be 0) | not recorded | `git log --format=%an 2cdaee3^1..2cdaee3^2` returns the same author (Miguel) for every commit on the branch, so Orchestrator and builder cannot be told apart by author; the Orchestrator-made commits on the branch are merges of the base |
+| Verification receipt from the product's verify skill | yes · `~/cthulhu-evidence/cthulhu/01/receipt-c50c59c.md` | receipt path |
