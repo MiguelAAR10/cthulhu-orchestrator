@@ -14,7 +14,7 @@ Ahora `/cthulhu` tiene tres recorridos con límites escritos: Aprendizaje respon
 
 ## 4. How we know it works
 - `make ci` del constructor en `074fa52`: código 0; GitHub `ci`: verde; integrado por `orq2 deliver --merge` (PR #18, merge `20ae170`, mismo árbol que `074fa52`); instalado con `make cthulhu`, código 0.
-- Independent review: aceptada (Grok de xAI, independiente del constructor Claude; revisión estática, no re-ejecutó el examen); blocking findings: ninguno. Su propio conteo de L1 fue 21/23 exactas (91,3 %), ninguna material; el juez contó 22/23.
+- Independent review: aceptada (Grok de xAI, independiente del constructor Claude; leyó el código y la evidencia en un checkout del commit y corrió órdenes de lectura de git; no re-ejecutó el examen); blocking findings: ninguno. Su propio conteo de L1 fue 21/23 exactas (91,3 %), ninguna material; el juez contó 22/23.
 - Antes de esto, tres revisiones rechazaron: `79223e9` (2 bloqueos), `ada08dc` ronda 1 (1 bloqueo) y `ada08dc` ronda 2, esta última con 17/19 (89,5 %) bajo el umbral del 90 %.
 
 ## 5. Risks left
