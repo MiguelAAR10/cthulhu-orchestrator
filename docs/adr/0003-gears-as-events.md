@@ -1,7 +1,7 @@
 # Connect Cthulhu's gears through recorded facts (events), with no new infrastructure
 
 - **Status:** accepted by the Owner on 2026-12-03 («si ya vamos con todo»)
-- **Date:** 2026-12-03 · **Proposed by:** Architect (Orchestrator stream) · **Accepted by:** pending (Owner)
+- **Date:** 2026-12-03 · **Proposed by:** Architect (Orchestrator stream) · **Accepted by:** Owner, 2026-12-03
 - **Builds on:** ADR 0001 (state in local files and git), ADR 0002 (execution modes). It changes neither.
 
 ## Context

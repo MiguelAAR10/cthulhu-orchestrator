@@ -3,6 +3,7 @@
 - **Status:** draft · 2026-12-03 · **Stack:** Go 1.25 harness (stdlib, plus Bubble Tea for the TUI branch), Markdown/JSON contracts, Git, bwrap, agent CLIs. Why: `docs/adr/0001-local-first-file-state.md`.
 - **The need that drives it:** one founder on one WSL machine directs ≤ 6 concurrent agent sessions across products. The rule that is most expensive to break is "nothing integrates unless it is the exact candidate that was verified against the approved contract". The entry points are `/cthulhu` (a skill), `orq2` (CLI), and `cthulhu` (the TUI, branch `feat/02-mission-control-tui`).
 - **Baseline:** `harness-v2` at `7e5f492`, CI green (GitHub Actions run 47198258355).
+- **Read this first (2026-12-11):** this is a snapshot of 2026-12-03. Since then tickets 01–08 are integrated: the Mission Control TUI (01) and the deterministic `orq2 deliver` with merge on the exact SHA (02) are now **Current**, although the sections below still list them as Target. The state by capability, with evidence, is `docs/PRODUCT.md` §1.1.
 
 Each section separates two things:
 - **Current:** what the code does today, with evidence that was read.
