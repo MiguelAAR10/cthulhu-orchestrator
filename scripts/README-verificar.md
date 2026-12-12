@@ -19,7 +19,7 @@ git clone --no-hardlinks /home/miguel/worktrees/<delivery> /tmp/<delivery>-clon
 scripts/verificar-entrega.sh /tmp/<delivery>-clon
 ```
 Options:
-- `--base REF` is the branch the delivery started from, which picks the commits listed in the receipt and the corpus diff. The default is `harness-v2`. It is resolved in a trusted repo (the checkout holding the script, or `VERIFICAR_REPO`), never in the delivery: a builder could move its own copy of the base to hide what it changed.
+- `--base REF` is the branch the delivery started from, which picks the commits listed in the receipt and the corpus diff. The default is `main`. It is resolved in a trusted repo (the checkout holding the script, or `VERIFICAR_REPO`), never in the delivery: a builder could move its own copy of the base to hide what it changed.
 - `--ticket PATH` is the ticket whose canvas is rendered, relative to the worktree. The default is `harness/internal/cli/testdata/ticket-ejemplo-es.md`.
 
 ## A delivery is hostile output
