@@ -17,7 +17,7 @@ import (
 	"orq/internal/sandbox"
 )
 
-// `orq2 update` (orq2 only) replaces ~/bin/orq2 with a build of the harness-v2 tip of the Cthulhu
+// `orq2 update` (orq2 only) replaces ~/bin/orq2 with a build of the main tip of the Cthulhu
 // repo, and only when:
 //   - the Owner runs it from a terminal (not a role panel, a worker directory or the box);
 //   - that exact tip SHA has a gate record: independent review with no High and `make ci` exit 0
@@ -50,7 +50,7 @@ func esTerminalReal(r io.Reader) bool {
 	return e == 0
 }
 
-const usoUpdate = `uso: orq2 update             instala la punta harness-v2 si su SHA tiene registro de puerta
+const usoUpdate = `uso: orq2 update             instala la punta main si su SHA tiene registro de puerta
      orq2 update --ver       solo dice si hay una versión nueva con puerta (no escribe nada)
      orq2 update --volver    pone de vuelta la versión anterior guardada
      orq2 update --registrar SHA --revisor QUIEN --veredicto sin-high --ci-exit 0 --ci-log ARCHIVO

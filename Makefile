@@ -17,7 +17,7 @@ test:
 # rapido is the inner loop: gofmt, go vet and go test (no -race) only on the Go packages changed
 # against RAPIDO_BASE (committed, staged, unstaged or untracked), or ./... when none is detected.
 # Own temp ORQ_STATE, ORQ_LIMITS, ORQ_WORKTREES and ORQ_CONFIG, like ci. Not a substitute for ci.
-RAPIDO_BASE ?= harness-v2
+RAPIDO_BASE ?= main
 rapido:
 	@set -e; tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/orq-rapido.XXXXXX"); trap 'rm -rf "$$tmp"' EXIT; \
 	mkdir -p "$$tmp/state" "$$tmp/wt"; \

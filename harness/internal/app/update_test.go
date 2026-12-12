@@ -26,7 +26,7 @@ func TestConfUpdateFijaNoLeeElEntorno(t *testing.T) {
 		t.Skipf("no pinned go on this machine: %v", err)
 	}
 	want := ConfUpdate{Repo: filepath.Join(u.HomeDir, "projects", "MiguelAR10-Builder", "AI-Edge-Runners", "experiments", "cthulhu-orchestrator"),
-		Rama: "harness-v2", Bin: filepath.Join(u.HomeDir, "bin"), Rollback: filepath.Join(u.HomeDir, ".local", "share", "orq2-rollback"),
+		Rama: "main", Bin: filepath.Join(u.HomeDir, "bin"), Rollback: filepath.Join(u.HomeDir, ".local", "share", "orq2-rollback"),
 		Proc: "/proc", Worktrees: filepath.Join(u.HomeDir, "worktrees"), Go: c.Go}
 	if c.Repo != want.Repo || c.Rama != want.Rama || c.Bin != want.Bin || c.Rollback != want.Rollback || c.Proc != want.Proc || c.Worktrees != want.Worktrees || len(c.Proyectos) != 0 {
 		t.Fatalf("got  %+v\nwant %+v", c, want)

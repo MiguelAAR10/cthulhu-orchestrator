@@ -62,7 +62,7 @@ const usoBuilderOrq2 = `  orq2 builder run --clone DIR (--tickets-ro DIR | --sin
 `
 
 // usoUpdateOrq2 is the usage of `orq2 update`, shown only under orq2: orq's usage is 1.0.0's.
-const usoUpdateOrq2 = `  orq2 update [--ver | --volver]   el Owner, en su terminal: instala la punta harness-v2 de Cthulhu solo si
+const usoUpdateOrq2 = `  orq2 update [--ver | --volver]   el Owner, en su terminal: instala la punta main de Cthulhu solo si
                                  ese SHA tiene registro de puerta (revisión sin High y make ci exit 0) y
                                  ningún slice se verifica ni se cierra; muestra el registro y pide escribir
                                  el SHA corto; guarda la anterior para --volver (que se deshace con otro

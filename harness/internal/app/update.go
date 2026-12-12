@@ -27,7 +27,7 @@ import (
 //
 // Gate records are git notes on refs/notes/orq2-gate in the source repo, one per commit, JSON
 // with a schema number. A note hangs off one exact commit, so a record for a parent can never
-// count for its child; writing one does not move harness-v2 (a record committed into the tree
+// count for its child; writing one does not move main (a record committed into the tree
 // would itself create a new, ungated tip); and the notes ref keeps its own history, so every
 // record is versioned and auditable with `git log -p refs/notes/orq2-gate`.
 
@@ -58,7 +58,7 @@ type ConfUpdate struct {
 const PathUpdate = "/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin"
 
 // ConfUpdateFija is the configuration of the real binary, pinned: the home comes from the
-// account database (not $HOME), the repo is the Cthulhu main checkout, the branch harness-v2,
+// account database (not $HOME), the repo is the Cthulhu main checkout, the branch main,
 // the install dir ~/bin, and go one of a fixed list of absolute paths. No env var changes it.
 func ConfUpdateFija() (ConfUpdate, error) {
 	u, err := user.Current()
@@ -68,7 +68,7 @@ func ConfUpdateFija() (ConfUpdate, error) {
 	h := u.HomeDir
 	c := ConfUpdate{
 		Repo:      filepath.Join(h, "projects", "MiguelAR10-Builder", "AI-Edge-Runners", "experiments", "cthulhu-orchestrator"),
-		Rama:      "harness-v2",
+		Rama:      "main",
 		Bin:       filepath.Join(h, "bin"),
 		Rollback:  filepath.Join(h, ".local", "share", "orq2-rollback"),
 		Proc:      "/proc",

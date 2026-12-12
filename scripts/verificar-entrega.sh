@@ -53,7 +53,7 @@ uso() {
 }
 
 aqui=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-wt="" atena=0 base="harness-v2" ticket=""
+wt="" atena=0 base="main" ticket=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--atena) atena=1 ;;
