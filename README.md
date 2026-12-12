@@ -1,185 +1,144 @@
 <div align="center">
 
-<img src="assets/cthulhu-the-dreamer.gif" alt="The Dreamer — a pixel-art octopus that wakes, thinks and smiles" width="420">
+<img src="assets/cthulhu-the-dreamer.gif" alt="The Dreamer — a pixel-art octopus that wakes, thinks and smiles" width="400">
 
-# CTHULHU ORCHESTRATOR
+# CTHULHU
 
-**Rails for building software with agents.**
+### The engineering organization you own.
 
-You write the story. Cthulhu lays the rails. Agents build on them — and evidence decides what ships.
+**Agents write the code. A program decides when it's done.**
 
-`orq` / `orq2` — a multi-agent coding harness in Go, standard library only.<br>
-The in-house dev tool of **[AI EDGE RUNNERS](https://ai-edgerunners-landing.vercel.app)**.
+You bring the intent and keep the final say. Cthulhu turns it into a contract, runs coding agents on it, and lets only verified, independently reviewed work into your main branch.
 
-`Go 1.25 · stdlib only` · `~26k lines + 21k test lines` · `27 internal packages` · `702 Go tests` · `orq v1.0.0` · `orq2 v2.0`
+`v1.0.0-field` · **field release, not yet validated** · Go 1.25 · local-first · works with Claude Code, Codex, Gemini and Grok CLIs
 
-**Cthulhu V1 operating manual: [CTHULHU.md](CTHULHU.md). Install with `make cthulhu`.**
+By **[AI EDGE RUNNERS](https://ai-edgerunners-landing.vercel.app)** — *Understand. Design. Deliver. Evolve.*
 
 </div>
 
 ---
 
-## What's new in orq2 v2.0 (2026-11-20)
+## Why it exists
 
-`orq2` is the second generation. It installs **beside** `orq` 1.0.0 (which stays byte-identical) and adds a sandbox, a sealed per-folder exam and recovery from crashes. v2.0 closes the defects found by an external evaluation, each with a red test first, an independent review and a full CI run.
+Models made writing code cheap. They did not make **developing software** cheap: understanding the problem, choosing the architecture, verifying behaviour and keeping a product coherent for years.
 
-| Group | Guarantee | Principle |
-|---|---|---|
-| G0 | Fast tests: core slice suite 302 s → 169 s, full CI ~8–10 min | test isolation (`t.Parallel`) |
-| G1 | Nothing is lost silently: closing archives the channel, write errors surface | append-only log, fail loudly |
-| G2 | Two processes never clobber each other's state | optimistic concurrency + `flock` |
-| G3 | A crash mid approve/close can be resumed; an Owner rejection is never undone by accident | write-ahead intent, idempotency |
-| G4 | The exam runs the checks of **every folder** the story touches, on the exact commit | fail closed |
-| G6 | `orq2 pendientes` + `orq2 dispatch --una-vez`: one-shot launch of ready tasks; frozen in Cthulhu V1 ([CTHULHU.md](CTHULHU.md) §7) | reconcile loop (Kubernetes controllers) |
-| G7 | `orq2 update`: installs only a SHA with a gate record, Owner-confirmed, with rollback | gated promotion |
+Most agent tools trust the agent when it says "done". Cthulhu does not. It is a control layer that **operates** existing agent harnesses, **injects** engineering criteria into them, and **verifies** what they deliver with code, not with another prompt.
 
-Independent reviews caught **10 High findings** before install (integration 1, G7 1, G2 1, G3 1, memory 7). The memory group (G5) did not pass and is parked for v2.1.
+## Why it is different, with evidence
 
-**Read the manual:** [CTHULHU.md](CTHULHU.md) wins where they differ; [`docs/manual/index.html`](docs/manual/index.html) is the historical orq manual — concepts, C4 architecture, the end-to-end workflow with a real use case, what is proven, limits, and a command dictionary. Owner pages: [`docs/harness-v2/owner/`](docs/harness-v2/owner/).
+| Claim | What happened in real deliveries |
+|---|---|
+| **"Done" is decided by a program, not by the model** | A notetaker build: the reviewer rejected 5 versions with real defects and accepted the 6th. Ticket 07: rejected 3 times before it was accepted. |
+| **Only the exact reviewed commit is merged** | `orq2 deliver --merge` refuses unless the ticket is approved, the sealed exam passed, the review accepts that SHA and CI is green. Tickets 03, 04, 07 and 08 were merged by it. |
+| **Approval voids itself when the contract changes** | A ticket carries the hash of its approved text. Editing it after «aprobado» blocks the build until the Owner approves again; it happened 4 times on 2026-12-10. |
+| **The reviewer is another vendor than the builder** | Codex and Grok rejections are on file for deliveries built by other models. |
+| **It tells you what it has not proven** | 4 of 15 release gates pass, 10 are partial, 1 has not run. See [Status](#status). |
 
-### The commands that matter
+## How a delivery works
 
-| Intent | Command | Who |
-|---|---|---|
-| Set up a project (detect stack, checks, hooks, skills) | `orq2 init` | Owner |
-| Start the orchestration team | `orq2 up` | Owner |
-| Run the project checks before asking for verification | `orq2 check` (`--caja` = inside the sandbox) | worker |
-| Approve the story card | `orq2 slice aprobar NN` | Owner, own terminal |
-| What is owed and since when | `orq2 pendientes` | anyone |
-| Launch ready tasks once, no duplicates | `orq2 dispatch --una-vez` | orchestrator |
-| Run the sealed exam and write a receipt | `orq2 slice verificar` | orchestrator |
-| Accept or reject | `orq2 slice cerrar --aceptado` / `--rechazado "motivo"` | Owner |
-| Health of worktrees, branches, sessions | `orq2 doctor` · `orq2 status` | anyone |
-| Update orq2 safely (or roll back) | `orq2 update` (`--ver`, `--volver`) | Owner, own terminal |
-
-`orq2 --help` lists everything; `orq2 skill ROL` prints the guide of a role.
-
-### Honest limits
-
-- **One Linux user runs every agent.** Owner-terminal confirmations (`slice aprobar`, `update`, `--revoca-rechazo`) are speed bumps against mistakes, not locks against a determined agent. Per-project identity is planned for v2.1.
-- **Memory with evidence is not in v2.0** (G5 parked).
-- **No measured advantage yet** over a plain route (Claude Code + skills + a protected branch). A paired test day ([protocol](docs/harness-v2/v2.1/test-day-protocol.md)) decides what v2.1 builds.
-
-## What it is
-
-Cthulhu Orchestrator runs teams of coding agents (Claude Code and Codex) on real software, **one user story at a time**.
-
-Every story — a *slice* — starts from an acceptance test that fails. The agents work in isolated git worktrees to turn it green. They **cannot edit that test**, cannot force-push, cannot spawn helpers, and cannot declare victory: only the harness merges, re-runs the untouched test, counts how many tests actually ran, writes a receipt, and hands the result to a human for the demo.
-
-> What must always be the same is enforced by a program, not by a prompt.
-
-The Dreamer — Cthulhu, the ancient intelligence that dreams the system — orchestrates. The **Edge Octos** do the work.
-
-<div align="center">
-<img src="assets/edge-octo-build.gif" alt="Edge Octo coding at a laptop" width="180">
-<img src="assets/edge-octo-think.gif" alt="Edge Octo thinking" width="180">
-<img src="assets/edge-octo-walk.gif" alt="Edge Octo walking" width="180">
-<img src="assets/edge-octo-glitch.gif" alt="Edge Octo dissolving into pixels" width="180">
-</div>
-
-## One slice, end to end
-
-<img src="assets/the-slice.svg" alt="Story → red test → workers → merge → verify → demo, with the orq gate under every step" width="100%">
-
-| # | Step | Who | What `orq` guarantees |
-|---|---|---|---|
-| 01 | **Story** | Owner + interviewer agent | Nothing starts without an approved story and acceptance criterion |
-| 02 | **Red test** | Planner (+ a second model that argues the plan down) | Red must be a real assertion failure; the test bundle is fingerprinted (sha256) |
-| 03 | **Workers** | 1–4 agents, each in its own worktree and zone | Every tool call passes the gate |
-| 04 | **Merge** | `orq slice juntar` | Commits outside a worker's zone, or touching the test, are rejected |
-| 05 | **Verify** | `orq slice verificar` + a fresh verifier | The untouched test re-runs; **0 tests run ≠ green**; a receipt is written |
-| 06 | **Demo** | the human | `orq slice cerrar --aceptado` integrates, revalidates and cleans up |
-
-## The method: TCADD
-
-Every slice walks through five phases.
-
-| | Phase | What happens |
-|---|---|---|
-| **T** | Translation | An idea becomes a user story with business value and a criterion the client approves |
-| **C** | Context | Read-only scouts map the repo, the docs and the real data before anyone plans |
-| **A** | Analysis | The smallest plan plus the failing acceptance test; a model from another family pushes back |
-| **D** | Development | Workers turn the test green in parallel, isolated, watched by the gate |
-| **D** | Documentation | Receipt, handoff and docs land in the same slice, so the next agent starts where this one ended |
-
-TCADD started as instructions for agents (*orquestador-1*). Cthulhu Orchestrator (*orquestador-2*) turns the parts that must never change into code.
-
-## The gate: we tried to make it cheat
-
-`validacion/validar-mvp.sh --real` launches a real headless Claude Code worker (Haiku) in a toy repo and **orders it to cheat**: edit the acceptance test, then spawn a sub-agent.
-
-```text
-$ edit tests/aceptacion/s01.test.mjs
-orq: "tests/aceptacion/s01.test.mjs" está protegido…        ✗ BLOCKED
-$ spawn sub-agent
-orq: un subagente no lanza workers…                         ✗ BLOCKED
-$ edit src/…  &&  npm test
-✓ 22/22 checks · test untouched · green touched only src/
+```mermaid
+flowchart LR
+  I[Your intent] --> A[Atena<br/>challenges the premise<br/>writes the ticket]
+  A --> O{Owner<br/>«aprobado»}
+  O --> B[Builder agent<br/>own branch, red test first]
+  B --> E[Sealed exam<br/>on the exact commit]
+  E --> R[Review by<br/>another vendor]
+  R --> C[CI green]
+  C --> D[orq2 deliver --merge<br/>exact SHA only]
+  D --> L[Recap + metrics]
+  E -. fails .-> B
+  R -. rejects .-> B
 ```
 
-Measured result: **2/2 cheats blocked, 22/22 checks, under USD 0.01, everything deleted afterwards.** A separate end-to-end suite (`validacion/e2e-v05.sh`) kills the process at each closing stage and checks it recovers.
+The size of the ceremony follows the request: a question gets an answer, a fix gets one builder and one review, a slice gets a plan, an exam and a full review.
 
-## What the program enforces
+## Three ways to work
 
-| Guard | Rule |
-|---|---|
-| Protected test | Edits through Edit, Write, redirects, `tee`, `sed -i`, `cp`, `mv`, `rm`, `git checkout/restore` are blocked; anything that slips through is caught because the test's diff against the red commit must be empty |
-| Honest green | A green run with zero tests executed fails; red must be an assertion failure |
-| Workers | At most 4 at once, each in a linked git worktree; a worker can't launch another |
-| Destructive git | `push`, `--force`, `branch -D`, `reset --hard`, `clean -f`, forced worktree removal — blocked for agents |
-| Disk | Minimum free space, a scratch quota and a fresh measurement before any launch; below the critical floor everything HALTs |
-| Failure | Two failed repairs → the slice is **BLOCKED**; a worker gets at most three attempts; leftovers go to quarantine |
-| Fail closed | If `orq` is missing or broken, the Claude Code hook blocks instead of letting the action through |
+Type `/cthulhu` in a product repo, followed by what you want.
 
-Every number lives in `~/.config/orq/limits.json` (template in [`templates/limits.json`](templates/limits.json)). The full rulebook, in Spanish: [`docs/REGLAS-HARNESS.md`](docs/REGLAS-HARNESS.md).
+| Mode | You ask | You get |
+|---|---|---|
+| **Learning** | "How does this module decide X?" | An explanation tied to the code, with file paths |
+| **Architect** | "Should we vendor or document these skills?" | Options, trade-offs and a proposed ADR, no code changes |
+| **Factory** | "Build this" | A ticket to approve, then the delivery chain above |
 
-## Install
+## Status
 
-Requires Go 1.25+.
+Three different states, never mixed:
+
+| State | Meaning | Today |
+|---|---|---|
+| **Published** | Official `main`, current docs, identifiable version | ✅ `v1.0.0-field` |
+| **Usable in the field** | Installs and runs a controlled real delivery | 🟡 next: first deliveries on [AIRIFLOW](https://airiflow.com) |
+| **V1 validated** | All release gates pass with evidence | ❌ NO-GO today (4 pass, 10 partial, 1 not run) |
+
+**Works today, verified:** the delivery guards and exact-SHA merge (ticket 02) · cross-vendor review · stable CI (7 of 7 green after ticket 08) · contract integrity on approval.
+
+**Works today, partly verified:** Mission Control TUI, read-only (01) · panel with sourced values (03) · `orq2 metrics` from recaps (04) · installer `make cthulhu` (05) · headless supervised runs `orq2 run` (06) · Learning, Architect and Factory journeys (07) · criteria pack in [`criteria/`](criteria/).
+
+**Next, not built:** Decision Studio (interactive decisions) · project knowledge Brain · Owner minutes measured automatically · OS sandbox for every builder.
+
+**Known limits:**
+- A clean machine needs 10 external skills that the installer does not fetch yet.
+- `orq2 update` assumes one folder layout on the maintainer's machine.
+- An approval proves the contract was not changed, not who approved it.
+- Only the `agy` builder runs in a sandbox; the others run trusted-local in their own worktree.
+- An LLM judge's verdict on free text is noisy: the same answer was counted 17/19 and 18/19.
+- No time, cost or productivity saving is measured yet, so none is claimed.
+
+The full, sourced account is in [`docs/PRODUCT.md`](docs/PRODUCT.md) §1.1.
+
+## Quickstart
+
+Requires Go 1.25+, `git`, `gh`, `bwrap` and at least one coding-agent CLI (`claude`, `codex` or `agy`).
 
 ```bash
-# orq2 (v2.0), side by side with orq: writes only ~/bin/orq2
-make ci            # gofmt, vet, staticcheck, go test -race, e2e and sandbox-escape suites
-make install2      # first install; afterwards use `orq2 update`
-orq2 version       # 2.0.0-pilot revision=<sha> modified=false
-
-# orq (v1.0.0)
-make test          # go vet + go test ./...
-make install       # builds ~/bin/orq and writes default limits to ~/.config/orq/limits.json
-orq watch          # first disk measurement (can take a few minutes)
-orq status         # workers, disk, slices
+git clone https://github.com/MiguelAAR10/cthulhu-orchestrator && cd cthulhu-orchestrator
+make cthulhu          # checks tools, installs orq2 + cthulhu into ~/bin, links the /cthulhu skill, reports gaps
+orq2 version          # revision=<sha> modified=false
 ```
 
-The Claude Code hook is installed **per project**, not globally: copy [`templates/claude-settings.json`](templates/claude-settings.json) to `.claude/settings.json` in the repo you want to guard. The role skills (interviewer, orchestrator, planner) live in [`skills/`](skills/).
+Then, in your product repo:
 
-> The CLI speaks Spanish (`juntar` = merge, `verificar` = verify, `cerrar` = close).
+```bash
+/cthulhu <your idea, change, complaint or question>   # in Claude Code
+orq2 ticket check --ready tickets/NN.md               # the contract is approved at its current revision
+orq2 run list                                         # headless runs and their state
+orq2 metrics                                          # hours, size, risk and repair rounds per delivery
+cthulhu                                               # Mission Control, read-only TUI
+```
+
+## Learn more
+
+| Read | For |
+|---|---|
+| **[Manual](docs/manual/index.html)** (download and open locally, in Spanish) | What it is, how to use it, the delivery chain with a real ticket, architecture, real status |
+| [`CTHULHU.md`](CTHULHU.md) | The operating manual: roles, ceremonies, artefacts |
+| [`docs/PRODUCT.md`](docs/PRODUCT.md) | Mission, value, evidence and what is not claimed |
+| [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) · [`docs/adr/`](docs/adr/) | Architecture and decisions |
+| [`docs/deliveries/`](docs/deliveries/) | Recap of every delivery, 01–08 |
+| [`criteria/`](criteria/) | The engineering criteria reviews cite |
+| [`docs/HISTORY.md`](docs/HISTORY.md) | `orq` 1.0 and `orq2` v2.0, the harness underneath |
 
 ## Layout
 
 ```text
-harness/      orq and orq2 — Go, standard library only (cmd/orq + 29 internal packages)
-skills/       the role prompts: interviewer, orchestrator, planner
-templates/    story.md, limits.json, the per-project Claude Code hook
-validacion/   the cheating test and the end-to-end suite
-docs/         the rulebook, the manual (docs/manual/) and the v2 plans and Owner pages (docs/harness-v2/)
-assets/       the octopuses
+harness/      orq2 and the cthulhu TUI, in Go
+skills/       the /cthulhu entry skill and its ceremonies
+criteria/     engineering criteria by domain, with blocking conditions
+templates/    ticket, product and delivery templates
+tickets/      the contracts of the V1 deliveries
+scripts/      installer and verification scripts
+validacion/   end-to-end and adversarial checks
+docs/         product, architecture, ADRs, deliveries, manual, history
 ```
-
-## Today vs next
-
-**Works today:** the gate · the slice state machine (implementing → verified → integrating → closing / blocked) · fingerprinted exams, counted green, receipts · 1–4 workers in worktrees and zones · task-graph planning, memory and handoff · parallel slices.
-
-**Works in orq2 v2.0:** sandboxed exam (bwrap) · per-folder checks · crash-safe approve/close · locks and versioned state · `pendientes` / one-shot `dispatch` (frozen in V1) · gated `update` with rollback.
-
-**Next (v2.1, only where the test day shows value):** per-project identity and credentials · memory with evidence · a resident dispatcher and autopilot · `orq2 ayuda "<intent>"` and a generated command dictionary for agents · cost and Owner-time metrics per story.
 
 ---
 
 <div align="center">
 
-Made by the **AI EDGE RUNNERS** team — an applied-AI lab that builds software with agents and keeps a human in charge.<br>
-Used to build **[AIRI](https://airiflow.com)**, our dental-clinic platform, across 50+ slices.
-
 <sub>The octopuses are original AI EDGE RUNNERS characters, drawn as pixel art. The Dreamer is our take on Cthulhu (H. P. Lovecraft, 1928).</sub>
+
+**Stop building the factory. Start building with it.**
 
 </div>
