@@ -48,3 +48,18 @@ The Owner does not get the animated cast (S5) or one-command delivery (S6) until
 
 ## 4. Not in the backlog
 See PRODUCT §3 (out of v1) and §7 (idea parking lot).
+
+## 5. Field needs from AIRI (2026-12-12, Owner)
+Raised in the first real brownfield use (AIRI). Each becomes a ticket only when it is next; order below.
+
+| # | What the Owner gets | Why (evidence) | Status |
+|---|---|---|---|
+| 09 | Every ticket as a page he understands, from one template, with name and history | AIRI ticket pages were hand-made, lost in temp folders, unreadable | ticket `tickets/09-ticket-page-template.md`, draft |
+| 10 | One board with every ticket by step, % and models | No overview; he asks agents where things are | ticket `tickets/10-ticket-board.md`, draft |
+| R1 | Retire orq v1: `templates/claude-settings.json` installs `orq gate`/`contexto`/`relevo` of the legacy binary; switch to `orq2 gate` only, rename `orq` → `orq2` in docs, then remove `~/bin/orq` once no settings file calls it | 166 settings files still call `~/bin/orq`; `orq2 gate` gave the same verdicts on 6 dangerous commands (12/12) | fix, to write |
+| R2 | Retire the legacy role skills `skills/orq-atena`, `orq-orchestrator`, `orq-planner`, `orq-ruta`: the external audit (`~/cthulhu-evidence/skills-audit/2026-12-12/report.md`, gpt-6.3-astra) rates them REMOVE (broken YAML, frozen workflow) and `orq-ruta` MERGE into `cthulhu`. They are wired into Go: `scripts/install-cthulhu.sh:161`, `harness/internal/cli/guias_orq2.go`, `tarjeta_guia.go`, `orq2_test.go:304`, `skill_cthulhu_test.go:60`, so removal is a builder ticket, not a file delete | Owner «OK ambos» 12/12; builders of AIRI 01/02 made 0 Skill calls | fix, to write |
+| 11 | Discovery Studio by stages: business (personas, flows, checkboxes the Owner marks) → references → architecture (pattern, trade-offs, scale, deploy, contradictions) → decision; rendered from a Markdown discovery file, not hand-written per ticket | v3 Decision Studio was approved but its content was hand-written; the AIRI session jumped from code greps to a ticket with no personas | after AIRI ticket 01 discovery is done by hand once |
+| 12 | Scout kit: prompt templates for cheap fast models (internal code scout, external reference scout on public repos and products, verifier scout that rechecks claims with file:line or a link) | AIRI session used 2 Haiku scouts, no reference scout, no verification; frontier agents drift on one bad term | after 11 |
+| 13 | Brownfield preflight and identity: `/cthulhu` on first contact maps the repo's AGENTS.md, CLAUDE.md, hooks, skills and rules against Cthulhu and proposes adapt/replace/retire; every answer starts with the session identity | AIRI AGENTS.md kept M0 gates, two queues, a stale CONTEXT.md and v1 hooks | after R1 |
+
+Rule kept: Cthulhu changes only when a real product shows the need; AIRI ticket 01 is the pilot for 11–13, done by hand first, then codified.
