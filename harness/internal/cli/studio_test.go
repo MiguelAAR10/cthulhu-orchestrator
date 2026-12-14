@@ -25,7 +25,7 @@ func TestStudioMissingObligation(t *testing.T) {
 	}
 	commit()
 	sha := git("rev-parse", "HEAD")
-	rev := strings.Repeat("a", 64)
+	rev := strings.Repeat("A", 64)
 	write := func(file, data string) {
 		if err := os.WriteFile(file, []byte(data), 0600); err != nil {
 			t.Fatal(err)

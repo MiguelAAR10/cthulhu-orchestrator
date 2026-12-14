@@ -74,6 +74,9 @@ func workflowStart(need string, out, errs io.Writer, sha string) int {
 	} else if len(topics) == 0 && len(domains) == 1 {
 		topic = domains[0]
 	}
+	if sha == "" {
+		return routeContext(args, out, errs, "")
+	}
 	brain, err := brainArgs(topic)
 	if err != nil {
 		fmt.Fprintln(errs, err)

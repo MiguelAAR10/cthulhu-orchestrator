@@ -88,3 +88,19 @@ func TestWorkflowStart(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestStartBeforeFirstCommit(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	t.Setenv("ORQ_ROL", "")
+	if err := exec.Command("git", "init", "-q").Run(); err != nil {
+		t.Fatal(err)
+	}
+	out, errs, code := run(t, "workflow", "start", "Crea una interfaz")
+	if code != 0 || !strings.Contains(out, "feature →") || !strings.Contains(errs, "sin guardar") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if _, err := os.Stat(".orq"); !os.IsNotExist(err) {
+		t.Fatal("phantom journal")
+	}
+}

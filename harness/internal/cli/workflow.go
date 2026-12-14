@@ -19,6 +19,10 @@ func runWorkflow(args []string, out, errs io.Writer) int {
 	}
 	sha, err := app.WorkflowHead()
 	if err != nil {
+		if len(args) == 2 && args[0] == "start" {
+			fmt.Fprintln(errs, "Sin revisión Git verificable. Orientación sin guardar actividad ni consultar Brain.")
+			return workflowStart(args[1], out, errs, "")
+		}
 		return fail(err)
 	}
 	switch args[0] {
