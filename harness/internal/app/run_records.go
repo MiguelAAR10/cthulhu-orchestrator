@@ -285,7 +285,7 @@ func runQuestion(worktree, contract string, before questionSnapshot) (string, st
 				quoted = true
 			} else if strings.HasPrefix(line, ">") || strings.HasPrefix(line, "Kind:") {
 				return "", ""
-			} else if !strings.HasPrefix(line, "#") && strings.IndexFunc(line, unicode.IsLetter) >= 0 {
+			} else if !lines[line] && questionBody(line) {
 				body = true
 			}
 		}
@@ -294,6 +294,17 @@ func runQuestion(worktree, contract string, before questionSnapshot) (string, st
 		return "", ""
 	}
 	return filepath.Join(worktree, questionPath), kind
+}
+
+func questionBody(line string) bool {
+	if strings.HasPrefix(line, "#") || strings.IndexFunc(line, unicode.IsLetter) < 0 {
+		return false
+	}
+	switch strings.ToLower(strings.Trim(line, " *:_-.?¿")) {
+	case "todo", "question", "pregunta", "tbd":
+		return false
+	}
+	return true
 }
 
 func AnswerRun(op, by, path string) error {

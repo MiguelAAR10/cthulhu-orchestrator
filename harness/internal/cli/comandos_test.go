@@ -77,7 +77,7 @@ func TestTablaIgualAlDespacho(t *testing.T) {
 	}
 	funcs := map[string]string{"historia": "runHistoria", "config": "", "skills": "runSkills", "msg": "runMsg", "mem": "runMem",
 		"slice": "runSlice", "sesion": "runSesion", "plan": "runPlan", "aprender": "runAprender", "sandbox": "runSandbox", "skill": "runSkill",
-		"builder": "runBuilder"}
+		"builder": "runBuilder", "workflow": "runWorkflow"}
 	for c, subs := range comandos {
 		f, ok := funcs[c]
 		if subs == nil || !ok || f == "" {

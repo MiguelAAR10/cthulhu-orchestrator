@@ -54,6 +54,11 @@ func TestWorkflow(t *testing.T) {
 	check(2, "business", "cases", "record", strings.Repeat("c", 64))
 	git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "changed")
 	check(2, "business", "cases", "record", rev)
+	t.Setenv("ORQ_ROOT", filepath.Join(root, "cases"))
+	if out := check(2, "route", "meeting"); out != "" {
+		t.Fatalf("partial result %q", out)
+	}
+	t.Setenv("ORQ_ROOT", "")
 	t.Setenv("ORQ_ROL", "worker")
 	check(1, "route", "meeting")
 	journal := filepath.Join(root, ".orq", "diario.jsonl")

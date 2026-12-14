@@ -13,7 +13,7 @@ const workflowUsage = "  orq2 workflow route INTENT [opciones de contexto] | wor
 
 func runWorkflow(args []string, out, errs io.Writer) int {
 	fail := func(err error) int { fmt.Fprintln(errs, err); return 2 }
-	if len(args) < 2 || (args[0] != "route" && (args[0] != "business" || len(args) != 4)) {
+	if len(args) < 2 {
 		fmt.Fprint(errs, workflowUsage)
 		return 2
 	}
@@ -21,8 +21,17 @@ func runWorkflow(args []string, out, errs io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	if args[0] == "route" {
+	switch args[0] {
+	case "route":
 		return routeContext(append([]string{"--route"}, args[1:]...), out, errs, sha)
+	case "business":
+		if len(args) != 4 {
+			fmt.Fprint(errs, workflowUsage)
+			return 2
+		}
+	default:
+		fmt.Fprint(errs, workflowUsage)
+		return 2
 	}
 	if _, err := hex.DecodeString(args[3]); err != nil || len(args[3]) != 64 {
 		return fail(fmt.Errorf("revisión inválida"))

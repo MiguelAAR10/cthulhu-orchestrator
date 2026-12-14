@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"io"
@@ -52,6 +53,11 @@ func routeContext(args []string, out, errs io.Writer, sha string) int {
 			return 2
 		}
 	}
+	var summary bytes.Buffer
+	target := out
+	if sha != "" {
+		out = &summary
+	}
 	route := *intent
 	fmt.Fprintf(out, "%s → ", *intent)
 	switch *intent {
@@ -70,8 +76,12 @@ func routeContext(args []string, out, errs io.Writer, sha string) int {
 			fmt.Fprintln(errs, err)
 			return 2
 		}
+		if _, err := summary.WriteTo(target); err != nil {
+			fmt.Fprintln(errs, err)
+			return 2
+		}
 	}
-	fmt.Fprint(out, cards)
+	fmt.Fprint(target, cards)
 	return 0
 }
 
