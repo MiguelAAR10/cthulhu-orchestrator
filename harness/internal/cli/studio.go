@@ -103,6 +103,8 @@ func (v *studioView) read(root string) error {
 				r.Status = "Hay fallos"
 			case pending:
 				r.Status = "Falta evidencia"
+			case len(d.Obligations) == 0:
+				r.Status = "Cobertura sin declarar"
 			default:
 				r.Status = "Casos superados"
 			}

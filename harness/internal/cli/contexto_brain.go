@@ -121,11 +121,18 @@ func currentCard(m map[string]string, topic, today string) bool {
 	switch m["evidence_level"] {
 	case "owner-direction", "owner-experience", "mixed":
 	case "relayed":
-		if _, err := time.Parse(time.DateOnly, m["verified"]); err != nil || m["verified"] < m["captured"] || m["verified"] > today {
+		if m["verified"] == "" {
 			return false
 		}
 	default:
 		return false
+	}
+	// First-hand evidence may lack a verification date. A supplied date
+	// must be consistent regardless of who supplied the evidence.
+	if verified := m["verified"]; verified != "" {
+		if _, err := time.Parse(time.DateOnly, verified); err != nil || verified < m["captured"] || verified > today {
+			return false
+		}
 	}
 	tags := m["tags"]
 	if !strings.HasPrefix(tags, "[") || !strings.HasSuffix(tags, "]") {
@@ -162,8 +169,14 @@ func brainHeader(root *os.Root, path string) map[string]string {
 			return m
 		}
 		key, value, ok := strings.Cut(line, ":")
-		if !ok || strings.TrimSpace(key) != key {
+		if !ok || strings.TrimLeft(key, " \t") != key {
 			continue
+		}
+		// A second status may use whitespace or quoted YAML keys. Reject
+		// unsupported quoted keys instead of guessing their escape rules.
+		key = strings.TrimSpace(key)
+		if strings.HasPrefix(key, "'") || strings.HasPrefix(key, "\"") {
+			return nil
 		}
 		if _, dup := m[key]; dup {
 			return nil

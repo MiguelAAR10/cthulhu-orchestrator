@@ -48,6 +48,9 @@ func TestDeliveryProtectedPathsRequireExplicitAuthority(t *testing.T) {
 		want       bool
 	}{
 		{"tickets/01.md", "tickets/**", false},
+		{"docs/deliveries/01/business.json", "docs/**", false},
+		{"docs/deliveries/02/business.json", "docs/deliveries/02/business.json", false},
+		{"docs/deliveries/business.json", "docs/deliveries/**", false},
 		{".github/workflows/ci.yml", ".github/workflows/ci.yml", true},
 		{".github/workflows/ci.yml", "**/*.yml", false},
 		{"Makefile", "Makefile", true},
@@ -60,7 +63,7 @@ func TestDeliveryProtectedPathsRequireExplicitAuthority(t *testing.T) {
 			t.Errorf("%q with zone %q should authorize %v", tt.file, tt.zone, tt.want)
 		}
 	}
-	for _, file := range []string{"criteria.go", "tickets-extra/01.md", ".github-other/ci.yml", ".agents/skills/helper.md"} {
+	for _, file := range []string{"docs/deliveries/01/notes.md", "docs/examples/business.json", "criteria.go", "tickets-extra/01.md", ".github-other/ci.yml", ".agents/skills/helper.md"} {
 		if group := protectedGroup(file); group != "" {
 			t.Errorf("%q incorrectly treated as protected: %q", file, group)
 		}
