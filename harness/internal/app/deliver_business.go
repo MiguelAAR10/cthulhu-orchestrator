@@ -44,7 +44,8 @@ func (d *delivery) businessGuards() []*deliveryGuard {
 		return refuse("missing", "expected business record for this commit")
 	}
 	defer f.Close()
-	const limit = business.MaxBytes + 4096
+	// The JSON encoder can expand one character into a six-byte escape.
+	const limit = 6*business.MaxBytes + 4096
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
 		return refuse("invalid", "expected a bounded regular business record")

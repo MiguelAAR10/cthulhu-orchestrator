@@ -139,6 +139,7 @@ func TestBusinessRecordReplaysOnDelivery(t *testing.T) {
 	dir := t.TempDir()
 	cases := []byte(`[{"id":"FR1","expected":[{"tipo":"consulta"}]}]`)
 	results := []byte(`[{"id":"FR1","estado":"completo","acciones":[{"tipo":"consulta"}]}]`)
+	results = append(results, '\n')
 	for path, data := range map[string][]byte{"cases": cases, "results": results} {
 		if err := os.WriteFile(filepath.Join(dir, path), data, 0600); err != nil {
 			t.Fatal(err)
@@ -153,6 +154,9 @@ func TestBusinessRecordReplaysOnDelivery(t *testing.T) {
 	report, err := business.Replay(cases, out.Bytes(), sha, rev)
 	if err != nil || !report.Passed() {
 		t.Fatalf("%v %+v", err, report)
+	}
+	if report.SHA256["resultados"] != fmt.Sprintf("%x", sha256.Sum256(results)) {
+		t.Fatal("replay changed the evidence digest")
 	}
 	if _, err := business.Replay(append(cases, ' '), out.Bytes(), sha, rev); err != business.ErrStale {
 		t.Fatal(err)

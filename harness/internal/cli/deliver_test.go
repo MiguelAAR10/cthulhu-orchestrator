@@ -702,9 +702,12 @@ func TestDeliverChecksBusinessEvidenceFromBase(t *testing.T) {
 	f.write(filepath.Join(f.root, "docs/deliveries/01/business.json"), "[]")
 	f.call(1, "refused business-missing:", "--merge")
 	record := func(sha, revision, stock string) {
-		f.write(f.evidenceFile("business", ".json"), fmt.Sprintf(
-			`{"sha":%q,"revision":%q,"cases_sha256":"%x","results":[{"id":"FR1","estado":"completo","acciones":%s,"afirmacion":{"sku":"T","disponible":true},"inventario":%s}]}`,
-			sha, revision, sha256.Sum256([]byte(cases)), action, stock))
+		results := fmt.Sprintf(`[{"id":"FR1","estado":"completo","acciones":%s,"afirmacion":{"sku":"T","disponible":true},"inventario":%s}]`, action, stock)
+		raw, err := json.Marshal(map[string]string{"sha": sha, "revision": revision, "cases_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(cases))), "results_json": results})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.write(f.evidenceFile("business", ".json"), string(raw))
 	}
 	const available = `{"sku":"T","stock":1}`
 	record(f.base, f.revision, available)

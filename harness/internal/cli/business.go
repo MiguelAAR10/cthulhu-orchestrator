@@ -48,8 +48,10 @@ func runBusiness(args []string, out, errs io.Writer) int {
 		return fail(err)
 	}
 	if record {
-		// Keep original JSON bytes, including internal whitespace, for replay.
-		_, err = fmt.Fprintf(out, `{"sha":%q,"revision":%q,"cases_sha256":%q,"results":%s}`+"\n", args[4], args[5], report.SHA256["casos"], results)
+		// JSON strings preserve the exact result file, including outer whitespace.
+		err = json.NewEncoder(out).Encode(map[string]string{
+			"sha": args[4], "revision": args[5], "cases_sha256": report.SHA256["casos"], "results_json": string(results),
+		})
 	} else {
 		err = json.NewEncoder(out).Encode(report)
 	}
