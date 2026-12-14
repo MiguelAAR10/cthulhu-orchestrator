@@ -447,7 +447,7 @@ func TestRunPreguntaRequiereArchivoNuevoTipoYCita(t *testing.T) {
 	}
 	absent := snapshotQuestion(dir)
 	const contract = "- FR1: use a working tree"
-	write("Kind: technical\n> " + contract + "\n")
+	write("Kind: technical\n> " + contract + "\nWhich branch should I use?\n")
 	if got, kind := runQuestion(dir, contract, absent); got != path || kind != "technical" {
 		t.Fatalf("question %q %q", got, kind)
 	}
@@ -464,12 +464,19 @@ func TestRunPreguntaRequiereArchivoNuevoTipoYCita(t *testing.T) {
 		"Kind: technical\nKind: contract\n> " + contract + "\n",
 		"Kind: owner\n> " + contract + "\n", "Kind: technical\n" + contract + "\n",
 	} {
-		write(bad)
+		write(bad + "Which branch?\n")
 		if _, kind := runQuestion(dir, contract, absent); kind != "" {
 			t.Fatalf("accepted %q", bad)
 		}
 	}
-	write("Kind: contract\n> " + contract + "\n")
+	for _, body := range []string{"", "  \t\n", "> another quote", ">", "Kind: unknown"} {
+		write("Kind: contract\n> " + contract + "\n" + body)
+		if _, kind := runQuestion(dir, contract, absent); kind != "" {
+			t.Errorf("accepted question without a body: %q", body)
+		}
+	}
+
+	write("Kind: contract\n> " + contract + "\nConfirmar la rama de entrega\n")
 	if got, kind := runQuestion(dir, contract, alreadyThere); got != path || kind != "contract" {
 		t.Fatalf("rewritten question %q %q", got, kind)
 	}

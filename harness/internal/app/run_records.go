@@ -266,7 +266,7 @@ func runQuestion(worktree, contract string, before questionSnapshot) (string, st
 			lines[line] = true
 		}
 	}
-	kind, quoted := "", false
+	kind, quoted, body := "", false, false
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -279,10 +279,12 @@ func runQuestion(worktree, contract string, before questionSnapshot) (string, st
 		default:
 			if quote, ok := strings.CutPrefix(line, "> "); ok {
 				quoted = quoted || lines[quote]
+			} else if line != "" && !strings.HasPrefix(line, ">") && !strings.HasPrefix(line, "Kind:") {
+				body = true
 			}
 		}
 	}
-	if sc.Err() != nil || !quoted || kind == "" {
+	if sc.Err() != nil || !quoted || !body || kind == "" {
 		return "", ""
 	}
 	return filepath.Join(worktree, questionPath), kind
