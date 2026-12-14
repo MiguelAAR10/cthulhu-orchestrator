@@ -1,5 +1,5 @@
 <!--
-When: slice or project: at the plan gate (risks only) and at the final-HEAD gate (§1a, §1b and the §2 score).
+When: slice or project. Plan review (risks only) is optional for one front and required for multiple fronts before building. Always review final HEAD (§1a, §1b and the §2 score).
 A fix ceremony: only at the final-HEAD gate, §1a and §1b blocking lists only (no score, no plan gate).
 The "fix" column of §2 is for a slice whose Type is fix.
 Who fills it: the independent reviewer (another vendor than the builder), read-only,
@@ -8,7 +8,7 @@ Inputs: the ticket, and when present the spec, PRODUCT, CONSTRAINTS and ARCHITEC
 $CTHULHU/criteria/quality-testing.md, production.md and every criteria file whose trigger fired. A fix in a
 brownfield repo with none of them is judged against the ticket contract and §1a, §1b alone.
 Rule: every finding names the principle or rule it breaks (a ticket clause; when present, P<n> from
-PRODUCT, R<n> from CONSTRAINTS, ARCHITECTURE §n, a criteria id PR/FE/BE/AI/QT/OP/HS<n>; or a named engineering principle). A finding without a principle is an opinion: drop it.
+PRODUCT, R<n> from CONSTRAINTS, ARCHITECTURE §n, a criteria id PR/FE/BE/AI/QT/OP/HS/BF<n>; or a named engineering principle). A finding without a principle is an opinion: drop it.
 -->
 # Review · delivery <NN> · `<sha>`
 
@@ -30,8 +30,8 @@ Spec and Standards are judged separately and never merged into one score: a pass
 - [ ] Data loss, a migration that cannot be rolled back, or an irreversible action without confirmation
 - [ ] Secret in code or logs, missing permission check on a write, or untrusted input reaching a shell, query or prompt
 - [ ] (slice, project, at close) a metric row of `recap-slice.md` is empty
-- [ ] The verification receipt is missing, or the SHA it names is not the PR head (a fix on a product with no verification skill: the receipt lists the commands it ran and the journeys from the ticket)
-- [ ] A blocking condition of another criteria file whose trigger fired holds, with no waiver approved with the ticket: cite its id (`FE`, `BE`, `AI`, `QT`, `OP`, `HS` + number) and its principle
+- [ ] The verification receipt is missing, or the SHA it names is not the PR head (a fix on a product with no verification skill: the receipt lists exact commands, exit codes, acceptance journeys exercised and any untested journeys with reasons)
+- [ ] A blocking condition of another criteria file whose trigger fired holds, with no waiver approved with the ticket: cite its id (`FE`, `BE`, `AI`, `QT`, `OP`, `HS`, `BF` + number) and its principle
 
 ## 2. Weighted dimensions (score 0-3 each; total = Σ weight × score / 3)
 Slice and project only. Use the column of the change type; each column adds up to 100.

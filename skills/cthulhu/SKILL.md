@@ -128,7 +128,7 @@ When `--ready` exits 0, the Orchestrator runs `ceremonies.md` § Delivery chain,
 | 6 Spec | — (the ticket is the contract) | `delivery-spec.md` | same |
 | 7 Plan, fronts, plan review | — (one task) | `plan.md` at ≥2 tasks; reviewed before any build when it has ≥2 fronts | same |
 | 8 Build | one builder, one PR | one builder and one PR per front; a deliverable may span stacked PRs | same |
-| 9 Receipt | builder runs the existing verify skill, or lists commands and journeys | you create or maintain the skill on the host; the builder runs it | same |
+| 9 Receipt | run the existing product verification skill on the final commit. Only for a fix without a local skill, record exact commands, exit codes, acceptance journeys exercised, untested journeys and why they were missed | you create or maintain the skill on the host. The builder runs it | same |
 | 10 Blind exam | — | once per deliverable, hashed, run boxed on its last PR's head; a one-command, one-value acceptance needs no separate Examiner | same |
 | 11 Rubric review | Spec and Standards blocking lists, apart, on the PR: CONSTRAINTS/spec when present; otherwise the ticket contract | each PR (the plan in step 7) | same |
 | 12 Integration | always | stacked PRs in order | same |
