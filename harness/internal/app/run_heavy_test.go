@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -112,4 +113,36 @@ func TestRunHeavySurvivingAgent(t *testing.T) {
 		a.close()
 	}
 	runCheckRefusal(t, err, "heavy")
+}
+
+func TestRunHeavyRejectsChangedBranch(t *testing.T) {
+	s := runTestStore(t, 24)
+	wt := t.TempDir()
+	t.Chdir(s.root)
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	for _, dir := range []string{s.root, wt} {
+		git(dir, "init", "-q", "-b", "initial")
+	}
+	spec := runTestSpec(t, s, "01", "initial", "review", 1)
+	spec.Worktree = wt
+	spec.Heavy = "test"
+	spec.Command = []string{"true"}
+	spec, err := s.prepare(t.Context(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	git(wt, "switch", "-qc", "different")
+	a, err := s.admit(t.Context(), spec, nil)
+	if a != nil {
+		_ = a.cmd.Wait()
+		a.close()
+	}
+	runCheckRefusal(t, err, "worktree")
 }

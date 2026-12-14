@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -119,4 +120,14 @@ func TestBusinessRejectAmbiguousInput(t *testing.T) {
 		businessRun(t, cases, result+","+field+"}]", 2)
 	}
 	businessRun(t, cases, result+"}]"+strings.Repeat(" ", 1<<20), 2)
+}
+
+func TestBusinessRejectFIFO(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pipe")
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readBusiness(path, path); err == nil {
+		t.Fatal("pipe accepted")
+	}
 }

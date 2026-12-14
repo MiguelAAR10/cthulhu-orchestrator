@@ -28,6 +28,7 @@ type RunSpec struct {
 	Box                                           bool
 	Command                                       []string
 	gitDir                                        string
+	prepared                                      bool
 }
 
 type runStore struct {
@@ -90,6 +91,7 @@ func (s runStore) prepare(ctx context.Context, spec RunSpec) (RunSpec, error) {
 			return spec, refused("worktree", err.Error())
 		}
 	}
+	spec.prepared = true
 	spec.Log, err = filepath.Abs(spec.Log)
 	if err != nil {
 		return spec, refused("log", err.Error())

@@ -469,7 +469,7 @@ func TestRunPreguntaRequiereArchivoNuevoTipoYCita(t *testing.T) {
 			t.Fatalf("accepted %q", bad)
 		}
 	}
-	for _, body := range []string{"", "  \t\n", "> another quote", ">", "Kind: unknown"} {
+	for _, body := range []string{"", "  \t\n", "> another quote", ">", "Kind: unknown", "Kind: invalid\n¿Rama?", "> invented\n¿Rama?", "?"} {
 		write("Kind: contract\n> " + contract + "\n" + body)
 		if _, kind := runQuestion(dir, contract, absent); kind != "" {
 			t.Errorf("accepted question without a body: %q", body)

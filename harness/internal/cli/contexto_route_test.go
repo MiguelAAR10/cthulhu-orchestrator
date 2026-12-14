@@ -59,12 +59,14 @@ func TestContextoRouteBrain(t *testing.T) {
 	write("README.md", "id: aer-demo\ntype: project")
 	const card = "type: direction\nstatus: adopted\nsource: Owner\ncaptured: 2026-01-01\nevidence_level: owner-direction\nverified: null\nstale_after: 2099-01-01\ntags: [ui, brain]"
 	for name, data := range map[string]string{
-		"ok":      card,
-		"old":     strings.Replace(card, "2099", "2020", 1),
-		"unknown": strings.Replace(card, "2099", "null", 1),
-		"other":   strings.Replace(card, "brain", "brains", 1),
-		"lead":    strings.Replace(card, "owner-direction", "relayed", 1),
-		"draft":   strings.Replace(card, "adopted", "adapt", 1),
+		"ok":         card,
+		"old":        strings.Replace(card, "2099", "2020", 1),
+		"unknown":    strings.Replace(card, "2099", "null", 1),
+		"other":      strings.Replace(card, "brain", "brains", 1),
+		"lead":       strings.Replace(card, "owner-direction", "relayed", 1),
+		"null":       strings.Replace(card, "source: Owner", "source: null", 1),
+		"unverified": strings.NewReplacer("owner-direction", "relayed", "verified: null", "verified: 2000-01-01").Replace(card),
+		"draft":      strings.Replace(card, "adopted", "adapt", 1),
 	} {
 		write("notes/"+name+".md", "id: aer-demo-"+name+"\ntitle: "+name+"\n"+data)
 	}

@@ -63,6 +63,17 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (act
 	}
 	defer unlock()
 
+	// Recheck after the queue wait, before taking a writer lock for a
+	// branch that might no longer be checked out.
+	if spec.Heavy != "" && spec.prepared {
+		now, checkErr := s.prepare(ctx, spec)
+		if checkErr != nil {
+			return nil, checkErr
+		}
+		if now.Worktree != spec.Worktree || now.Branch != spec.Branch || now.gitDir != spec.gitDir {
+			return nil, refused("worktree", "checkout changed while waiting for the heavy slot")
+		}
+	}
 	runs, err := s.readRuns()
 	if err != nil {
 		return nil, err

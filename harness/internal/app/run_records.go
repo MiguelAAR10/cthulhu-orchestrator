@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"unicode"
 
 	"orq/internal/config"
 	"orq/internal/diario"
@@ -278,8 +279,13 @@ func runQuestion(worktree, contract string, before questionSnapshot) (string, st
 			kind = strings.TrimPrefix(line, "Kind: ")
 		default:
 			if quote, ok := strings.CutPrefix(line, "> "); ok {
-				quoted = quoted || lines[quote]
-			} else if line != "" && !strings.HasPrefix(line, ">") && !strings.HasPrefix(line, "Kind:") {
+				if !lines[quote] {
+					return "", ""
+				}
+				quoted = true
+			} else if strings.HasPrefix(line, ">") || strings.HasPrefix(line, "Kind:") {
+				return "", ""
+			} else if strings.IndexFunc(line, unicode.IsLetter) >= 0 {
 				body = true
 			}
 		}

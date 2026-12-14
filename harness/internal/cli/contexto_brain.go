@@ -72,7 +72,7 @@ func currentCard(m map[string]string, topic, today string) bool {
 	switch m["evidence_level"] {
 	case "owner-direction", "owner-experience", "mixed":
 	case "relayed":
-		if _, err := time.Parse(time.DateOnly, m["verified"]); err != nil || m["verified"] > today {
+		if _, err := time.Parse(time.DateOnly, m["verified"]); err != nil || m["verified"] < m["captured"] || m["verified"] > today {
 			return false
 		}
 	default:
@@ -119,7 +119,11 @@ func brainHeader(root *os.Root, path string) map[string]string {
 		if _, dup := m[key]; dup {
 			return nil
 		}
-		m[key] = strings.Trim(strings.TrimSpace(value), `"'`)
+		v := strings.TrimSpace(strings.Trim(strings.TrimSpace(value), `"'`))
+		if strings.EqualFold(v, "null") || v == "~" {
+			v = ""
+		}
+		m[key] = v
 	}
 	return nil
 }

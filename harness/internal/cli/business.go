@@ -3,14 +3,15 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
+	"syscall"
 
 	"orq/internal/business"
-	"os"
 )
 
 func readBusiness(casePath, resultPath string) (business.Report, error) {
 	read := func(path string) ([]byte, error) {
-		f, err := os.Open(path)
+		f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 		if err != nil {
 			return nil, err
 		}
