@@ -134,6 +134,11 @@ func TestSkillCthulhuBrief14A(t *testing.T) {
 		}
 	}
 	evidence := section(brief, "## Evidence", "\n## ")
+	verify := section(evidence, "**Verify:**", "\n- ")
+	briefReceipt := section(evidence, "**Receipt:**", "\n- ")
+	receiptSkill := section(receipt, "**Verification skill:**", "\n")
+	receiptInstructions := section(receipt, "\n\nFor every receipt,", "\n\n")
+	rubricReceipt := section(rubric, "- [ ] The verification receipt", "\n")
 	authority := section(brief, "## Authority", "\n## ")
 	boundary := section(brief, "## Execution boundary", "\n## ")
 	step8 := section(ceremony, "8. **Build.", "\n9. **Receipt.")
@@ -143,19 +148,33 @@ func TestSkillCthulhuBrief14A(t *testing.T) {
 	rubricIntro := section(rubric, "<!--", "-->")
 
 	t.Run("A1_existing_skill", func(t *testing.T) {
-		require(t, "Verify", section(evidence, "**Verify:**", "\n- "), `\.agents/skills/verify-<product>/SKILL\.md`, `\bruns?\b`, `\bfix(es)?\b`, "final commit")
-		require(t, "Receipt", section(evidence, "**Receipt:**", "\n- "), "what ran|executed", "result|outcome")
-		require(t, "Verification skill field", section(receipt, "**Verification skill:**", "\n"), "what ran|ran|executed|driven", "result|outcome")
+		require(t, "Verify", verify, `every delivery,\s*including (a fix|fixes),\s*(runs|must run) the existing product verification skill`,
+			`\.agents/skills/verify-<product>/SKILL\.md`, "final commit", `(?:^|[.!?]\s+)include CI when available[.!?]`)
+		require(t, "Receipt", briefReceipt, "what ran|executed", "result|outcome")
+		require(t, "Verification skill field", receiptSkill, "what ran|ran|executed|driven", "result|outcome")
 		for name, text := range map[string]string{"Evidence": evidence, "Build": step8, "Receipt row": step9, "Builder receipt": builderReceipt} {
 			require(t, name, text, "skill")
 			reject(t, name, text, "ci`?\\s*(or\\b|\\|)|skill\\s+or\\s+`?(make )?ci|none for a fix|skip (the )?(verify )?skill")
+			reject(t, name, text, "\\bci`?\\s+(?:(?:alone|by itself)\\s+)?(?:suffices|is (?:enough|sufficient))\\b")
 		}
 	})
 	t.Run("A2_missing_skill", func(t *testing.T) {
-		for name, text := range map[string]string{"Evidence": evidence, "Receipt row": step9, "Builder receipt": builderReceipt} {
-			require(t, name, text, "without|no (local |verify |verification )*skill|absent|missing|if none", "exact commands", "exit codes?", "acceptance", "journey", "untested|not (tested|run|verified|exercised)|unverified", "why|reason")
+		for name, text := range map[string]string{"Verify": verify, "Receipt row": step9, "Builder receipt": builderReceipt} {
+			require(t, name, text, `\bonly for a fix without a local skill\b`)
+		}
+		require(t, "Verification skill field", receiptSkill, "`none` only for a fix without a local skill", "exercise the ticket's acceptance journeys directly")
+		require(t, "Review rubric receipt check", rubricReceipt, "a fix on a product with no verification skill")
+		for name, text := range map[string]string{
+			"Verify":                      verify,
+			"Receipt row":                 step9,
+			"Builder receipt":             builderReceipt,
+			"Receipt instructions":        receiptInstructions,
+			"Review rubric receipt check": rubricReceipt,
+		} {
+			require(t, name, text, "exact commands", "exit codes?", "acceptance journeys?", "untested|not (tested|run|verified|exercised)|unverified", "why|reason")
 			reject(t, name, text, "commands (only|alone)|or lists commands")
 		}
+		reject(t, "Verification skill field", receiptSkill, "commands (only|alone)|or lists commands")
 	})
 	t.Run("A3_question", func(t *testing.T) {
 		runner := leerFuente(t, "../app/run_records.go")
@@ -201,7 +220,7 @@ func TestSkillCthulhuBrief14A(t *testing.T) {
 	})
 	t.Run("A7_receipt_fields", func(t *testing.T) {
 		for _, field := range []string{"Verification skill", "Verify command", "Mode"} {
-			if !strings.Contains(section(evidence, "**Receipt:**", "\n- "), field) || !strings.Contains(receipt, "**"+field+":**") {
+			if !strings.Contains(briefReceipt, field) || !strings.Contains(receipt, "**"+field+":**") {
 				t.Errorf("brief and receipt must both name %q", field)
 			}
 		}

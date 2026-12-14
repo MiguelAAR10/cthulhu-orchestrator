@@ -1,6 +1,6 @@
 <!--
 When: every PR, with a plan or without one, on its head SHA, and again if any commit lands after it.
-Who emits it: the builder (any CLI coding agent, boxed or in its worktree) runs the product's own
+Who emits it: the builder (any CLI coding agent, boxed or in its worktree) runs the existing product
 verification skill from its workspace (.agents/skills/verify-<product>/SKILL.md, committed in the product
 repo) and fills this receipt at .cthulhu/receipt.md there. Before the build, the Orchestrator copies this
 template to that path and puts .cthulhu/ in .git/info/exclude: the receipt is never committed, because a
@@ -10,9 +10,8 @@ Where it ends up: the Orchestrator, on the host, puts it in the PR body and copi
 <evidence>/<product>/<NN>/receipt-<short sha>.md outside the repo. The reviewer checks that the Commit
 below equals the PR head; on any other SHA it is void.
 The skill is created and maintained by Atena on the host (create-verification-skill,
-maintain-verification-skill) and lands through the PR; the builder only runs it. A fix on a product with
-no skill yet lists the exact commands it ran and the journeys taken from the ticket's acceptance
-criterion. This receipt is the skill's output, not a hand-written claim.
+maintain-verification-skill) and lands through the PR; the builder only runs it. The receipt records the
+skill's output, or the observed results of direct acceptance journeys for a fix without a local skill.
 Not this: $CTHULHU/scripts/verificar-entrega.sh is the harness's verifier for deliveries to the Cthulhu repo; it
 builds harness/cmd/orq and writes its own recibo.md.
 -->
@@ -21,13 +20,15 @@ builds harness/cmd/orq and writes its own recibo.md.
 - **Commit:** `<full 40-char SHA, the PR head>` on `<branch>` · `git status --porcelain` empty: <yes|no>
 - **PR:** <number or URL: filled by the Orchestrator on the host>
 - **Verified by:** <builder model> · **Date and time:** <YYYY-MM-DD HH:MM TZ>
-- **Verification skill:** `.agents/skills/verify-<product>/SKILL.md` at `<sha>` or `none` for a fix without a local skill · what ran: <features and actions> · result: <pass, fail or not run with reason>. Only for a fix without a local skill, list exact commands and exit codes in §1, acceptance journeys in §2 and untested journeys with reasons in §4.
+- **Verification skill:** `.agents/skills/verify-<product>/SKILL.md` at `<sha>` · what ran: <features and actions> · result: <pass, fail or not run with reason>. Use `none` only for a fix without a local skill. In that case, exercise the ticket's acceptance journeys directly.
 - **Verify command:** `<repository CI entry point, e.g. make ci>`
 - **Mode:** <trusted-local | isolated>
 - **Environment:** <OS, runtime versions, store version, ports, clean data dir or seed name>
 - **Builder brief:** sha256 `<sha256 of the brief the builder was started with: filled by the Orchestrator on the host>`
 - **Complexity and duplication** (limits from `CONSTRAINTS.md`): <each changed function within limits | FAIL: function, value, limit | no limit set>. A function over a limit fails this receipt.
 - **UI front:** <one screenshot taken by a person, path in §3 | not run, and why | not a UI front>
+
+For every receipt, list exact commands and exit codes in §1, acceptance journeys exercised in §2, and untested journeys with reasons in §4.
 
 ## 1. Commands run
 | # | Command (exact) | Exit code | Duration | Output excerpt or log path |
