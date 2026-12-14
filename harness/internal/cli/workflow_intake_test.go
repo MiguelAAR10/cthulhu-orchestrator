@@ -117,10 +117,14 @@ func TestStartEmptyTreeMatchesJournal(t *testing.T) {
 		}
 	}
 	git("init", "-q")
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
 	check := func(route string) {
 		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "start")
 		out, errs, code := run(t, "workflow", "start", "Implementa una interfaz para consultar datos")
-		raw, err := os.ReadFile(".orq/diario.jsonl")
+		raw, err := os.ReadFile(filepath.Join(root, ".orq/diario.jsonl"))
 		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
 		if err != nil || code != 0 || !strings.Contains(out, "feature → "+route) || !strings.Contains(out, "ADR") || !strings.Contains(lines[len(lines)-1], `"route":"`+route+`"`) {
 			t.Fatalf("%s %s %v %s", out, errs, err, raw)
@@ -131,5 +135,10 @@ func TestStartEmptyTreeMatchesJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	git("add", "app")
+	check("slice")
+	if err := os.Mkdir("new", 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir("new")
 	check("slice")
 }

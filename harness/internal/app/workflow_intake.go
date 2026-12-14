@@ -13,6 +13,6 @@ func WorkflowGitDir() (string, error) {
 
 // WorkflowEmptyTree checks the committed root without walking the working tree.
 func WorkflowEmptyTree(sha string) (bool, error) {
-	entries, err := gitx.Salida(context.Background(), ".", "ls-tree", "--name-only", sha)
+	entries, err := gitx.Salida(context.Background(), ".", "ls-tree", "--full-tree", "--name-only", sha)
 	return entries == "", err
 }
