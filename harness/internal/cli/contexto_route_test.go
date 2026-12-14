@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,6 +85,27 @@ func TestContextoRouteBrain(t *testing.T) {
 	}
 	if out, _, code := run(t, args...); code != 0 || strings.Count(out, "notes/") != 3 || strings.Contains(out, "notes/ok.md") {
 		t.Fatalf("expected three ordered matches: %s", out)
+	}
+	// More than one page of new, indirectly sourced notes must not crowd
+	// out an older owner decision. Ties on capture date use the file name.
+	for i := 0; i < 70; i++ {
+		name := fmt.Sprintf("a-%02d", i)
+		write("notes/"+name+".md", "id: aer-demo-"+name+"\ntitle: "+name+"\n"+strings.Replace(card, "owner-direction", "mixed", 1))
+	}
+	for name, year := range map[string]string{"a": "2022", "b": "2023", "c": "2023", "ok": "2023", "z": "2024"} {
+		write("notes/"+name+".md", "id: aer-demo-"+name+"\ntitle: "+name+"\n"+strings.Replace(card, "2026", year, 1))
+	}
+	out, errs, code = run(t, args...)
+	if code != 0 || strings.Count(out, "notes/") != 3 || strings.Contains(out, "private body") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	rest := out
+	for _, file := range []string{"notes/z.md", "notes/b.md", "notes/c.md"} {
+		_, tail, found := strings.Cut(rest, file)
+		if !found {
+			t.Fatalf("expected %s next in ranked matches: %s", file, out)
+		}
+		rest = tail
 	}
 	args[len(args)-1] = "aer-other"
 	if out, _, code = run(t, args...); code == 0 || out != "" {

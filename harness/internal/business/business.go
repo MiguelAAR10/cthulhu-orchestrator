@@ -131,7 +131,7 @@ func rows(data []byte, path string, allowed ...string) ([]row, string, error) {
 	return rows, fmt.Sprintf("%x", sha256.Sum256(data)), nil
 }
 
-func inventorySKU(actions any) (string, error) {
+func inventorySKU(actions any, expectation bool) (string, error) {
 	list, ok := actions.([]any)
 	if !ok {
 		return "", fmt.Errorf("se requiere una lista de acciones")
@@ -140,10 +140,16 @@ func inventorySKU(actions any) (string, error) {
 	for _, item := range list {
 		a, _ := item.(row)
 		kind, _ := a["tipo"].(string)
-		if strings.TrimSpace(kind) == "" {
+		if kind == "" || kind != strings.TrimSpace(kind) ||
+			(strings.EqualFold(kind, "consultar_inventario") && kind != "consultar_inventario") {
 			return "", fmt.Errorf("acción sin tipo válido")
 		}
 		if kind == "consultar_inventario" {
+			// One stock observation cannot substantiate multiple queries.
+			// Unexpected repeats in the log still fail the action comparison.
+			if expectation && sku != "" {
+				return "", fmt.Errorf("solo se admite una consulta de inventario por caso")
+			}
 			s, _ := a["sku"].(string)
 			if strings.TrimSpace(s) == "" || sku != "" && sku != s {
 				return "", fmt.Errorf("se requiere un único SKU de consulta por caso")
@@ -155,7 +161,7 @@ func inventorySKU(actions any) (string, error) {
 }
 
 func compareBusiness(c, r row) (string, string, error) {
-	sku, err := inventorySKU(c["expected"])
+	sku, err := inventorySKU(c["expected"], true)
 	if err != nil {
 		return "", "", err
 	}
@@ -179,7 +185,7 @@ func compareBusiness(c, r row) (string, string, error) {
 	if r["estado"] != "completo" {
 		return "", "", fmt.Errorf("estado de evidencia incoherente")
 	}
-	if _, err := inventorySKU(actions); err != nil {
+	if _, err := inventorySKU(actions, false); err != nil {
 		return "", "", err
 	}
 	expected, observed := c["expected"].([]any), actions.([]any)

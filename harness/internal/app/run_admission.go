@@ -24,6 +24,7 @@ import (
 type activeRun struct {
 	heavyLock         *os.File
 	heavyWait         time.Duration
+	heavyPending      *diario.Evento
 	spec              RunSpec
 	start             diario.Evento
 	agent, supervisor sysinfo.ProcesoID
@@ -48,14 +49,21 @@ func (a *activeRun) close() {
 func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (active *activeRun, err error) {
 	a := &activeRun{spec: spec, start: diario.Evento{Op: diario.NuevaOp()}}
 	if spec.Heavy != "" {
-		if err := s.waitHeavy(ctx, a); err != nil {
-			return nil, refused("heavy", err.Error())
-		}
+		waitErr := s.waitHeavy(ctx, a)
 		defer func() {
-			if err != nil {
+			if err == nil {
+				return
+			}
+			if a.heavyLock != nil {
 				_ = a.heavyLock.Close()
 			}
+			if a.heavyPending != nil {
+				err = errors.Join(err, s.closeHeavyWait(a, waitErr))
+			}
 		}()
+		if waitErr != nil {
+			return nil, refused("heavy", waitErr.Error())
+		}
 	}
 	unlock, err := s.life.Bloquear()
 	if err != nil {
@@ -423,6 +431,7 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 	if err := s.noteUnlessRecorded(a.start); err != nil {
 		return errors.Join(err, s.closeRunLife(op))
 	}
+	a.heavyPending = nil // The recorded launch now owns the terminal event.
 	if _, err := gate.WriteString("run\n"); err != nil {
 		end := runEvent(a.start, "fin", "fallo")
 		end.Detalle = err.Error()
