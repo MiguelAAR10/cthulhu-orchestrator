@@ -78,6 +78,10 @@ func TestRunHeavyCancelTimeoutAndFailure(t *testing.T) {
 	if _, err := s.admit(ctx, spec, nil); err == nil || !strings.Contains(err.Error(), "deadline") {
 		t.Fatalf("timeout: %v", err)
 	}
+	events, err := diario.Leer(s.journal())
+	if err != nil || len(events) != 3 || events[2].Paso != "fin" || events[2].Datos["reason"] != "timeout" || events[2].Op != events[1].Op {
+		t.Fatalf("timeout not recorded: %+v %v", events, err)
+	}
 	signals := make(chan os.Signal, 1)
 	signals <- os.Interrupt
 	s.signals = signals
@@ -145,4 +149,62 @@ func TestRunHeavyRejectsChangedBranch(t *testing.T) {
 		a.close()
 	}
 	runCheckRefusal(t, err, "worktree")
+}
+
+func TestRunHeavyWaitEndsWithoutLaunch(t *testing.T) {
+	for _, reason := range []string{"interrupted", "canceled", "rejected"} {
+		t.Run(reason, func(t *testing.T) {
+			s := runTestStore(t, 24)
+			holder := &activeRun{}
+			if err := s.waitHeavy(t.Context(), holder); err != nil {
+				t.Fatal(err)
+			}
+			defer holder.heavyLock.Close()
+			signals := make(chan os.Signal, 1)
+			s.signals = signals
+			spec := runTestSpec(t, s, "01", "a", "review", 1)
+			spec.Heavy, spec.Critical = "browser", true
+			spec.Command = []string{"invalid-heavy-test-command"}
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { _, err := s.admit(ctx, spec, nil); done <- err }()
+			for {
+				events, err := diario.Leer(s.journal())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(events) > 0 {
+					break
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("early exit: %v", err)
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				case <-time.After(5 * time.Millisecond):
+				}
+			}
+			switch reason {
+			case "interrupted":
+				signals <- os.Interrupt
+			case "canceled":
+				cancel()
+			case "rejected":
+				holder.heavyLock.Close()
+			}
+			if err := <-done; err == nil {
+				t.Fatal("unexpected launch")
+			}
+			events, err := diario.Leer(s.journal())
+			if err != nil || len(events) != 2 || events[0].Paso != "espera" {
+				t.Fatalf("wait not closed: %+v %v", events, err)
+			}
+			end := events[1]
+			wait, ok := end.Datos["heavy_wait_ms"].(float64)
+			if end.Op != events[0].Op || end.Tipo != "heavy" || end.Paso != "fin" || end.Resultado != "fallo" || end.Datos["reason"] != reason || end.Datos["heavy"] != "browser" || end.Datos["critical"] != true || !ok || wait < 0 {
+				t.Fatalf("unexpected end: %+v", end)
+			}
+		})
+	}
 }

@@ -174,3 +174,21 @@ func TestInventoryContradictionDespiteMissingActionLog(t *testing.T) {
 		t.Fatal(string(data))
 	}
 }
+
+func TestBusinessAmbiguousInventory(t *testing.T) {
+	for _, kind := range []string{"consultar_inventario ", " CONSULTAR_INVENTARIO", "Consultar_Inventario", "consultar_inventario\t"} {
+		t.Run(kind, func(t *testing.T) {
+			action := fmt.Sprintf(`[{"tipo":%q,"sku":"A"}]`, kind)
+			businessRun(t, `[{"id":"X","expected":`+action+`}]`, `[{"id":"X","estado":"completo","acciones":`+action+`}]`, 2)
+		})
+	}
+	const query = `{"tipo":"consultar_inventario","sku":"A"}`
+	const twice = `[` + query + `,` + query + `]`
+	const result = `[{"id":"X","estado":"completo","acciones":` + twice + `,"inventario":{"sku":"A","stock":1},"afirmacion":{"sku":"A","disponible":true}}]`
+	t.Run("one observation cannot prove two queries", func(t *testing.T) {
+		businessRun(t, `[{"id":"X","expected":`+twice+`}]`, result, 2)
+	})
+	t.Run("unexpected repeat is a failed effect", func(t *testing.T) {
+		businessRun(t, `[{"id":"X","expected":[`+query+`]}]`, result, 1)
+	})
+}

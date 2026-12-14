@@ -4,14 +4,35 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
 
 var brainSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+type brainMatch struct {
+	path string
+	meta map[string]string
+}
+
+// Owner direction takes precedence over observations. Validated ISO dates
+// sort chronologically. Paths resolve ties even across directory batches.
+func rankBrainMatch(a, b brainMatch) int {
+	owner := a.meta["evidence_level"] == "owner-direction"
+	if owner != (b.meta["evidence_level"] == "owner-direction") {
+		if owner {
+			return -1
+		}
+		return 1
+	}
+	if byDate := strings.Compare(b.meta["captured"], a.meta["captured"]); byDate != 0 {
+		return byDate
+	}
+	return strings.Compare(a.path, b.path)
+}
 
 func brainCards(dir, project, topic string) (string, error) {
 	if dir == "" || !brainSlug.MatchString(project) || !brainSlug.MatchString(topic) {
@@ -30,26 +51,43 @@ func brainCards(dir, project, topic string) (string, error) {
 	if err != nil || !info.IsDir() {
 		return "", fmt.Errorf("Brain: falta el directorio local notes")
 	}
-	entries, err := fs.ReadDir(root.FS(), "notes")
+	notes, err := root.Open("notes")
 	if err != nil {
 		return "", err
 	}
+	defer notes.Close()
 	today := time.Now().Format(time.DateOnly)
-	var cards []string
-	for _, entry := range entries {
-		slug, md := strings.CutSuffix(entry.Name(), ".md")
-		if !md || !brainSlug.MatchString(slug) {
-			continue
+	const limit = 3
+	best := make([]brainMatch, 0, limit+1)
+	for {
+		entries, err := notes.ReadDir(64)
+		if err != nil && err != io.EOF {
+			return "", err
 		}
-		path := "notes/" + entry.Name()
-		m := brainHeader(root, path)
-		if m["id"] != project+"-"+slug || !currentCard(m, topic, today) {
-			continue
+		for _, entry := range entries {
+			slug, md := strings.CutSuffix(entry.Name(), ".md")
+			if !md || !brainSlug.MatchString(slug) {
+				continue
+			}
+			path := "notes/" + entry.Name()
+			m := brainHeader(root, path)
+			if m["id"] != project+"-"+slug || !currentCard(m, topic, today) {
+				continue
+			}
+			best = append(best, brainMatch{path, m})
+			slices.SortFunc(best, rankBrainMatch)
+			if len(best) > limit {
+				best = best[:limit]
+			}
 		}
-		cards = append(cards, fmt.Sprintf("%s · %q · %s · %q (%s, %s) · stale_after %s", path, m["title"], m["status"], m["source"], m["captured"], m["evidence_level"], m["stale_after"]))
-		if len(cards) == 3 {
+		if err == io.EOF {
 			break
 		}
+	}
+	var cards []string
+	for _, match := range best {
+		m := match.meta
+		cards = append(cards, fmt.Sprintf("%s · %q · %s · %q (%s, %s) · stale_after %s", match.path, m["title"], m["status"], m["source"], m["captured"], m["evidence_level"], m["stale_after"]))
 	}
 	if len(cards) == 0 {
 		return "Brain · sin coincidencias vigentes verificables.\n", nil
