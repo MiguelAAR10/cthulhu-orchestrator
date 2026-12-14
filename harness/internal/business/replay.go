@@ -9,6 +9,9 @@ import (
 	"unicode/utf8"
 )
 
+// A JSON string may expand each input byte into a six-byte escape.
+const MaxRecordBytes = 6*MaxBytes + 4096
+
 var ErrStale = errors.New("business evidence names a different candidate, ticket revision or case digest")
 
 // Replay verifies the binding before judging the raw results. The record

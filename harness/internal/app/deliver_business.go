@@ -45,7 +45,7 @@ func (d *delivery) businessGuards() []*deliveryGuard {
 	}
 	defer f.Close()
 	// The JSON encoder can expand one character into a six-byte escape.
-	const limit = 6*business.MaxBytes + 4096
+	const limit = business.MaxRecordBytes
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
 		return refuse("invalid", "expected a bounded regular business record")

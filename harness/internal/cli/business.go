@@ -12,6 +12,10 @@ import (
 )
 
 func readBusinessFile(path string) ([]byte, error) {
+	return readBoundedFile(path, business.MaxBytes)
+}
+
+func readBoundedFile(path string, limit int64) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
@@ -21,10 +25,10 @@ func readBusinessFile(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > business.MaxBytes {
-		return nil, fmt.Errorf("%s: se requiere un archivo regular de hasta %d bytes", path, business.MaxBytes)
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, fmt.Errorf("%s: se requiere un archivo regular de hasta %d bytes", path, limit)
 	}
-	return io.ReadAll(io.LimitReader(f, business.MaxBytes+1))
+	return io.ReadAll(io.LimitReader(f, limit+1))
 }
 
 func runBusiness(args []string, out, errs io.Writer) int {

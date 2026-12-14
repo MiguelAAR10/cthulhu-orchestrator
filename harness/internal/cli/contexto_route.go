@@ -7,10 +7,14 @@ import (
 	"slices"
 	"strings"
 
+	"orq/internal/app"
 	"orq/internal/ticket"
 )
 
 func runContextoRoute(args []string, out, errs io.Writer) int {
+	return routeContext(args, out, errs, "")
+}
+func routeContext(args []string, out, errs io.Writer, sha string) int {
 	fs := flag.NewFlagSet("contexto", flag.ContinueOnError)
 	fs.SetOutput(errs)
 	intent := fs.String("route", "", "meeting | learning | research | fix | feature")
@@ -48,6 +52,7 @@ func runContextoRoute(args []string, out, errs io.Writer) int {
 			return 2
 		}
 	}
+	route := *intent
 	fmt.Fprintf(out, "%s → ", *intent)
 	switch *intent {
 	case "meeting":
@@ -57,9 +62,15 @@ func runContextoRoute(args []string, out, errs io.Writer) int {
 	case "research":
 		fmt.Fprintln(out, "investigación · Contrasta fuentes, fecha, evidencia y límites. Separa hipótesis de hechos. Sin ticket.")
 	default:
-		deliveryRoute(out, *scope, *risk, areas)
+		route = deliveryRoute(out, *scope, *risk, areas)
 	}
 	fmt.Fprintln(out, "Solo orientación, sin permisos. Prevalecen el ticket aprobado vigente y sus decisiones. Ante conflicto, cita ambas fuentes y consulta al Owner.")
+	if sha != "" {
+		if err := app.RecordWorkflow(sha, "ruta", map[string]any{"intent": *intent, "route": route, "brain": *brain != "", "refs": strings.Count(cards, "\nnotes/")}); err != nil {
+			fmt.Fprintln(errs, err)
+			return 2
+		}
+	}
 	fmt.Fprint(out, cards)
 	return 0
 }
@@ -73,7 +84,7 @@ func validRouteList(values, allowed []string) bool {
 	return true
 }
 
-func deliveryRoute(out io.Writer, scope, risk string, areas []string) {
+func deliveryRoute(out io.Writer, scope, risk string, areas []string) string {
 	ceremony := "slice"
 	if scope == "greenfield" {
 		ceremony = "project"
@@ -106,4 +117,5 @@ func deliveryRoute(out io.Writer, scope, risk string, areas []string) {
 	fmt.Fprintf(out, "Ticket · %s\n", strings.Join(ticket.Requeridas(ceremony, risk != "unknown" && risk != "none"), ", "))
 	fmt.Fprintf(out, "Entrega · criteria/%s.md\n", strings.Join(criteria, ".md, criteria/"))
 	fmt.Fprintln(out, "Antes de construir verifica orq2 ticket check --ready <ticket>. Prueba roja primero y verifica el efecto observable.")
+	return ceremony
 }
