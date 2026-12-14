@@ -285,7 +285,7 @@ func runQuestion(worktree, contract string, before questionSnapshot) (string, st
 				quoted = true
 			} else if strings.HasPrefix(line, ">") || strings.HasPrefix(line, "Kind:") {
 				return "", ""
-			} else if strings.IndexFunc(line, unicode.IsLetter) >= 0 {
+			} else if !strings.HasPrefix(line, "#") && strings.IndexFunc(line, unicode.IsLetter) >= 0 {
 				body = true
 			}
 		}

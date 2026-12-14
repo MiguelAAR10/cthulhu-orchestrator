@@ -20,6 +20,8 @@ func TestRunQuestionHandoff(t *testing.T) {
 		{"missing", "", "fallo", 75},
 		{"exit-zero", "¿Qué falta?", "ok", 0},
 		{"empty-body", "", "fallo", 75},
+		{"only-heading", "## Question", "fallo", 75},
+		{"blank-quote", "¿Qué falta?", "fallo", 75},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := runTestStore(t, 8)
@@ -42,6 +44,9 @@ func TestRunQuestionHandoff(t *testing.T) {
 				quote = "FR0: invented"
 			}
 			q := "Kind: contract\n> " + quote + "\n" + tc.message + "\n"
+			if tc.name == "blank-quote" {
+				q = "Kind: contract\n> " + quote + "\n>    \n" + tc.message + "\n"
+			}
 			dir := filepath.Join(s.root, ".cthulhu")
 			if err := os.Mkdir(dir, 0700); err != nil {
 				t.Fatal(err)

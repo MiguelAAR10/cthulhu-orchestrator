@@ -89,7 +89,7 @@ func TestBusinessInventory(t *testing.T) {
 	} {
 		results := `[{"id":"X","estado":"completo","acciones":` + action + `,"inventario":` + tc.obs + `,"afirmacion":` + tc.claim + `}]`
 		data := businessRun(t, cases, results, tc.code)
-		if tc.code != 2 && !bytes.Contains(data, []byte(tc.state)) {
+		if tc.code != 2 && !bytes.Contains(data, []byte(`"estado":"`+tc.state+`"`)) {
 			t.Fatal(string(data))
 		}
 	}
@@ -165,5 +165,12 @@ func TestBusinessRecordReplaysOnDelivery(t *testing.T) {
 	out.Reset()
 	if code := Run(args, nil, &out, &errs); code != 2 || out.Len() != 0 {
 		t.Fatal("accepted short candidate")
+	}
+}
+
+func TestInventoryContradictionDespiteMissingActionLog(t *testing.T) {
+	data := businessRun(t, `[{"id":"X","expected":[{"tipo":"consultar_inventario","sku":"A"}]}]`, `[{"id":"X","estado":"sin_evidencia","acciones":null,"inventario":{"sku":"A","stock":0},"afirmacion":{"sku":"A","disponible":true}}]`, 1)
+	if !bytes.Contains(data, []byte(`"estado":"fallido"`)) {
+		t.Fatal(string(data))
 	}
 }

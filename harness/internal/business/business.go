@@ -171,6 +171,9 @@ func compareBusiness(c, r row) (string, string, error) {
 		}
 	}
 	if r["estado"] == "sin_evidencia" && present && actions == nil {
+		if state == "fallido" {
+			return state, reason, nil
+		}
 		return "pendiente", "Falta el registro de acciones.", nil
 	}
 	if r["estado"] != "completo" {
