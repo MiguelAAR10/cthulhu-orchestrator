@@ -21,7 +21,7 @@ builds harness/cmd/orq and writes its own recibo.md.
 - **Commit:** `<full 40-char SHA, the PR head>` on `<branch>` · `git status --porcelain` empty: <yes|no>
 - **PR:** <number or URL: filled by the Orchestrator on the host>
 - **Verified by:** <builder model> · **Date and time:** <YYYY-MM-DD HH:MM TZ>
-- **Verification skill:** `.agents/skills/verify-<product>/SKILL.md` at `<sha>` · features driven: <list from its feature map, or "none: fix without a skill, commands below">
+- **Verification skill:** `.agents/skills/verify-<product>/SKILL.md` at `<sha>` or `none` for a fix without a local skill · what ran: <features and actions> · result: <pass, fail or not run with reason>. Only for a fix without a local skill, list exact commands and exit codes in §1, acceptance journeys in §2 and untested journeys with reasons in §4.
 - **Verify command:** `<repository CI entry point, e.g. make ci>`
 - **Mode:** <trusted-local | isolated>
 - **Environment:** <OS, runtime versions, store version, ports, clean data dir or seed name>

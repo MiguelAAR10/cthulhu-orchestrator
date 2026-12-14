@@ -1,10 +1,10 @@
 <!--
 Path: docs/deliveries/NN/plan.md. When: slice or project with 2 or more tasks, after the spec, before any
-code (a fix has no plan). An independent reviewer (another vendor than the builder) gates the plan with a risk list before building,
-and gates the final HEAD after.
+code (a fix has no plan). Plan review by a vendor independent of the builder (risks only) is optional for one front and required for multiple fronts before building.
+An independent reviewer from another vendor always reviews the final HEAD.
 Who fills it: the Planner. Criteria: `$CTHULHU/criteria/quality-testing.md` plus the domain files whose trigger fired. It is read as text, never loaded into orq: the Orchestrator starts one
-builder per front, any CLI coding agent, its model chosen by the client (in a git worktree; agy boxed with
-`orq2 builder run --clone <clone> --tickets-ro <tickets> -- agy ...`). Builders execute it task by task
+builder per front using `orq2 run --role build` in a worktree. For boxed agy the Orchestrator uses
+`orq2 run --role build --box` with the clone as worktree and the ticket, attempt, provider, log and command from `ceremonies.md` step 8. Builders execute the plan task by task
 inside their clone or worktree and never change a decision silently: a new decision is added to
 §Decisions and reported. Builders only commit; the Orchestrator, on the host, pushes, opens each PR, posts
 the receipt and runs the exam. The "docs up to date" task applies Atena's doc diff in the deliverable's last
