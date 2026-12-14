@@ -42,6 +42,9 @@ func TestStudioMissingObligation(t *testing.T) {
 	}
 	write("record", check(1, "check", "--business", "cases", "results", "--record", sha, rev))
 	check(1, "workflow", "business", "cases", "record", rev)
+	write("cases", `[{"id":"private-case","expected":[]}]`)
+	write("record", check(0, "check", "--business", "cases", "results", "--record", sha, rev))
+	check(0, "workflow", "business", "cases", "record", rev)
 	page := check(0, "workflow", "studio")
 	if !strings.Contains(page, "FR2 · pendiente") || !strings.Contains(page, "Falta evidencia") || strings.Contains(page, "private-case") {
 		t.Fatal(page)

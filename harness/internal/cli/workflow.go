@@ -65,7 +65,10 @@ func runWorkflow(args []string, out, errs io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	if err := app.RecordWorkflow(sha, "negocio", businessSummary(report)); err != nil {
+	summary := businessSummary(report)
+	summary["revision"] = args[3]
+	summary["contract"] = report.SHA256["casos"]
+	if err := app.RecordWorkflow(sha, "negocio", summary); err != nil {
 		return fail(err)
 	}
 	if err := json.NewEncoder(out).Encode(report); err != nil {

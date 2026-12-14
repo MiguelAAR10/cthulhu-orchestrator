@@ -12,7 +12,7 @@ small,code{overflow-wrap:anywhere}h2{font-size:20px}li{overflow-wrap:anywhere;pa
 <header><small>CTHULHU STUDIO · CAPTURA LOCAL</small><h1>Revisión del candidato</h1><code>{{.Head}}</code></header>
 <main class="livegrid">
 <article class="workcard"><small>Recorrido</small>{{if .Route}}<h2>{{.Route}}</h2>{{if .Brain}}Brain · {{.Refs}} referencias{{else}}Brain sin consultar{{end}}{{else}}<p>Sin recorrido para esta revisión. Describe tu necesidad con /cthulhu.</p>{{end}}</article>
-<article class="workcard"><small>Negocio · Vista previa</small>{{if .Status}}<h2>{{.Status}}</h2>{{.Passed}} superados · {{.Failed}} fallidos · {{.Pending}} pendientes
+<article class="workcard"><small>Negocio · Vista previa</small>{{range $key,$report:=.Reports}}<details><summary>Identificar contrato</summary><code>{{$key}}</code></details><h2>{{.Status}}</h2>{{.Passed}} superados · {{.Failed}} fallidos · {{.Pending}} pendientes
 {{if .Obligations}}<h3>Obligaciones críticas</h3><ul>{{range $id,$state:=.Obligations}}<li class="{{$state}}">{{$id}} · {{$state}}</li>{{end}}</ul>{{else}}<p>Sin cobertura declarada por obligación.</p>{{end}}{{else}}<p>Sin evidencia para esta revisión.</p>{{end}}</article>
 <article class="workcard"><small>Última fusión en este historial</small>{{if .Merge}}<p><code>{{.Merge}}</code></p>{{else}}<p>Sin fusiones registradas.</p>{{end}}<p>La presencia en Git no acredita el despliegue.</p></article>
 </main><p>Estas observaciones locales no autorizan la entrega. Regenera la captura al cambiar de revisión.</p></html>

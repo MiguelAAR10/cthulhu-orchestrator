@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -14,20 +13,25 @@ import (
 
 	"orq/internal/app"
 	"orq/internal/diario"
-	"orq/internal/gitx"
 	"orq/internal/orqdir"
 )
 
 //go:embed studio.html.tmpl
 var studioPage string
 var studioTemplate = template.Must(template.New("studio").Parse(studioPage))
+var studioHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var obligationID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type studioView struct {
-	Head, Merge, Route, Status    string
-	Brain                         bool
-	Refs, Passed, Failed, Pending int
-	Obligations                   map[string]string
+	Head, Merge, Route string
+	Reports            map[string]studioReport
+	Brain              bool
+	Refs               int
+}
+type studioReport struct {
+	Status                  string
+	Passed, Failed, Pending int
+	Obligations             map[string]string
 }
 
 // Read only this candidate's entries, in journal order and bounded memory.
@@ -59,10 +63,10 @@ func (v *studioView) read(root string) error {
 		var e struct {
 			Tipo, Paso string
 			Datos      struct {
-				SHA, Route                    string
-				Brain                         bool
-				Refs, Passed, Failed, Pending int
-				Obligations                   map[string]string
+				SHA, Route, Revision, Contract string
+				Brain                          bool
+				Refs, Passed, Failed, Pending  int
+				Obligations                    map[string]string
 			}
 		}
 		if json.Unmarshal(sc.Bytes(), &e) != nil || e.Tipo != "workflow" || e.Datos.SHA != v.Head {
@@ -74,8 +78,17 @@ func (v *studioView) read(root string) error {
 			v.Route = map[string]string{"meeting": "Reunión", "learning": "Aprendizaje", "research": "Investigación", "slice": "Entrega por etapas", "project": "Proyecto nuevo", "fix": "Corrección"}[d.Route]
 			v.Brain, v.Refs = d.Brain, d.Refs
 		case "negocio":
-			v.Passed, v.Failed, v.Pending = d.Passed, d.Failed, d.Pending
-			v.Obligations = d.Obligations
+			key := "Registro antiguo sin identificación"
+			if d.Contract != "" || d.Revision != "" {
+				if !studioHash.MatchString(d.Contract) || !studioHash.MatchString(d.Revision) {
+					return fmt.Errorf("referencia inválida")
+				}
+				key = "Revisión " + d.Revision + " · Casos " + d.Contract
+			}
+			r := studioReport{Passed: d.Passed, Failed: d.Failed, Pending: d.Pending, Obligations: d.Obligations}
+			if d.Passed < 0 || d.Failed < 0 || d.Pending < 0 || len(d.Obligations) > 256 {
+				return fmt.Errorf("registro inválido")
+			}
 			failed, pending := d.Failed > 0, d.Pending > 0 || d.Passed == 0
 			for id, state := range d.Obligations {
 				if !obligationID.MatchString(id) {
@@ -86,11 +99,15 @@ func (v *studioView) read(root string) error {
 			}
 			switch {
 			case failed:
-				v.Status = "Hay fallos"
+				r.Status = "Hay fallos"
 			case pending:
-				v.Status = "Falta evidencia"
+				r.Status = "Falta evidencia"
 			default:
-				v.Status = "Casos superados"
+				r.Status = "Casos superados"
+			}
+			v.Reports[key] = r
+			if len(v.Reports) > 100 {
+				return fmt.Errorf("demasiados contratos para una sola captura")
 			}
 		}
 	}
@@ -106,11 +123,11 @@ func runStudio(out, errs io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	merge, err := gitx.Salida(context.Background(), ".", "rev-list", "--first-parent", "--merges", "-1", head)
+	merge, err := app.WorkflowMerge(head)
 	if err != nil {
 		return fail(err)
 	}
-	v := studioView{Head: head, Merge: merge}
+	v := studioView{Head: head, Merge: merge, Reports: map[string]studioReport{}}
 	if err := v.read(root); err != nil {
 		return fail(err)
 	}

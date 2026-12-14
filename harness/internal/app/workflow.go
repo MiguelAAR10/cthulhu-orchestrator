@@ -39,3 +39,8 @@ func RecordWorkflow(sha, step string, data map[string]any) error {
 	data["sha"] = sha
 	return diario.Anotar(journal, diario.Evento{Tipo: "workflow", Paso: step, Datos: data})
 }
+
+// WorkflowMerge returns the last first-parent merge reachable from the pinned commit.
+func WorkflowMerge(head string) (string, error) {
+	return gitx.Salida(context.Background(), ".", "rev-list", "--first-parent", "--merges", "-1", head)
+}
