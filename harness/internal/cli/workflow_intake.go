@@ -5,6 +5,8 @@ import (
 	"io"
 	"strings"
 	"unicode"
+
+	"orq/internal/app"
 )
 
 // A suggestion only. A short request is never proof of small scope or low risk.
@@ -93,6 +95,16 @@ func workflowStart(need string, out, errs io.Writer, sha string) int {
 	}
 	if sha == "" {
 		return routeContext(args, out, errs, "")
+	}
+	if intents[0] == "feature" {
+		empty, err := app.WorkflowEmptyTree(sha)
+		if err != nil {
+			fmt.Fprintln(errs, err)
+			return 2
+		}
+		if empty {
+			args = append(args, "--scope", "greenfield")
+		}
 	}
 	brain, err := brainArgs(topic)
 	if err != nil {

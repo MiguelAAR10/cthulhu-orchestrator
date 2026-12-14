@@ -105,3 +105,31 @@ func TestStartBeforeFirstCommit(t *testing.T) {
 		t.Fatal("phantom journal")
 	}
 }
+
+func TestStartEmptyTreeMatchesJournal(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	t.Setenv("ORQ_ROL", "")
+	t.Setenv("ORQ_ROOT", "")
+	git := func(args ...string) {
+		if raw, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%s %v", raw, err)
+		}
+	}
+	git("init", "-q")
+	check := func(route string) {
+		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "start")
+		out, errs, code := run(t, "workflow", "start", "Implementa una interfaz para consultar datos")
+		raw, err := os.ReadFile(".orq/diario.jsonl")
+		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		if err != nil || code != 0 || !strings.Contains(out, "feature → "+route) || !strings.Contains(out, "ADR") || !strings.Contains(lines[len(lines)-1], `"route":"`+route+`"`) {
+			t.Fatalf("%s %s %v %s", out, errs, err, raw)
+		}
+	}
+	check("project")
+	if err := os.WriteFile("app", []byte("product"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "app")
+	check("slice")
+}
