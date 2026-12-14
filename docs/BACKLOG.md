@@ -2,7 +2,7 @@
 
 ## Current priorities · 2026-12-14
 
-**Proposed now · 09 Studio preview + 14B trial, both before 15.** The Owner reports that repeated long text in place of Studio led to approvals based on a misunderstanding. Move the decision summary forward from the December 13 sequence. Splitting 09 requires the Owner to review the revised scope. Both 09 and 10 remain unchanged drafts. Only 14A was approved under ticket 14.
+**Proposed now · 09 Studio preview + 14B trial, both before 15.** The Owner reports that repeated long text in place of Studio creates a risk of approving misunderstood scope. Move the decision summary forward from the December 13 sequence. Splitting 09 requires the Owner to review the revised scope. Both 09 and 10 remain unchanged drafts. Only 14A was approved under ticket 14.
 
 **Delivered · 14A.** [#24](https://github.com/MiguelAAR10/cthulhu-orchestrator/pull/24) and [#25](https://github.com/MiguelAAR10/cthulhu-orchestrator/pull/25) merged into `main` through `60c1b50` on December 14. Ticket `tickets/14-skill-contradictions.md` covered nine corrections and ten static checks. All 11 acceptance criteria passed, along with independent review and the sealed exam. Live behavior remains to be observed.
 
@@ -18,7 +18,7 @@
 
 Run 09 preview work and 14B preparation in parallel when files are disjoint. Use their findings to revisit 15. The same ownership rule applies to 18 and other independent work.
 
-**Before 14B · Check the installation.** The installed skill linked to a checkout on the documentation branch and still had the earlier content after merge. Compare the resolved skill files byte for byte with merged 14A before running the trial. Record the revision used. Track a stable installation independent of branch switches as a follow-up.
+**Before 14B · Check the installation.** The installed skill linked to a checkout on the documentation branch and still had the earlier content after merge. The installed files for this local profile at `4a03897` matched `main` at `60c1b50` byte for byte. Repeat the comparison before the trial and record the revision used. Track a stable installation independent of branch switches as a follow-up.
 
 1. **14B · Observe the 14A instructions.** In isolated fixtures, give a builder a fix with a local verify skill and one without. Include a blocked task and a deliberately untested journey. Record what the builder actually runs on the final commit, the fallback commands and exits, the `.cthulhu/question.md` handoff with exit 75 and whether review flags the gap. Compare expected and observed behavior, record failures and stop after the trial.
 2. **15 · Verify across projects after the 09 preview and 14B.** Use policy tracked on the trusted remote base or a sealed snapshot. Git ignores `.orq/` (`harness/internal/app/proyecto.go:131–145`), so the builder’s local config cannot authorize delivery. Reuse `checks` and preserve every required local guard and GitHub check. Show a project with a different command and multiple named checks passing on the candidate SHA. Hold delivery for missing, stale or failing checks and prove a builder change cannot relax policy. Retain `make ci` and `ci` as defaults for existing projects. Cthulhu's own `orq2 update` keeps its separate `make ci` gate.
