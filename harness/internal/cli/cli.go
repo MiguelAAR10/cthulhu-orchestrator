@@ -44,7 +44,8 @@ func uso() string {
 	if identidad.EsOrq2() {
 		u := strings.Replace(usage, "orq "+Version+" ·", "orq2 "+VersionOrq2+" ·", 1)
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
-		u = strings.Replace(u, "  orq check ", "  orq2 check --business CASOS RESULTADOS   compara acciones e inventario, emite JSON por ID\n  orq check ", 1)
+		u = strings.Replace(u, "  orq contexto ", "  orq2 contexto --route meeting|learning|research|fix|feature  guía por riesgo y Brain opcional\n  orq contexto ", 1)
+		u = strings.Replace(u, "  orq check ", "  orq2 check --business CASOS RESULTADOS [--record SHA REV]   compara acciones e inventario, emite JSON por ID\n  orq check ", 1)
 		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+"  orq version\n", 1)
 	}
 	return usage
@@ -222,22 +223,7 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 		return runSkills(args[1:], stdout, stderr)
 	case "check":
 		if identidad.EsOrq2() && slices.ContainsFunc(args[1:], func(s string) bool { return strings.HasPrefix(s, "--business") }) {
-			if len(args) != 4 || args[1] != "--business" {
-				fmt.Fprintln(stderr, "uso: orq2 check --business CASOS RESULTADOS")
-				return 2
-			}
-			report, err := readBusiness(args[2], args[3])
-			if err == nil {
-				err = json.NewEncoder(crudo).Encode(report)
-			}
-			if err != nil {
-				fmt.Fprintln(stderr, err)
-				return 2
-			}
-			if !report.Passed() {
-				return 1
-			}
-			return 0
+			return runBusiness(args[1:], crudo, stderr)
 		}
 		if len(args) == 2 && args[1] == "--caja" {
 			return runCheckCaja(stdout, stderr)

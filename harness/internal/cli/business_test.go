@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"orq/internal/business"
 )
 
 func businessRun(t *testing.T, cases, results string, want int) []byte {
@@ -127,7 +129,37 @@ func TestBusinessRejectFIFO(t *testing.T) {
 	if err := syscall.Mkfifo(path, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readBusiness(path, path); err == nil {
+	if _, err := readBusinessFile(path); err == nil {
 		t.Fatal("pipe accepted")
+	}
+}
+
+func TestBusinessRecordReplaysOnDelivery(t *testing.T) {
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	dir := t.TempDir()
+	cases := []byte(`[{"id":"FR1","expected":[{"tipo":"consulta"}]}]`)
+	results := []byte(`[{"id":"FR1","estado":"completo","acciones":[{"tipo":"consulta"}]}]`)
+	for path, data := range map[string][]byte{"cases": cases, "results": results} {
+		if err := os.WriteFile(filepath.Join(dir, path), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sha, rev := strings.Repeat("a", 40), strings.Repeat("b", 64)
+	var out, errs bytes.Buffer
+	args := []string{"check", "--business", filepath.Join(dir, "cases"), filepath.Join(dir, "results"), "--record", sha, rev}
+	if code := Run(args, nil, &out, &errs); code != 0 {
+		t.Fatalf("%d %s", code, errs.String())
+	}
+	report, err := business.Replay(cases, out.Bytes(), sha, rev)
+	if err != nil || !report.Passed() {
+		t.Fatalf("%v %+v", err, report)
+	}
+	if _, err := business.Replay(append(cases, ' '), out.Bytes(), sha, rev); err != business.ErrStale {
+		t.Fatal(err)
+	}
+	args[5] = sha[:8]
+	out.Reset()
+	if code := Run(args, nil, &out, &errs); code != 2 || out.Len() != 0 {
+		t.Fatal("accepted short candidate")
 	}
 }
