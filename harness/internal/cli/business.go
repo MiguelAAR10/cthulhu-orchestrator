@@ -67,3 +67,17 @@ func runBusiness(args []string, out, errs io.Writer) int {
 	}
 	return 0
 }
+
+// Keep raw conversations, case IDs and verifier explanations out of the shared journal.
+func businessSummary(report business.Report) map[string]any {
+	r := report.Resumen
+	data := map[string]any{"passed": r["aprobados"], "failed": r["fallidos"], "pending": r["pendientes"]}
+	if len(report.Obligaciones) > 0 {
+		states := map[string]string{}
+		for _, item := range report.Obligaciones {
+			states[item.ID] = item.Estado
+		}
+		data["obligations"] = states
+	}
+	return data
+}

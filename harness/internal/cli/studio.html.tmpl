@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cthulhu Studio · Entrega</title>
+<style>
+*{box-sizing:border-box}body{--ink:#1b312f;--paper-2:#fffefa;background:#f5f6f1;color:var(--ink);font:16px/1.5 system-ui,sans-serif;margin:6vw auto;padding:0 5vw;max-width:1150px}
+header{background:#191b21;color:#f6f5f1;padding:24px}h1{font-size:clamp(26px,5vw,44px);margin:0}
+.livegrid{display:grid;gap:28px;margin-top:24px;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr))}
+.workcard{position:relative;padding:15px 18px;background:var(--paper-2);border:2px solid var(--ink);box-shadow:4px 4px var(--ink);min-width:0}
+small,code{overflow-wrap:anywhere}h2{font-size:20px}li{overflow-wrap:anywhere;padding:6px 0;border-top:1px solid #d8deda}
+.fallido{color:#a8201c}.pendiente{color:#904700}.aprobado{color:#08735b}
+</style>
+<header><small>CTHULHU STUDIO · CAPTURA LOCAL</small><h1>Revisión del candidato</h1><code>{{.Head}}</code></header>
+<main class="livegrid">
+<article class="workcard"><small>Recorrido</small>{{if .Route}}<h2>{{.Route}}</h2>{{if .Brain}}Brain · {{.Refs}} referencias{{else}}Brain sin consultar{{end}}{{else}}<p>Sin recorrido para esta revisión. Describe tu necesidad con /cthulhu.</p>{{end}}</article>
+<article class="workcard"><small>Negocio · Vista previa</small>{{if .Status}}<h2>{{.Status}}</h2>{{.Passed}} superados · {{.Failed}} fallidos · {{.Pending}} pendientes
+{{if .Obligations}}<h3>Obligaciones críticas</h3><ul>{{range $id,$state:=.Obligations}}<li class="{{$state}}">{{$id}} · {{$state}}</li>{{end}}</ul>{{else}}<p>Sin cobertura declarada por obligación.</p>{{end}}{{else}}<p>Sin evidencia para esta revisión.</p>{{end}}</article>
+<article class="workcard"><small>Última fusión en este historial</small>{{if .Merge}}<p><code>{{.Merge}}</code></p>{{else}}<p>Sin fusiones registradas.</p>{{end}}<p>La presencia en Git no acredita el despliegue.</p></article>
+</main><p>Estas observaciones locales no autorizan la entrega. Regenera la captura al cambiar de revisión.</p></html>

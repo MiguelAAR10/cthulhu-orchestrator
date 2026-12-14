@@ -1,0 +1,83 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"strings"
+	"unicode"
+)
+
+// A suggestion only. A short request is never proof of small scope or low risk.
+func workflowStart(need string, out, errs io.Writer, sha string) int {
+	words := strings.FieldsFunc(strings.ToLower(need), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	seen := make(map[string]bool)
+	for _, word := range words {
+		seen[word] = true
+	}
+	has := func(options string) bool {
+		for _, key := range strings.Fields(options) {
+			if seen[key] {
+				return true
+			}
+		}
+		return false
+	}
+	type hints struct{ name, keys string }
+	matches := func(groups ...hints) []string {
+		var list []string
+		for _, group := range groups {
+			if has(group.keys) {
+				list = append(list, group.name)
+			}
+		}
+		return list
+	}
+	intents := matches(
+		hints{"meeting", "reunión reunion transcripción transcripcion meeting acta"},
+		hints{"learning", "explica explícame explicame entender aprender cómo qué why explain"},
+		hints{"research", "investiga investigar compara comparar investigación investigacion research"},
+		hints{"fix", "arregla arreglar corrige corregir cambia cambiar repara reparar fix"},
+		hints{"feature", "implementa implementar crea crear conecta conectar construye construir añade agregar agrega integrar desarrollar build feature"},
+	)
+	if len(intents) != 1 || has("no nunca evita prohibido") {
+		fmt.Fprintln(errs, "Intención incierta. ¿Quieres registrar una reunión, entender, investigar, corregir o construir? Separa los objetivos antes de continuar.")
+		return 2
+	}
+	args := []string{"--route", intents[0]}
+	domains := matches(hints{"ui", "interfaz pantalla diseño botón boton color frontend ui"},
+		hints{"backend", "api servidor backend datos"},
+		hints{"ai", "modelo agente agentes chatbot ia ai"},
+		hints{"production", "producción produccion despliegue deploy"},
+	)
+	risks := matches(hints{"data", "datos privacidad"},
+		hints{"auth", "acceso permisos autenticación login"},
+		hints{"money", "pago pagos cobro reembolso dinero"},
+		hints{"external", "integrar conecta conectar externo externa"},
+		hints{"schema", "esquema migración migracion"},
+		hints{"irreversible", "eliminar borrar"},
+	)
+	if len(domains) > 0 {
+		args = append(args, "--domain", strings.Join(domains, ","))
+	}
+	if len(risks) > 0 {
+		args = append(args, "--risk", strings.Join(risks, ","))
+	}
+	topics := matches(hints{"brain", "brain memoria"},
+		hints{"skills", "skill skills"},
+		hints{"router", "router"},
+		hints{"studio", "studio"},
+		hints{"testing", "pruebas testing"},
+	)
+	topic := ""
+	if len(topics) == 1 {
+		topic = topics[0]
+	} else if len(topics) == 0 && len(domains) == 1 {
+		topic = domains[0]
+	}
+	brain, err := brainArgs(topic)
+	if err != nil {
+		fmt.Fprintln(errs, err)
+		return 2
+	}
+	return routeContext(append(args, brain...), out, errs, sha)
+}
