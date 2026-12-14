@@ -142,3 +142,41 @@ func TestStartEmptyTreeMatchesJournal(t *testing.T) {
 	t.Chdir("new")
 	check("slice")
 }
+
+func TestStartSpecialists(t *testing.T) {
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	t.Setenv("ORQ_ROOT", "")
+	t.Setenv("ORQ_ROL", "")
+	t.Setenv("ORQ_STATE", t.TempDir())
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "start"}} {
+		if b, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%s %v", b, err)
+		}
+	}
+	for _, tc := range []struct{ need, route, roles, files string }{
+		{"Necesito un formulario con un asistente que consulte una API de pagos", "feature → project", "product,frontend,backend,ai,quality,production", "product,frontend-ux,backend,ai-agents,quality-testing,production"},
+		{"El formulario no guarda", "fix → slice", "product,frontend,quality,production", "product,frontend-ux,quality-testing,production"},
+		{"Corrige el servidor heredado", "fix → slice", "product,backend,recovery,quality,production", "product,backend,brownfield-recovery,quality-testing,production"},
+		{"¿Por qué el formulario no guarda?", "learning → answer", "learning", ""},
+		{"Compara alternativas de IA", "research →", "research", ""},
+	} {
+		out, errs, code := run(t, "workflow", "start", tc.need)
+		if code != 0 || !strings.Contains(out, tc.route) || !strings.Contains(out, "Especialistas sugeridos · "+strings.ReplaceAll(tc.roles, ",", ", ")) {
+			t.Fatalf("%s: %d %s %s", tc.need, code, out, errs)
+		}
+		if tc.files == "" {
+			if strings.Contains(out, "criteria/") {
+				t.Fatal(out)
+			}
+		} else if !strings.Contains(out, "cada obligación crítica") || !strings.Contains(out, "criteria/"+strings.ReplaceAll(tc.files, ",", ".md, criteria/")+".md") {
+			t.Fatal(out)
+		}
+		raw, err := os.ReadFile(".orq/diario.jsonl")
+		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		last := lines[len(lines)-1]
+		if err != nil || !strings.Contains(last, `"specialists":"`+tc.roles+`"`) || !strings.Contains(last, `"criteria":"`+tc.files+`"`) || strings.Contains(last, tc.need) {
+			t.Fatalf("%s %v", last, err)
+		}
+	}
+}

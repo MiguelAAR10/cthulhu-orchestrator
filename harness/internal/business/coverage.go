@@ -8,12 +8,12 @@ import (
 	"unicode/utf8"
 )
 
-var obligationID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+var contractID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 // The base defines the exhaustive list separately from its examples. Keep
 // legacy arrays unscoped: no implicit claims about coverage of ticket prose.
 func contract(data []byte) ([]row, []string, error) {
-	fields := []string{"id", "expected", "titulo", "criterios", "skill"}
+	fields := []string{"id", "expected", "titulo", "criterios", "skill", "evidencia_esperada"}
 	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
 		cases, err := rows(data, "casos", fields...)
 		return cases, nil, err
@@ -29,7 +29,7 @@ func contract(data []byte) ([]row, []string, error) {
 	}
 	known := make(map[string]bool, len(ids))
 	for _, id := range ids {
-		if !obligationID.MatchString(id) || known[id] {
+		if !contractID.MatchString(id) || known[id] {
 			return nil, nil, fmt.Errorf("obligación inválida o duplicada: %q", id)
 		}
 		known[id] = true

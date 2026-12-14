@@ -1,4 +1,5 @@
-package business
+// Package inventory preserves the original stock and availability checks.
+package inventory
 
 import (
 	"encoding/json"
@@ -6,9 +7,14 @@ import (
 	"strings"
 )
 
-// Stock is a domain-specific assertion in the original conversation format.
-// Unrelated actions are checked by the ordinary ordered effect comparison.
-func inventoryAssertion(expected []any, r row) (string, string, error) {
+type row = map[string]any
+
+// ResultFields lists the result properties reserved for stock verification.
+func ResultFields() []string { return []string{"inventario", "afirmacion"} }
+
+// Check validates stock evidence in the original conversation format.
+// An empty state means no stock check applies to this case.
+func Check(expected []any, r row) (string, string, error) {
 	sku, err := inventorySKU(expected, true)
 	if err != nil {
 		return "", "", err
@@ -24,8 +30,9 @@ func inventoryAssertion(expected []any, r row) (string, string, error) {
 	if r["inventario"] != nil || r["afirmacion"] != nil {
 		return "", "", fmt.Errorf("evidencia de inventario sin consulta esperada")
 	}
-	return "aprobado", "Coinciden las acciones, sus datos y el orden.", nil
+	return "", "", nil
 }
+
 func inventorySKU(list []any, expectation bool) (string, error) {
 	sku := ""
 	for _, item := range list {

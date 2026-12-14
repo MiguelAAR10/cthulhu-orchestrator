@@ -72,7 +72,13 @@ func runBusiness(args []string, out, errs io.Writer) int {
 func businessSummary(report business.Report) map[string]any {
 	r := report.Resumen
 	data := map[string]any{"passed": r["aprobados"], "failed": r["fallidos"], "pending": r["pendientes"]}
+	data["results"] = report.SHA256["resultados"]
 	if len(report.Obligaciones) > 0 {
+		counts := make(map[string]int)
+		for _, c := range report.Casos {
+			counts[c.Obligacion]++
+		}
+		data["counts"] = counts
 		states := map[string]string{}
 		for _, item := range report.Obligaciones {
 			states[item.ID] = item.Estado

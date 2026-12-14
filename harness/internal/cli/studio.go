@@ -24,13 +24,17 @@ var studioHash = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 var obligationID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type studioView struct {
-	Head, Merge, Route string
-	Reports            map[string]studioReport
-	Brain              bool
-	Refs               int
+	Head, Merge, Route    string
+	Specialists, Criteria []string
+	Action                string
+	Blocked               []string
+	Reports               map[string]studioReport
+	Brain                 bool
+	Refs                  int
 }
 type studioReport struct {
-	Status                  string
+	Status, Results         string
+	Counts                  map[string]int
 	Passed, Failed, Pending int
 	Obligations             map[string]string
 }
@@ -64,10 +68,11 @@ func (v *studioView) read(root string) error {
 		var e struct {
 			Tipo, Paso string
 			Datos      struct {
-				SHA, Route, Revision, Contract string
-				Brain                          bool
-				Refs, Passed, Failed, Pending  int
-				Obligations                    map[string]string
+				SHA, Route, Revision, Contract, Results, Specialists, Criteria string
+				Counts                                                         map[string]int
+				Brain                                                          bool
+				Refs, Passed, Failed, Pending                                  int
+				Obligations                                                    map[string]string
 			}
 		}
 		if json.Unmarshal(sc.Bytes(), &e) != nil || e.Tipo != "workflow" || e.Datos.SHA != v.Head {
@@ -78,6 +83,17 @@ func (v *studioView) read(root string) error {
 		case "ruta":
 			v.Route = map[string]string{"meeting": "Reunión", "learning": "Aprendizaje", "research": "Investigación", "slice": "Entrega por etapas", "project": "Proyecto nuevo", "fix": "Corrección"}[d.Route]
 			v.Brain, v.Refs = d.Brain, d.Refs
+			v.Specialists, v.Criteria = nil, nil
+			for _, k := range strings.Split(d.Specialists, ",") {
+				if label := specialistNames[k]; label != "" {
+					v.Specialists = append(v.Specialists, label)
+				}
+			}
+			for _, k := range strings.Split(d.Criteria, ",") {
+				if obligationID.MatchString(k) {
+					v.Criteria = append(v.Criteria, k)
+				}
+			}
 		case "negocio":
 			key := "Registro antiguo sin identificación"
 			if d.Contract != "" || d.Revision != "" {
@@ -87,6 +103,13 @@ func (v *studioView) read(root string) error {
 				key = "Revisión " + strings.ToLower(d.Revision) + " · Casos " + strings.ToLower(d.Contract)
 			}
 			r := studioReport{Passed: d.Passed, Failed: d.Failed, Pending: d.Pending, Obligations: d.Obligations}
+			if studioHash.MatchString(d.Results) {
+				r.Results = d.Results
+			}
+			if len(d.Counts) > 256 {
+				return fmt.Errorf("demasiadas obligaciones")
+			}
+			r.Counts = d.Counts
 			if d.Passed < 0 || d.Failed < 0 || d.Pending < 0 || len(d.Obligations) > 256 {
 				return fmt.Errorf("registro inválido")
 			}
@@ -134,8 +157,44 @@ func runStudio(out, errs io.Writer) int {
 	if err := v.read(root); err != nil {
 		return fail(err)
 	}
+	v.queue(app.WorkflowNext())
 	if err := studioTemplate.Execute(out, v); err != nil {
 		return fail(err)
 	}
 	return 0
+}
+
+var specialistNames = map[string]string{
+	"product": "Producto", "frontend": "Interfaz", "backend": "Servicios", "ai": "Agentes", "quality": "Calidad", "production": "Operaciones", "recovery": "Recuperación", "learning": "Aprendizaje", "meeting": "Reunión", "research": "Investigación",
+}
+
+// Queue eligibility belongs to the shared project, unlike candidate evidence.
+func (v *studioView) queue(q app.NextReport, err error) {
+	v.Action = "Sin trabajo listo para construir"
+	if err != nil {
+		v.Action = "No se pudo comprobar la cola del proyecto"
+		return
+	}
+	if w := q.Next; w != nil {
+		verb := "Preparar"
+		if w.Reason == "answered" {
+			verb = "Retomar"
+		}
+		v.Action = verb + " el ticket " + w.Ticket
+		if w.Task != "" {
+			v.Action += " · " + w.Task
+		}
+	}
+	labels := map[string]string{
+		"closed": "Cierre registrado", "delivery": "Confirmar integración antes de repetir el trabajo",
+		"question": "Responder la pregunta pendiente", "approval": "Revisar contrato y aprobación vigente",
+		"review": "Revisar el resultado del constructor", "failed": "Diagnosticar el intento fallido", "active": "Trabajo en curso", "unknown": "Reconciliar la ejecución anterior", "plan": "Verificar el plan", "dependencies": "Resolver dependencias", "done": "Plan completado", "capacity": "Esperar capacidad disponible",
+	}
+	for _, w := range q.Blocked {
+		label := labels[w.Reason]
+		if label == "" {
+			label = "Comprobar estado"
+		}
+		v.Blocked = append(v.Blocked, w.Ticket+" · "+label)
+	}
 }

@@ -59,6 +59,8 @@ func routeContext(args []string, out, errs io.Writer, sha string) int {
 		out = &summary
 	}
 	route := *intent
+	specialists := []string{*intent}
+	var criteria []string
 	fmt.Fprintf(out, "%s → ", *intent)
 	switch *intent {
 	case "meeting":
@@ -68,11 +70,15 @@ func routeContext(args []string, out, errs io.Writer, sha string) int {
 	case "research":
 		fmt.Fprintln(out, "investigación · Contrasta fuentes, fecha, evidencia y límites. Separa hipótesis de hechos. Sin ticket.")
 	default:
-		route = deliveryRoute(out, *scope, *risk, areas)
+		route, specialists, criteria = deliveryRoute(out, *scope, *risk, areas)
 	}
+	fmt.Fprintf(out, "Especialistas sugeridos · %s\n", strings.Join(specialists, ", "))
 	fmt.Fprintln(out, "Solo orientación, sin permisos. Prevalecen el ticket aprobado vigente y sus decisiones. Ante conflicto, cita ambas fuentes y consulta al Owner.")
 	if sha != "" {
-		if err := app.RecordWorkflow(sha, "ruta", map[string]any{"intent": *intent, "route": route, "brain": *brain != "", "refs": strings.Count(cards, "\nnotes/")}); err != nil {
+		if err := app.RecordWorkflow(sha, "ruta", map[string]any{
+			"intent": *intent, "route": route, "brain": *brain != "", "refs": strings.Count(cards, "\nnotes/"),
+			"specialists": strings.Join(specialists, ","), "criteria": strings.Join(criteria, ","),
+		}); err != nil {
 			fmt.Fprintln(errs, err)
 			return 2
 		}
@@ -94,7 +100,7 @@ func validRouteList(values, allowed []string) bool {
 	return true
 }
 
-func deliveryRoute(out io.Writer, scope, risk string, areas []string) string {
+func deliveryRoute(out io.Writer, scope, risk string, areas []string) (string, []string, []string) {
 	ceremony := "slice"
 	if scope == "greenfield" {
 		ceremony = "project"
@@ -108,24 +114,35 @@ func deliveryRoute(out io.Writer, scope, risk string, areas []string) string {
 	if slices.Contains(areas, "ui") {
 		fmt.Fprintln(out, "Comprueba el estado afectado en el dispositivo del usuario y registra la evidencia.")
 	}
-	criteria := []string{"quality-testing"}
+	var specialists, criteria []string
+	selectSpecialist := func(role, file string) {
+		specialists = append(specialists, role)
+		criteria = append(criteria, file)
+	}
 	if ceremony == "fix" {
 		fmt.Fprintln(out, "Confirma el resultado esperado y reproduce el fallo o cambio con datos reales. Máximo tres preguntas.")
 	} else {
 		fmt.Fprintln(out, "Contrasta docs/PRODUCT.md y docs/BACKLOG.md. Aclara actores, permisos, efectos y exclusiones antes de proponer opciones.")
-		criteria = append(criteria, "product")
+		selectSpecialist("product", "product")
 	}
-	for _, d := range []struct{ key, file string }{{"ui", "frontend-ux"}, {"backend", "backend"}, {"ai", "ai-agents"}, {"recovery", "brownfield-recovery"}} {
+	for _, d := range []struct{ key, role, file string }{
+		{"ui", "frontend", "frontend-ux"},
+		{"backend", "backend", "backend"},
+		{"ai", "ai", "ai-agents"},
+		{"recovery", "recovery", "brownfield-recovery"},
+	} {
 		if slices.Contains(areas, d.key) {
-			criteria = append(criteria, d.file)
+			selectSpecialist(d.role, d.file)
 		}
 	}
+	selectSpecialist("quality", "quality-testing")
 	// Slices and projects require an NFR.
 	if ceremony != "fix" || slices.Contains(areas, "production") {
-		criteria = append(criteria, "production")
+		selectSpecialist("production", "production")
 	}
 	fmt.Fprintf(out, "Ticket · %s\n", strings.Join(ticket.Requeridas(ceremony, risk != "unknown" && risk != "none"), ", "))
 	fmt.Fprintf(out, "Entrega · criteria/%s.md\n", strings.Join(criteria, ".md, criteria/"))
 	fmt.Fprintln(out, "Antes de construir verifica orq2 ticket check --ready <ticket>. Prueba roja primero y verifica el efecto observable.")
-	return ceremony
+	fmt.Fprintln(out, "Comprensión · Identifica quién tiene el problema y qué resultado podrá comprobar. Conserva cada obligación crítica del ticket con su caso y evidencia, incluso sin referencias de Brain.")
+	return ceremony, specialists, criteria
 }

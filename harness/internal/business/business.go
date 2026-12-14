@@ -46,7 +46,7 @@ func Evaluate(caseData, resultData []byte) (Report, error) {
 	if err != nil {
 		return empty, err
 	}
-	results, err := rows(resultData, "resultados", "id", "estado", "acciones", "mensajes", "inventario", "afirmacion")
+	results, err := rows(resultData, "resultados", resultFields()...)
 	if err != nil {
 		return empty, err
 	}
@@ -162,7 +162,7 @@ func compareBusiness(c, r row) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	state, reason, err := inventoryAssertion(expected, r)
+	state, reason, err := checkEvidence(expected, c, r)
 	if err != nil {
 		return "", "", err
 	}

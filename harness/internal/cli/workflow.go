@@ -9,7 +9,7 @@ import (
 	"orq/internal/business"
 )
 
-const workflowUsage = "  orq2 workflow start 'NECESIDAD' | workflow brain DIR ID | workflow brain off | workflow studio\n  orq2 workflow route INTENT [opciones de contexto] | workflow business CASOS REGISTRO REV   resumen local para Studio\n"
+const workflowUsage = "  orq2 workflow start 'NECESIDAD' | workflow brain DIR ID | workflow brain off | workflow next | workflow studio\n  orq2 workflow route INTENT [opciones de contexto] | workflow business CASOS REGISTRO REV   resumen local para Studio\n"
 
 func runWorkflow(args []string, out, errs io.Writer) int {
 	fail := func(err error) int { fmt.Fprintln(errs, err); return 2 }
@@ -26,6 +26,19 @@ func runWorkflow(args []string, out, errs io.Writer) int {
 		return fail(err)
 	}
 	switch args[0] {
+	case "next":
+		if len(args) != 1 {
+			fmt.Fprint(errs, workflowUsage)
+			return 2
+		}
+		report, err := app.WorkflowNext()
+		if err != nil {
+			return fail(err)
+		}
+		if err := json.NewEncoder(out).Encode(report); err != nil {
+			return fail(err)
+		}
+		return 0
 	case "studio":
 		if len(args) != 1 {
 			fmt.Fprint(errs, workflowUsage)
