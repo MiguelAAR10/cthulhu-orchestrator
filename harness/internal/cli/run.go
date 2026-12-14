@@ -13,10 +13,11 @@ import (
 	"orq/internal/vida"
 )
 
-const usoRun = `uso: orq2 run --ticket NN --attempt K --role build|review|exam|scout|plan --provider codex|agy|grok|claude --worktree DIR --log RUTA [--box] -- ORDEN ARGS...
+const usoRun = `uso: orq2 run --ticket NN --attempt K --role build|review|exam|scout|plan --provider codex|agy|grok|claude --worktree DIR --log RUTA [--box] [--heavy test|build|browser [--critical]] -- ORDEN ARGS...
      orq2 run list
      orq2 run cancel OP
      orq2 run answer OP --by planner|owner --file RUTA
+Heavy runs share one slot per life root and wait up to 10 minutes. Critical waiters go first.
 Admission, budget and branch locks cover only runs started through orq2 run. Other launches are neither counted nor stopped. The gate hook is not installed.
 `
 
@@ -102,6 +103,14 @@ func parseRun(args []string) (app.RunSpec, bool) {
 	fs.StringVar(&spec.Worktree, "worktree", "", "")
 	fs.StringVar(&spec.Log, "log", "", "")
 	fs.BoolVar(&spec.Box, "box", false, "")
+	fs.Func("heavy", "", func(kind string) error {
+		if !slices.Contains([]string{"test", "build", "browser"}, kind) {
+			return fmt.Errorf("unknown heavy operation %q", kind)
+		}
+		spec.Heavy = kind
+		return nil
+	})
+	fs.BoolVar(&spec.Critical, "critical", false, "")
 	cut := slices.Index(args, "--")
 	if cut == -1 || fs.Parse(args[:cut]) != nil || fs.NArg() != 0 || cut+1 >= len(args) || args[cut+1] == "" {
 		return spec, false
@@ -112,7 +121,8 @@ func parseRun(args []string) (app.RunSpec, bool) {
 
 func validRun(spec app.RunSpec) bool {
 	nn := spec.Ticket
-	return len(nn) == 2 && nn[0] >= '0' && nn[0] <= '9' && nn[1] >= '0' && nn[1] <= '9' &&
+	return (!spec.Critical || spec.Heavy != "") &&
+		len(nn) == 2 && nn[0] >= '0' && nn[0] <= '9' && nn[1] >= '0' && nn[1] <= '9' &&
 		spec.Attempt > 0 && spec.Worktree != "" && spec.Log != "" &&
 		slices.Contains([]string{"build", "review", "exam", "scout", "plan"}, spec.Role) &&
 		slices.Contains([]string{"codex", "agy", "grok", "claude"}, spec.Provider)

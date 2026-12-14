@@ -44,7 +44,9 @@ func uso() string {
 	if identidad.EsOrq2() {
 		u := strings.Replace(usage, "orq "+Version+" ·", "orq2 "+VersionOrq2+" ·", 1)
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
-		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+"  orq version\n", 1)
+		u = strings.Replace(u, "  orq contexto ", "  orq2 contexto --route meeting|learning|research|fix|feature  guía por riesgo y Brain opcional\n  orq contexto ", 1)
+		u = strings.Replace(u, "  orq check ", "  orq2 check --business CASOS RESULTADOS [--record SHA REV]   compara acciones e inventario, emite JSON por ID\n  orq check ", 1)
+		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+workflowUsage+"  orq version\n", 1)
 	}
 	return usage
 }
@@ -207,6 +209,12 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 		return runWatch(stdout, stderr)
 	case "status":
 		return runStatus(stdout, stderr)
+	case "workflow":
+		if identidad.EsOrq2() {
+			return runWorkflow(args[1:], crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
 	case "historia":
 		return runHistoria(args[1:], stdout, stderr)
 	case "pausar", "reanudar":
@@ -220,6 +228,9 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 	case "skills":
 		return runSkills(args[1:], stdout, stderr)
 	case "check":
+		if identidad.EsOrq2() && slices.ContainsFunc(args[1:], func(s string) bool { return strings.HasPrefix(s, "--business") }) {
+			return runBusiness(args[1:], crudo, stderr)
+		}
 		if len(args) == 2 && args[1] == "--caja" {
 			return runCheckCaja(stdout, stderr)
 		}
@@ -227,6 +238,9 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 	case "fase":
 		return runFase(stdout, stderr)
 	case "contexto":
+		if identidad.EsOrq2() && len(args) > 1 {
+			return runContextoRoute(args[1:], stdout, stderr)
+		}
 		return runContexto(stdout, stderr)
 	case "doc":
 		return runDoc(stdout, stderr)

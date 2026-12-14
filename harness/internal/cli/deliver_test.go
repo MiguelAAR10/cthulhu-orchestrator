@@ -30,6 +30,11 @@ type deliveryFixture struct {
 
 func newDeliveryFixture(t *testing.T, change string, editTicket func(string) string) *deliveryFixture {
 	t.Helper()
+	return deliveryWithCases(t, change, editTicket, "")
+}
+
+func deliveryWithCases(t *testing.T, change string, editTicket func(string) string, cases string) *deliveryFixture {
+	t.Helper()
 	dir := t.TempDir()
 	f := &deliveryFixture{
 		t: t, dir: dir, root: filepath.Join(dir, "local"),
@@ -51,6 +56,9 @@ func newDeliveryFixture(t *testing.T, change string, editTicket func(string) str
 	f.write(filepath.Join(f.root, deliveryTicket), contract)
 	f.write(filepath.Join(f.root, ".orq/config.json"), "{\"owner\":\"Miguel\"}\n")
 	f.write(filepath.Join(f.root, "docs/deliveries/01/exam.sha256"), f.examHash+"  exam.sh\n")
+	if cases != "" {
+		f.write(filepath.Join(f.root, "docs/deliveries/01/business.json"), cases)
+	}
 	gitT(t, dir, "init", "-q", "--bare", "-b", "main", f.remote)
 	gitT(t, f.root, "init", "-q", "-b", "main")
 	gitT(t, f.root, "config", "user.name", "exam")
@@ -682,5 +690,37 @@ func TestBuilderRunWritesExamRecord(t *testing.T) {
 	if record.SHA != f.sha || record.Base != f.base || record.ExitCode != 7 || record.ExamHash != fmt.Sprintf("%x", sha256.Sum256([]byte(script))) ||
 		record.Box != "bwrap" || strings.Join(record.Command, " ") != "sh .exam.sh" || record.Version != VersionOrq2 {
 		t.Fatalf("unexpected exam record: %s", raw)
+	}
+}
+
+func TestDeliverChecksBusinessEvidenceFromBase(t *testing.T) {
+	const action = `[{"tipo":"consultar_inventario","sku":"T"}]`
+	const cases = `[{"id":"FR1","expected":` + action + `}]`
+	f := deliveryWithCases(t, deliveryChange, nil, cases)
+	f.ready()
+	// A local edit cannot remove a requirement in the trusted base.
+	f.write(filepath.Join(f.root, "docs/deliveries/01/business.json"), "[]")
+	f.call(1, "refused business-missing:", "--merge")
+	record := func(sha, revision, stock string) {
+		results := fmt.Sprintf(`[{"id":"FR1","estado":"completo","acciones":%s,"afirmacion":{"sku":"T","disponible":true},"inventario":%s}]`, action, stock)
+		raw, err := json.Marshal(map[string]string{"sha": sha, "revision": revision, "cases_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(cases))), "results_json": results})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.write(f.evidenceFile("business", ".json"), string(raw))
+	}
+	const available = `{"sku":"T","stock":1}`
+	record(f.base, f.revision, available)
+	f.call(1, "refused business-stale:", "--merge")
+	record(f.sha, "different", available)
+	f.call(1, "refused business-stale:", "--merge")
+	record(f.sha, f.revision, "null")
+	f.call(1, "refused business-pending:", "--merge")
+	record(f.sha, f.revision, `{"sku":"T","stock":0}`)
+	f.call(1, "refused business-failed:", "--merge")
+	record(f.sha, f.revision, available)
+	f.call(0, "ready "+f.sha)
+	if f.calls("pr merge ") != 0 {
+		t.Fatal("no merge expected")
 	}
 }

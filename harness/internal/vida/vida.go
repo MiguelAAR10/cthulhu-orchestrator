@@ -79,6 +79,7 @@ const (
 
 // Registro is one session that should be alive.
 type Registro struct {
+	Heavy       string             `json:"heavy,omitempty"`
 	Nombre      string             `json:"name"`
 	Panel       string             `json:"pane,omitempty"`
 	PID         int                `json:"pid,omitempty"`

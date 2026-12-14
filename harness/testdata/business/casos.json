@@ -1,0 +1,5 @@
+[
+  {"id":"CON-01","expected":[{"tipo":"consultar_inventario","sku":"TAZA-A"}]},
+  {"id":"CON-02","expected":[{"tipo":"consultar_inventario","sku":"TAZA-A"}]},
+  {"id":"CON-03","expected":[{"tipo":"consultar_inventario","sku":"TAZA-A"}]}
+]

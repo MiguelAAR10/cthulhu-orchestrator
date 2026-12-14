@@ -86,3 +86,18 @@ echo boxed > result
 		t.Fatalf("Owner file %q: %v", got, err)
 	}
 }
+
+func TestRunHeavyFlags(t *testing.T) {
+	base := "--ticket 01 --attempt 1 --role scout --provider codex --worktree dir --log log "
+	for _, kind := range []string{"test", "browser", "build"} {
+		spec, ok := parseRun(strings.Fields(base + "--heavy " + kind + " --critical -- true"))
+		if !ok || !spec.Critical || spec.Heavy != kind {
+			t.Fatal(kind)
+		}
+	}
+	for _, bad := range []string{"--critical", "--heavy other", "--heavy="} {
+		if _, ok := parseRun(strings.Fields(base + bad + " -- true")); ok {
+			t.Fatal(bad)
+		}
+	}
+}

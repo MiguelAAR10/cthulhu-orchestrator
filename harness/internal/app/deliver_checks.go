@@ -9,7 +9,7 @@ import (
 
 func (d *delivery) integrationChecks() *DeliverResult {
 	var missing []string
-	for _, check := range []func() []*deliveryGuard{d.examGuards, d.baseGuards, d.githubGuards, d.reviewGuards} {
+	for _, check := range []func() []*deliveryGuard{d.examGuards, d.businessGuards, d.baseGuards, d.githubGuards, d.reviewGuards} {
 		for _, g := range check() {
 			if d.Merge {
 				refusal := d.refuse(g)

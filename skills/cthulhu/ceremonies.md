@@ -105,6 +105,15 @@ One sequence, in this order; `SKILL.md` §9 says which steps each ceremony takes
     - Only when the delivery launched agents in Herdr panes: close each pane and run `orq2 life close <name>` (`criteria/herdr-sessions.md`).
 
 ### Tests by risk
+
+Start with the smallest check that reproduces the defect. Run required checks on the final candidate. For supervised jobs that launch a heavy suite, build or browser, add `--heavy test`, `--heavy build` or `--heavy browser` before the command separator of `orq2 run`. Reserve `--critical` for a delivery blocking other work. Keep light jobs unmarked. The slot covers the entire run across projects sharing the same state directory. After ten minutes of waiting, investigate before retrying.
+
+For recorded business effects, agree on one case ID per observable requirement in `docs/deliveries/NN/business.json` on the trusted base before building. See `harness/testdata/business/` for a three-verdict example. The independent verifier captures ordered actions and, for inventory, the actual stock and the structured claim for the same SKU. Compare the claim to the dialogue separately. A missing observation stays pending. Keep private conversations outside Git.
+
+Run `orq2 check --business CASES RESULTS` for the per-ID verdicts (0 all passed, 1 failed or pending, 2 invalid input). After verifying the actual checkout and ticket revision, the verifier uses `orq2 check --business CASES RESULTS --record "$SHA" "$REV" > "$EVIDENCE/business-${SHA:0:8}.json"` with the full candidate SHA and approved revision. Protect that directory from builder writes. Delivery replays the record against the base and writes `business-report-<short-sha>.json`. This additional guard applies only to tickets with that base file. Unmapped requirements still need their ordinary independent checks.
+
+On the host in the exact candidate checkout, the Orchestrator runs `orq2 workflow business CASES "$EVIDENCE/business-${SHA:0:8}.json" "$REV"` even when the verifier reported pending or failed cases. Use the same trusted cases and approved revision. This replays the observations against HEAD, prints the report and records aggregate counts for Studio → Agentes. Exit 1 blocks acceptance. Exit 2 means invalid or stale input or journal failure. Correct the source before retrying. This preview never replaces the independent checks at delivery.
+
 Highest risk first (`CONSTRAINTS.md` §1 and spec §8 when present; else the ticket's acceptance criterion and Risk line). The red test comes first. Levels:
 - static and architecture rules: every delivery (a new boundary guard only when step 4 asks for it);
 - unit and domain: one per rule and per refusal;

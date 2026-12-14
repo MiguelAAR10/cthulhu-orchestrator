@@ -21,14 +21,18 @@ import (
 
 // RunSpec is the command and the front supplied by the orchestrator.
 type RunSpec struct {
+	Heavy                                         string
+	Critical                                      bool
 	Ticket, Role, Provider, Branch, Worktree, Log string
 	Attempt                                       int
 	Box                                           bool
 	Command                                       []string
 	gitDir                                        string
+	prepared                                      bool
 }
 
 type runStore struct {
+	signals        <-chan os.Signal
 	root           string
 	life           vida.Entorno
 	limits         limits.Limits
@@ -87,6 +91,7 @@ func (s runStore) prepare(ctx context.Context, spec RunSpec) (RunSpec, error) {
 			return spec, refused("worktree", err.Error())
 		}
 	}
+	spec.prepared = true
 	spec.Log, err = filepath.Abs(spec.Log)
 	if err != nil {
 		return spec, refused("log", err.Error())
@@ -124,6 +129,7 @@ func RunAgent(spec RunSpec, stdin io.Reader, stdout, stderr io.Writer) (int, err
 		return 1, refused("supervisor", err.Error())
 	}
 
+	s.signals = signals
 	a, err := s.admit(context.Background(), spec, stdin)
 	if err != nil {
 		return 1, err

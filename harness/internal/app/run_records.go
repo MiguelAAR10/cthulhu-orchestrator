@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"unicode"
 
 	"orq/internal/config"
 	"orq/internal/diario"
@@ -266,7 +267,7 @@ func runQuestion(worktree, contract string, before questionSnapshot) (string, st
 			lines[line] = true
 		}
 	}
-	kind, quoted := "", false
+	kind, quoted, body := "", false, false
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -278,14 +279,32 @@ func runQuestion(worktree, contract string, before questionSnapshot) (string, st
 			kind = strings.TrimPrefix(line, "Kind: ")
 		default:
 			if quote, ok := strings.CutPrefix(line, "> "); ok {
-				quoted = quoted || lines[quote]
+				if !lines[quote] {
+					return "", ""
+				}
+				quoted = true
+			} else if strings.HasPrefix(line, ">") || strings.HasPrefix(line, "Kind:") {
+				return "", ""
+			} else if !lines[line] && questionBody(line) {
+				body = true
 			}
 		}
 	}
-	if sc.Err() != nil || !quoted || kind == "" {
+	if sc.Err() != nil || !quoted || !body || kind == "" {
 		return "", ""
 	}
 	return filepath.Join(worktree, questionPath), kind
+}
+
+func questionBody(line string) bool {
+	if strings.HasPrefix(line, "#") || strings.IndexFunc(line, unicode.IsLetter) < 0 {
+		return false
+	}
+	switch strings.ToLower(strings.Trim(line, " *:_-.?¿")) {
+	case "todo", "question", "pregunta", "tbd":
+		return false
+	}
+	return true
 }
 
 func AnswerRun(op, by, path string) error {

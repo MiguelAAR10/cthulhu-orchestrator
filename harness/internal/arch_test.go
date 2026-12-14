@@ -34,8 +34,9 @@ func TestCthulhuArtifactsStayUntracked(t *testing.T) {
 //
 //	cli → app → dominio → adaptadores
 var capa = map[string]int{
-	"cli": 3,
-	"app": 2,
+	"cli":      3,
+	"business": 1,
+	"app":      2,
 	// dominio: máquinas de estado y reglas
 	"slice": 1, "plan": 1, "canal": 1, "memoria": 1, "instinto": 1, "perfil": 1, "gate": 1,
 	"config": 1, "diario": 1, "skilleval": 1, "ticket": 1, "recursos": 1, "watch": 1, "escriba": 1, "calidad": 1, "tui": 1, "vida": 1, "panel": 1, "missioncontrol": 1,

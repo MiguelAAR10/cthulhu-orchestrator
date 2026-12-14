@@ -1,0 +1,7 @@
+[
+  {"id":"CON-01","estado":"completo","acciones":[{"tipo":"consultar_inventario","sku":"TAZA-A"}]},
+  {"id":"CON-02","estado":"completo","acciones":[{"tipo":"consultar_inventario","sku":"TAZA-A"}],
+   "inventario":{"sku":"TAZA-A","stock":0},"afirmacion":{"sku":"TAZA-A","disponible":true}},
+  {"id":"CON-03","estado":"completo","acciones":[{"tipo":"consultar_inventario","sku":"TAZA-A"}],
+   "inventario":{"sku":"TAZA-A","stock":0},"afirmacion":{"sku":"TAZA-A","disponible":false}}
+]
