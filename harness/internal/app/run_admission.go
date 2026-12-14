@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"orq/internal/config"
 	"orq/internal/diario"
@@ -21,6 +22,8 @@ import (
 )
 
 type activeRun struct {
+	heavyLock         *os.File
+	heavyWait         time.Duration
 	spec              RunSpec
 	start             diario.Evento
 	agent, supervisor sysinfo.ProcesoID
@@ -34,12 +37,26 @@ type activeRun struct {
 
 func (a *activeRun) close() {
 	_ = a.log.Close()
+	if a.heavyLock != nil {
+		_ = a.heavyLock.Close()
+	}
 	if a.branchLock != nil {
 		_ = a.branchLock.Close()
 	}
 }
 
-func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (*activeRun, error) {
+func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (active *activeRun, err error) {
+	a := &activeRun{spec: spec, start: diario.Evento{Op: diario.NuevaOp()}}
+	if spec.Heavy != "" {
+		if err := s.waitHeavy(ctx, a); err != nil {
+			return nil, refused("heavy", err.Error())
+		}
+		defer func() {
+			if err != nil {
+				_ = a.heavyLock.Close()
+			}
+		}()
+	}
 	unlock, err := s.life.Bloquear()
 	if err != nil {
 		return nil, err
@@ -50,7 +67,6 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (*ac
 	if err != nil {
 		return nil, err
 	}
-	a := &activeRun{spec: spec, start: diario.Evento{Op: diario.NuevaOp()}}
 	if spec.Role == "build" {
 		a.contract, err = s.ready(spec.Ticket)
 		if err != nil {
@@ -85,7 +101,7 @@ func (s runStore) admitLocked(ctx context.Context, a *activeRun, runs []recorded
 	if err != nil {
 		return refused("capacity", err.Error())
 	}
-	if err := s.capacity(a.spec.Role); err != nil {
+	if err := s.capacity(a.spec); err != nil {
 		return err
 	}
 
@@ -193,7 +209,7 @@ func (s runStore) lockBranch(spec RunSpec, op string) (*os.File, error) {
 	return f, nil
 }
 
-func (s runStore) capacity(role string) error {
+func (s runStore) capacity(spec RunSpec) error {
 	regs, err := vida.Leer(s.life)
 	if err != nil {
 		return refused("capacity", err.Error())
@@ -213,7 +229,12 @@ func (s runStore) capacity(role string) error {
 		if rec.Supervisor != nil {
 			supervisor = *rec.Supervisor
 		}
-		if !sysinfo.Vivo(agent) && !sysinfo.Vivo(supervisor) {
+		// A supervisor may die and release its slot while the agent survives.
+		liveAgent := sysinfo.Vivo(agent)
+		if spec.Heavy != "" && rec.Heavy != "" && liveAgent {
+			return refused("heavy", "agent still alive: "+rec.Nombre)
+		}
+		if !liveAgent && !sysinfo.Vivo(supervisor) {
 			continue
 		}
 		total++
@@ -235,7 +256,7 @@ func (s runStore) capacity(role string) error {
 	if motivo != "" {
 		return refused("capacity", motivo)
 	}
-	return runBudget(role, builders, readers)
+	return runBudget(spec.Role, builders, readers)
 }
 
 func runBudget(role string, builders, readers int) error {
@@ -366,6 +387,11 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 			"log": spec.Log, "log_offset": a.logOffset, "sandbox": mode.sandbox, "approval": mode.approval, "cmd": spec.Command, "containment": "none",
 		},
 	}
+	if spec.Heavy != "" {
+		a.start.Datos["heavy"] = spec.Heavy
+		a.start.Datos["critical"] = spec.Critical
+		a.start.Datos["heavy_wait_ms"] = a.heavyWait.Milliseconds()
+	}
 	if spec.gitDir != "" {
 		a.start.Datos["git_dir"] = spec.gitDir
 	}
@@ -379,7 +405,7 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 	}
 
 	rec := vida.Registro{Nombre: "run-" + op, Cwd: spec.Worktree, Proposito: spec.Role + " " + spec.Ticket,
-		PID: a.agent.PID, Starttime: a.agent.Starttime, Log: spec.Log, Supervisor: &a.supervisor, Role: spec.Role, RAMGB: ram, Scope: a.scope}
+		PID: a.agent.PID, Starttime: a.agent.Starttime, Log: spec.Log, Supervisor: &a.supervisor, Role: spec.Role, Heavy: spec.Heavy, RAMGB: ram, Scope: a.scope}
 	if err := vida.RegistrarConCandado(s.life, rec); err != nil {
 		return errors.Join(err, s.closeRunLife(op))
 	}
