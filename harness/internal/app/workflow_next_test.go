@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -128,7 +129,7 @@ func TestWorkflowNextClosed(t *testing.T) {
 		want  string
 	}{
 		{diario.Evento{Tipo: "entrega", Paso: "merge_requested", Datos: map[string]any{"ticket": "tickets/01-mission-control-tui.md"}}, "delivery"},
-		{diario.Evento{Tipo: "integracion", Slice: "01", Resultado: "ok"}, "closed"},
+		{diario.Evento{Tipo: "integracion", Paso: "base", Slice: "01", Resultado: "ok"}, "delivery"},
 		{diario.Evento{Tipo: "fase", Slice: "01", A: "CERRADO", Resultado: "aceptado"}, "closed"},
 	} {
 		if err := diario.Anotar(s.journal(), tc.event); err != nil {
@@ -161,5 +162,66 @@ func TestWorkflowNextRecap(t *testing.T) {
 	}
 	if r := nextForTest(t, s); r.Next != nil || len(r.Blocked) != 1 || r.Blocked[0].Reason != "unknown" {
 		t.Fatal(r)
+	}
+}
+
+func TestWorkflowNextWorkerIntegrationDoesNotCloseSlice(t *testing.T) {
+	s := runTestStore(t, 8)
+	runTestTicket(t, s)
+	for _, verified := range []bool{false, true} {
+		event := diario.Evento{Tipo: "integracion", Paso: "worker", Slice: "01", Resultado: "ok", Datos: map[string]any{"verificado": verified}}
+		if err := diario.Anotar(s.journal(), event); err != nil {
+			t.Fatal(err)
+		}
+		if r := nextForTest(t, s); r.Next == nil || r.Next.Ticket != "01" || r.Next.Reason != "ready" {
+			t.Fatal(r)
+		}
+	}
+}
+
+func TestWorkflowNextReconciled(t *testing.T) {
+	start := diario.Evento{Tipo: "lanzamiento", Paso: "inicio", Op: "first", Datos: map[string]any{"ticket": "01", "role": "build"}}
+	end := runEvent(start, "fin", "desconocido")
+	end.Detalle = "reconciled"
+	events := []diario.Evento{start, end}
+	if state := nextBuildState("01", recordedRuns(events)); state != "unknown" {
+		t.Fatal(state)
+	}
+	start.Op = "next"
+	events = append(events, start, runEvent(start, "fin", "ok"))
+	if state := nextBuildState("01", recordedRuns(events)); state != "review" {
+		t.Fatal(state)
+	}
+}
+
+func TestWorkflowNextMergedTicket(t *testing.T) {
+	s := runTestStore(t, 8)
+	runTestTicket(t, s)
+	git := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.org"}, args...)...)
+		cmd.Dir = s.root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s %v", out, err)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	git("add", "tickets")
+	git("commit", "-qm", "inputs")
+	git("branch", "local-before-merge")
+	git("checkout", "-qb", "feature")
+	git("commit", "--allow-empty", "-qm", "build")
+	git("checkout", "-q", "main")
+	git("merge", "--no-ff", "-qm", "Merge pull request #10\n\nTicket 01 · Mission Control TUI accepted through the full gate", "feature")
+	git("checkout", "-q", "local-before-merge")
+	git("merge", "--no-ff", "-qm", "Sync main", "main")
+	if r := nextForTest(t, s); r.Next != nil || len(r.Blocked) != 1 || r.Blocked[0].Reason != "delivery" {
+		t.Fatal(r)
+	}
+	raw, err := s.ready("01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sameMergedTicket(s.root, "01", "01-mission-control-tui.md", raw+"\n", nextMergeTitles(s.root)) {
+		t.Fatal("changed ticket matched")
 	}
 }
