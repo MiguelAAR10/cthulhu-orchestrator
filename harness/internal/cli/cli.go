@@ -227,6 +227,9 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 	case "fase":
 		return runFase(stdout, stderr)
 	case "contexto":
+		if identidad.EsOrq2() && len(args) > 1 {
+			return runContextoRoute(args[1:], stdout, stderr)
+		}
 		return runContexto(stdout, stderr)
 	case "doc":
 		return runDoc(stdout, stderr)
