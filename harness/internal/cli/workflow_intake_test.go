@@ -30,6 +30,7 @@ func TestWorkflowStart(t *testing.T) {
 		return out
 	}
 	for need, expected := range map[string]string{
+		"Corrige el botón que no guarda":                       "fix → slice",
 		"Explícame Brain":                                      "learning →",
 		"Reunión de producto":                                  "meeting →",
 		"Investiga opciones":                                   "research →",
@@ -40,7 +41,7 @@ func TestWorkflowStart(t *testing.T) {
 			t.Fatal(out)
 		}
 	}
-	for _, need := range []string{"algo", "no implementes nada", "investiga y construye", "corrige o investiga", " "} {
+	for _, need := range []string{"algo", "no implementes nada", "No quiero corregir el botón que no guarda", "Corrige el botón pero no cambies datos", "investiga y construye", "corrige o investiga", " "} {
 		check(2, "start", need)
 	}
 	brain := t.TempDir()

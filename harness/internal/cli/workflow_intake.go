@@ -39,7 +39,24 @@ func workflowStart(need string, out, errs io.Writer, sha string) int {
 		hints{"fix", "arregla arreglar corrige corregir cambia cambiar repara reparar fix"},
 		hints{"feature", "implementa implementar crea crear conecta conectar construye construir añade agregar agrega integrar desarrollar build feature"},
 	)
-	if len(intents) != 1 || has("no nunca evita prohibido") {
+	// "Corrige el botón que no guarda" negates the observed behaviour.
+	// Keep ambiguous instructions and negated actions out of the work queue.
+	uncertain := len(intents) != 1 || has("nunca evita prohibido")
+	for i, word := range words {
+		if word != "no" {
+			continue
+		}
+		if uncertain || intents[0] != "fix" || i < 2 || words[i-1] != "que" || i+1 >= len(words) {
+			uncertain = true
+			break
+		}
+		switch words[i+1] {
+		case "guarda", "funciona", "abre", "carga", "responde", "aparece", "envía", "envia":
+		default:
+			uncertain = true
+		}
+	}
+	if uncertain {
 		fmt.Fprintln(errs, "Intención incierta. ¿Quieres registrar una reunión, entender, investigar, corregir o construir? Separa los objetivos antes de continuar.")
 		return 2
 	}
