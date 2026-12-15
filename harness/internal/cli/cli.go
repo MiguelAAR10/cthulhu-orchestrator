@@ -29,7 +29,7 @@ import (
 const Version = "1.0.0"
 
 // VersionOrq2 is what `orq2 version` and orq2's usage header say. slice.Version (receipts) is not it.
-const VersionOrq2 = "2.0.0-pilot"
+const VersionOrq2 = "2.0.0"
 
 // version is the release this binary names: VersionOrq2 under orq2, Version under orq.
 func version() string {

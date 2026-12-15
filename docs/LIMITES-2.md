@@ -1,0 +1,7 @@
+# Límites conocidos de Cthulhu 2.0
+
+- La entrada natural usa reglas de clasificación. Verifica intención, negaciones y riesgos. Sin un primer commit hay orientación limitada. Brain requiere vinculación explícita, recupera referencias acotadas y carece de autoridad para aprobar o sustituir decisiones.
+- El selector sugiere especialistas. Un operador aún prepara comandos de confianza, árboles de trabajo y lotes de hasta 32 entradas. Nunca uses directamente un lote recibido del repositorio o de un modelo. El supervisor ejecuta en serie dentro del lote. Las reservas pesadas abarcan operaciones declaradas bajo la misma raíz de control. Procesos externos quedan fuera.
+- Recuperar un lote conserva resultados conocidos. Un estado incierto requiere inspección humana. No hay garantía de reanudar el diálogo interno del proveedor. La duración y memoria observadas pueden ser parciales. La cuota y el coste dependen del proveedor.
+- Solo se comprueban obligaciones declaradas con sus evidencias. Un proceso exitoso deja pendientes la aceptación, integración y comprobación del despliegue. Los adaptadores particulares requieren validación del proyecto.
+- El HTML de entrega es portable. El servidor Studio de Miguel es local y se instala por separado. Muestra un proyecto a la vez y un historial reciente. La instalación personal usa Claude alternativo y Codex. El perfil predeterminado de Claude está excluido por el instalador.

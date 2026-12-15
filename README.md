@@ -4,6 +4,8 @@
 
 # CTHULHU
 
+[Guía rápida de la versión 2.0 y recuperación](docs/USO-2.md) · [Límites conocidos](docs/LIMITES-2.md)
+
 ### The engineering organization you own.
 
 **Agents write the code. A program decides when it's done.**
