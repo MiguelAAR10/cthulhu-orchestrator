@@ -61,6 +61,15 @@ func TestStartBusinessContext(t *testing.T) {
 			t.Errorf("omitida en %s", q)
 		}
 	}
+	note("acuerdo", "Informe de saldos", "status: adopted\naliases: [balance]")
+
+	if out := start("Implementa el informe de saldos", 0); !strings.Contains(out, "notes/acuerdo.md") {
+		t.Error("adding aliases lost exact title")
+	}
+	note("canal", "Chatbots", "status: adopted")
+	if out := start("Corrige la portada para chatbots", 0); strings.Contains(out, "notes/canal.md") {
+		t.Error("specialty selected irrelevant note")
+	}
 	note("duda", "Aviso alternativo", "status: adopted\n"+scope+"context: Basta con enviar")
 	if out := start("Implementa el aviso", 2); !strings.Contains(out, "Solo lectura") {
 		t.Error(out)
@@ -83,6 +92,8 @@ func TestStartBusinessContext(t *testing.T) {
 	note("duda", "Aviso alternativo", "status: superseded")
 	start("Implementa el aviso", 2)
 
+	note("avisar", "Aviso a recepción", "status: adopted\n"+scope+"context: |-\n  texto")
+	start("Implementa el aviso", 2)
 	note("avisar", "Aviso a recepción", "status: adopted\n"+scope)
 	start("Implementa el aviso", 2)
 	note("avisar", "Aviso a recepción", valid)

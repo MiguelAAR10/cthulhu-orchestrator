@@ -330,7 +330,7 @@ func parseBrainHeader(f io.Reader) map[string]string {
 			return nil
 		}
 		v := strings.TrimSpace(strings.Trim(strings.TrimSpace(value), `"'`))
-		if strings.EqualFold(v, "null") || v == "~" {
+		if key == "context" && strings.HasPrefix(v, "|") || key == "context" && strings.HasPrefix(v, ">") || strings.EqualFold(v, "null") || v == "~" {
 			v = ""
 		}
 		m[key] = v

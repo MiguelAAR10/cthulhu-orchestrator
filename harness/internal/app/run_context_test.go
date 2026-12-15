@@ -64,3 +64,36 @@ func TestPinnedBuildContext(t *testing.T) {
 		t.Fatal("invalid receipt")
 	}
 }
+
+func TestPrivateGateContext(t *testing.T) {
+	a := &activeRun{spec: RunSpec{Worktree: t.TempDir()}, contextText: "PRIVATE_MARKER"}
+	target := exec.Command("/usr/bin/printenv", "ORQ_BUSINESS_CONTEXT")
+	target.Env = []string{"PATH=/usr/bin:/bin"}
+	log, err := os.CreateTemp(t.TempDir(), "child")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	a.log = log
+	gate, err := a.startShell(target, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Close()
+	defer a.cmd.Wait()
+	defer a.cmd.Process.Kill()
+	if strings.Contains(strings.Join(a.cmd.Args, " "), "PRIVATE_MARKER") {
+		t.Error("private fragment exposed in gate arguments")
+	}
+	_, err = gate.WriteString("start\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = a.cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(log.Name())
+	if err != nil || string(data) != "PRIVATE_MARKER\n" {
+		t.Fatal(string(data), err)
+	}
+}

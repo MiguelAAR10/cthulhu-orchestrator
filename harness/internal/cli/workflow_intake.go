@@ -31,7 +31,7 @@ func workflowStart(need string, out, errs io.Writer, sha string) int {
 		}
 		return false
 	}
-	type hints struct{ name, keys string }
+
 	matches := func(groups ...hints) []string {
 		var list []string
 		for _, group := range groups {
@@ -76,12 +76,7 @@ func workflowStart(need string, out, errs io.Writer, sha string) int {
 		return 2
 	}
 	args := []string{"--route", intents[0]}
-	domains := matches(hints{"ui", "interfaz pantalla diseño botón boton color frontend ui ux formulario página pagina panel componente menú menu accesibilidad pantallas formularios páginas paginas botones paneles dashboard"},
-		hints{"backend", "api servidor backend datos sql cache caché webhook endpoint servicio endpoints servicios migración migracion migraciones cola colas worker workers supervisor job jobs reintento reintentos persistencia concurrencia"},
-		hints{"ai", "modelo modelos agente agentes chatbot ia ai llm prompt prompts asistente mcp asistentes chatbots llms langgraph"},
-		hints{"production", "producción produccion despliegue deploy"},
-		hints{"recovery", "heredado heredada legacy discrepancias contradictorios"},
-	)
+	domains := matches(specialistHints...)
 	risks := matches(hints{"data", "datos privacidad personales salud"},
 		hints{"auth", "acceso permisos autenticación autenticacion login contraseña seguridad"},
 		hints{"money", "pago pagos cobro cobros reembolso dinero factura facturas"},
@@ -161,4 +156,13 @@ func describesBackend(words []string) bool {
 		}
 	}
 	return false
+}
+
+type hints struct{ name, keys string }
+
+var specialistHints = []hints{{"ui", "interfaz pantalla diseño botón boton color frontend ui ux formulario página pagina panel componente menú menu accesibilidad pantallas formularios páginas paginas botones paneles dashboard"},
+	{"backend", "api servidor backend datos sql cache caché webhook endpoint servicio endpoints servicios migración migracion migraciones cola colas worker workers supervisor job jobs reintento reintentos persistencia concurrencia"},
+	{"ai", "modelo modelos agente agentes chatbot ia ai llm prompt prompts asistente mcp asistentes chatbots llms langgraph"},
+	{"production", "producción produccion despliegue deploy"},
+	{"recovery", "heredado heredada legacy discrepancias contradictorios"},
 }

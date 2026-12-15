@@ -17,12 +17,16 @@ func brainForNeed(need string) (brainSelection, error) {
 	phrase := " " + strings.Join(words, " ") + " "
 	terms := make(map[string]bool, len(words))
 	for _, word := range words {
-		if len(word) >= 3 && !strings.Contains(" api servidor backend frontend interfaz asistente asistentes agente agentes modelo modelos datos testing pruebas prueba implementa implementar corrige desde para del con una por los las que como sin sobre explicame explica quiero necesito cuando hacer hay sistema requiere exige puede debe solo tener entre antes despues cambio ", " "+word+" ") {
+		if len(word) >= 3 && !technicalWord[word] && !strings.Contains(" testing pruebas prueba implementa implementar corrige desde para del con una por los las que como sin sobre explicame explica quiero necesito cuando hacer hay sistema requiere exige puede debe solo tener entre antes despues cambio ", " "+word+" ") {
 			terms[strings.TrimSuffix(word, "s")] = true
 		}
 	}
 	return selectBrain(args[1], args[3], func(m map[string]string) bool {
 		if _, ok := m["aliases"]; ok {
+			title := strings.Join(brainWords(m["title"]), " ")
+			if title != "" && strings.Contains(phrase, " "+title+" ") {
+				return true
+			}
 			for _, alias := range brainList(m["aliases"]) {
 				if a := strings.Join(brainWords(alias), " "); a != "" && strings.Contains(phrase, " "+a+" ") {
 					return true
@@ -44,3 +48,13 @@ var brainAccents = strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o
 func brainWords(text string) []string {
 	return strings.FieldsFunc(brainAccents.Replace(strings.ToLower(text)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
 }
+
+var technicalWord = func() map[string]bool {
+	words := map[string]bool{}
+	for _, group := range specialistHints {
+		for _, w := range brainWords(group.keys) {
+			words[w] = true
+		}
+	}
+	return words
+}()

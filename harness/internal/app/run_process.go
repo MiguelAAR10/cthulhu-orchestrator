@@ -102,13 +102,9 @@ func (a *activeRun) startShell(target *exec.Cmd, stdin io.Reader, scope string) 
 	if scope != "" {
 		args = append([]string{"systemd-run", "--user", "--scope", "--quiet", "--unit", scope, "--"}, args...)
 	}
-	if target.Env != nil {
+	if target.Env != nil && a.contextText == "" {
 		args = append(args, "/usr/bin/env", "-i")
 		args = append(args, withoutBusinessContext(target.Env)...)
-		if a.contextText != "" {
-			// Pass data as a single environment assignment, never as shell source.
-			args = append(args, "ORQ_BUSINESS_CONTEXT="+a.contextText)
-		}
 	}
 	args = append(args, target.Path)
 	args = append(args, target.Args[1:]...)
@@ -120,8 +116,17 @@ func (a *activeRun) startShell(target *exec.Cmd, stdin io.Reader, scope string) 
 	defer read.Close()
 	cmd := exec.Command(args[0], args[1:]...)
 	// A new attempt must never inherit another task’s context.
-	cmd.Env = withoutBusinessContext(os.Environ())
-	if target.Env == nil && a.contextText != "" {
+	if _, ok := os.LookupEnv("ORQ_BUSINESS_CONTEXT"); ok {
+		cmd.Env = withoutBusinessContext(os.Environ())
+	}
+	if a.contextText != "" {
+		// A boxed launch starts the gate itself with only the sandbox environment.
+		// Never put the selection in the command line, including before release.
+		base := target.Env
+		if base == nil {
+			base = os.Environ()
+		}
+		cmd.Env = withoutBusinessContext(base)
 		cmd.Env = append(cmd.Env, "ORQ_BUSINESS_CONTEXT="+a.contextText)
 	}
 	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = a.spec.Worktree, stdin, a.log, a.log
