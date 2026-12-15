@@ -24,16 +24,26 @@ func TestProjectEvidenceReplay(t *testing.T) {
 		{"unexpected action", `"estado":"completo","acciones":[{"tipo":"reembolso"}],` + proof, "fallido"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			results := `[{"id":"P",` + tc.result + `}]`
+			raw, err := Evaluate([]byte(contract), []byte(results))
+			if err != nil || raw.Passed() != (tc.want == "aprobado") || raw.Casos[0].Estado != tc.want || raw.Obligaciones[0].Estado != tc.want {
+				t.Fatalf("raw comparison: want %s, got %+v, %v", tc.want, raw, err)
+			}
 			record, err := json.Marshal(map[string]string{
 				"sha": "candidate", "revision": "rev", "cases_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(contract))),
-				"results_json": `[{"id":"P",` + tc.result + `}]`,
+				"results_json": results,
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
 			report, err := Replay([]byte(contract), record, "candidate", "rev")
-			if err != nil || report.Passed() != (tc.want == "aprobado") || report.Casos[0].Estado != tc.want || report.Obligaciones[0].Estado != tc.want {
-				t.Fatalf("want %s, got %+v, %v", tc.want, report, err)
+			wantObligation := tc.want
+			if wantObligation == "aprobado" {
+				wantObligation = "pendiente"
+			}
+			if err != nil || report.Origin != "historica" || !report.Historical || report.Credited || report.Passed() ||
+				report.Casos[0].Estado != tc.want || report.Obligaciones[0].Estado != wantObligation {
+				t.Fatalf("historical replay: want case %s, obligation %s, got %+v, %v", tc.want, wantObligation, report, err)
 			}
 			if _, err := Replay([]byte(strings.Replace(contract, "true", "false", 1)), record, "candidate", "rev"); !errors.Is(err, ErrStale) {
 				t.Errorf("modified expectation: %v", err)
