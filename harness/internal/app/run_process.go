@@ -178,6 +178,21 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 	code := 0
 	end := runEvent(a.start, "fin", "ok")
 	end.Datos = map[string]any{"ticket": a.spec.Ticket}
+	if a.cmd != nil && a.cmd.ProcessState != nil {
+		state := a.cmd.ProcessState
+		end.Datos["cpu_ms"] = (state.UserTime() + state.SystemTime()).Milliseconds()
+		if usage, ok := state.SysUsage().(*syscall.Rusage); ok {
+			end.Datos["max_rss_kib"] = usage.Maxrss
+		}
+	}
+	if a.spec.drive != nil && completed == nil && !forced && cleanupErr == nil {
+		head, err := driveHead(context.Background(), a.spec)
+		if err != nil {
+			cleanupErr = err
+		} else {
+			end.Datos["candidate"] = head
+		}
+	}
 	mode, quota := readRunLog(a.log, a.logOffset)
 	end.Datos["sandbox_observed"], end.Datos["approval_observed"] = mode.sandbox, mode.approval
 	if quota != "" {
@@ -217,6 +232,9 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 	defer unlock()
 	if err := s.noteUnlessRecorded(end); err != nil {
 		return code, err
+	}
+	if a.spec.drive != nil && end.Resultado != "ok" && code == 0 {
+		code = 1
 	}
 	return code, s.closeRunLife(a.start.Op)
 }
@@ -417,7 +435,22 @@ func CancelRun(op string) (string, error) {
 func (s runStore) stopRecorded(r recordedRun) error {
 	sup := r.supervisor()
 	if sysinfo.Vivo(sup) {
-		if err := sysinfo.Senalar(sup, syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		// A batch reuses its supervisor PID. Serialize signalling against
+		// finish so a stale cancellation cannot hit the next command.
+		unlock, err := s.life.Bloquear()
+		if err != nil {
+			return err
+		}
+		runs, err := s.readRuns()
+		if err == nil {
+			var current recordedRun
+			current, err = namedRun(runs, r.start.Op)
+			if err == nil && current.end == nil {
+				err = sysinfo.Senalar(sup, syscall.SIGTERM)
+			}
+		}
+		unlock()
+		if err != nil && !errors.Is(err, os.ErrProcessDone) {
 			return err
 		}
 		deadline := time.Now().Add(2 * time.Second)

@@ -8,7 +8,7 @@ var comandos = map[string][]string{
 	"pausar": nil, "reanudar": nil, "version": nil, "--skill": nil,
 	"update":     nil,                   // orq2 only; under orq it stays an unknown command
 	"pendientes": nil, "despachar": nil, // orq2 only; under orq they stay unknown commands
-	"workflow": {"route", "business"},
+	"workflow": {"route", "business", "start", "brain", "studio", "next", "drive"},
 	"modelos":  nil,
 	"ticket":   {"check", "canvas"},
 	"historia": {"abrir", "pausar", "reanudar"},

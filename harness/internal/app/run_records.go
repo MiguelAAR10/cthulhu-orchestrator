@@ -32,6 +32,10 @@ func (s runStore) readRuns() ([]recordedRun, error) {
 	if err != nil {
 		return nil, err
 	}
+	return recordedRuns(events), nil
+}
+
+func recordedRuns(events []diario.Evento) []recordedRun {
 	var runs []recordedRun
 	index := make(map[string]int)
 	for _, e := range events {
@@ -49,7 +53,7 @@ func (s runStore) readRuns() ([]recordedRun, error) {
 			runs[i].answer = &e
 		}
 	}
-	return runs, nil
+	return runs
 }
 
 func dataString(e diario.Evento, name string) string {

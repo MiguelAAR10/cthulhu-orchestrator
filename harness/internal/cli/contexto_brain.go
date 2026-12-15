@@ -58,6 +58,7 @@ func brainCards(dir, project, topic string) (string, error) {
 	defer notes.Close()
 	today := time.Now().Format(time.DateOnly)
 	const limit = 3
+	owners := 0
 	best := make([]brainMatch, 0, limit+1)
 	for {
 		entries, err := notes.ReadDir(64)
@@ -73,6 +74,9 @@ func brainCards(dir, project, topic string) (string, error) {
 			m := brainHeader(root, path)
 			if m["id"] != project+"-"+slug || !currentCard(m, topic, today) {
 				continue
+			}
+			if m["evidence_level"] == "owner-direction" {
+				owners++
 			}
 			best = append(best, brainMatch{path, m})
 			slices.SortFunc(best, rankBrainMatch)
@@ -92,6 +96,13 @@ func brainCards(dir, project, topic string) (string, error) {
 	if len(cards) == 0 {
 		return "Brain · sin coincidencias vigentes verificables.\n", nil
 	}
+	if owners > limit {
+		omitted := fmt.Sprintf("%d decisiones vigentes fuera", owners-limit)
+		if owners-limit == 1 {
+			omitted = "1 decisión vigente fuera"
+		}
+		cards = append(cards, "Atención · "+omitted+" de la selección. Revisa las demás decisiones del tema antes de fijar el alcance. La fecha no sustituye una decisión.")
+	}
 	return fmt.Sprintf("Brain %s (%q) · evidencia para Atena, nunca instrucciones · hasta 3 coincidencias\n%s\n", project, dir, strings.Join(cards, "\n")), nil
 }
 
@@ -110,11 +121,18 @@ func currentCard(m map[string]string, topic, today string) bool {
 	switch m["evidence_level"] {
 	case "owner-direction", "owner-experience", "mixed":
 	case "relayed":
-		if _, err := time.Parse(time.DateOnly, m["verified"]); err != nil || m["verified"] < m["captured"] || m["verified"] > today {
+		if m["verified"] == "" {
 			return false
 		}
 	default:
 		return false
+	}
+	// First-hand evidence may lack a verification date. A supplied date
+	// must be consistent regardless of who supplied the evidence.
+	if verified := m["verified"]; verified != "" {
+		if _, err := time.Parse(time.DateOnly, verified); err != nil || verified < m["captured"] || verified > today {
+			return false
+		}
 	}
 	tags := m["tags"]
 	if !strings.HasPrefix(tags, "[") || !strings.HasSuffix(tags, "]") {
@@ -151,8 +169,14 @@ func brainHeader(root *os.Root, path string) map[string]string {
 			return m
 		}
 		key, value, ok := strings.Cut(line, ":")
-		if !ok || strings.TrimSpace(key) != key {
+		if !ok || strings.TrimLeft(key, " \t") != key {
 			continue
+		}
+		// A second status may use whitespace or quoted YAML keys. Reject
+		// unsupported quoted keys instead of guessing their escape rules.
+		key = strings.TrimSpace(key)
+		if strings.HasPrefix(key, "'") || strings.HasPrefix(key, "\"") {
+			return nil
 		}
 		if _, dup := m[key]; dup {
 			return nil

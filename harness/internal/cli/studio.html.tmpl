@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cthulhu Studio · Entrega</title>
+<style>
+*{box-sizing:border-box}body{--ink:#1b312f;--paper-2:#fffefa;background:#f5f6f1;color:var(--ink);font:16px/1.5 system-ui,sans-serif;margin:6vw auto;padding:0 5vw;max-width:1150px}
+header{background:#191b21;color:#f6f5f1;padding:24px}h1{font-size:clamp(26px,5vw,44px);margin:0}
+.livegrid{display:grid;gap:28px;margin-top:24px;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr))}
+.workcard{position:relative;padding:15px 18px;background:var(--paper-2);border:2px solid var(--ink);box-shadow:4px 4px var(--ink);min-width:0}
+small,code,.workcard{overflow-wrap:anywhere}h2{font-size:20px}li{overflow-wrap:anywhere;padding:6px 0;border-top:1px solid #d8deda}
+.fallido{color:#a8201c}.pendiente{color:#904700}.aprobado{color:#08735b}
+</style>
+<header><small>CTHULHU STUDIO · CAPTURA LOCAL</small><h1>Revisión del candidato</h1><code>{{.Head}}</code></header>
+<main class="livegrid">
+<article class="workcard"><small>Recorrido</small>{{if .Route}}<h2>{{.Route}}</h2>{{if .Brain}}Brain · {{.Refs}} referencias{{else}}Brain sin consultar{{end}}
+{{if .Specialists}}<h3>Especialistas sugeridos</h3><ul>{{range .Specialists}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Criteria}}<details><summary>Criterios seleccionados</summary>{{range .Criteria}}<code>criteria/{{.}}.md</code><br>{{end}}</details>{{end}}{{else}}<p>Sin recorrido para esta revisión. Describe tu necesidad con /cthulhu.</p>{{end}}</article>
+<article class="workcard"><small>Siguiente acción · Proyecto</small><h2>{{.Action}}</h2>{{if .Blocked}}<h3>Otros estados</h3><ul>{{range .Blocked}}<li>{{.}}</li>{{end}}</ul>{{end}}<p>Esta consulta no inicia agentes ni reserva recursos.</p></article>
+<article class="workcard"><small>Negocio · Vista previa</small>{{range $key,$report:=.Reports}}<details><summary>Identificar contrato</summary><code>{{$key}}</code>{{if .Results}}<p>Resultados · SHA-256<br><code>{{.Results}}</code></p>{{end}}</details><h2>{{.Status}}</h2><strong>Casos evaluados</strong><br>{{.Passed}} superados · {{.Failed}} fallidos · {{.Pending}} pendientes
+{{if .Obligations}}<h3>Obligaciones críticas</h3><ul>{{range $id,$state:=.Obligations}}<li class="{{$state}}">{{$id}} · {{$state}}{{if eq $state "fallido"}} — Contrasta el efecto observado con el esperado y repite la prueba.{{else if ne $state "aprobado"}} — Comprueba que haya un caso asociado y aporta evidencia del resultado.{{end}}{{if $report.Counts}}<br><small>{{with index $report.Counts $id}}Casos asociados · {{.}}{{else}}Sin casos asociados{{end}}</small>{{end}}</li>{{end}}</ul>{{else}}<p>Declara las obligaciones críticas en el contrato y vincula cada una con un caso para verificar su cobertura.</p>{{end}}{{else}}<p>Sin evidencia para esta revisión.</p>{{end}}</article>
+<article class="workcard"><small>Supervisor · Proyecto</small>
+{{if .Runs}}<h2>{{.Launches}} {{if eq .Launches 1}}lanzamiento registrado{{else}}lanzamientos registrados{{end}}</h2>
+<p>Hasta diez operaciones recientes de todas las ramas. El fin del proceso no acredita la entrega.</p>
+<ul>{{range .Runs}}<li><strong>{{.Ticket}} · {{.Role}} · intento {{.Attempt}}</strong><br>{{.Status}}{{if .Candidate}} · <code>{{.Candidate}}</code>{{end}}
+{{if .Wait}}<br>Espera {{.Wait}}{{end}}{{if .Duration}}<br>Duración {{.Duration}}{{end}}
+{{if .CPU}}<br>CPU {{.CPU}} ms{{end}}{{if .RSS}}<br>Pico de memoria {{.RSS}} KiB{{end}}</li>{{end}}</ul>
+<small>CPU y memoria por proceso cuando se registran. Sin medición de tokens ni coste.</small>
+{{else}}<p>Sin operaciones registradas.</p>{{end}}</article>
+<article class="workcard"><small>Última fusión en este historial</small>{{if .Merge}}<p><code>{{.Merge}}</code></p>{{else}}<p>Sin fusiones registradas.</p>{{end}}<p>La presencia en Git no acredita el despliegue.</p></article>
+</main><p>Estas observaciones locales no autorizan la entrega. Regenera la captura al cambiar de revisión.</p></html>

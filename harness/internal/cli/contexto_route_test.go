@@ -83,7 +83,7 @@ func TestContextoRouteBrain(t *testing.T) {
 	for _, slug := range []string{"a", "b", "c"} {
 		write("notes/"+slug+".md", "id: aer-demo-"+slug+"\ntitle: "+slug+"\n"+card)
 	}
-	if out, _, code := run(t, args...); code != 0 || strings.Count(out, "notes/") != 3 || strings.Contains(out, "notes/ok.md") {
+	if out, _, code := run(t, args...); code != 0 || strings.Count(out, "notes/") != 3 || strings.Contains(out, "notes/ok.md") || !strings.Contains(out, "1 decisión vigente fuera") {
 		t.Fatalf("expected three ordered matches: %s", out)
 	}
 	// More than one page of new, indirectly sourced notes must not crowd

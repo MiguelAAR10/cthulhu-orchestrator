@@ -134,6 +134,9 @@ func printVersion(stdout io.Writer) {
 	release, revision, modified := "unknown", "unknown", "unknown"
 	if info, ok := debug.ReadBuildInfo(); ok {
 		release = info.Main.Version
+		if release == "(devel)" {
+			release = "2.0.0"
+		}
 		for _, setting := range info.Settings {
 			switch setting.Key {
 			case "vcs.revision":

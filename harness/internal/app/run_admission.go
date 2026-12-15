@@ -73,7 +73,7 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (act
 
 	// Recheck after the queue wait, before taking a writer lock for a
 	// branch that might no longer be checked out.
-	if spec.Heavy != "" && spec.prepared {
+	if (spec.Heavy != "" || spec.drive != nil) && spec.prepared {
 		now, checkErr := s.prepare(ctx, spec)
 		if checkErr != nil {
 			return nil, checkErr
@@ -86,11 +86,23 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (act
 	if err != nil {
 		return nil, err
 	}
+	if spec.drive != nil && len(spec.drive.job.Build) > 0 {
+		if err := regularDriveTicket(s.root, spec.Ticket); err != nil {
+			return nil, err
+		}
+	}
 	if spec.Role == "build" {
 		a.contract, err = s.ready(spec.Ticket)
 		if err != nil {
 			return nil, err
 		}
+	}
+	if spec.drive != nil {
+		if err := s.guardDrive(ctx, spec, runs, a.contract); err != nil {
+			return nil, err
+		}
+	}
+	if spec.Role == "build" || spec.drive != nil {
 		a.branchLock, err = s.lockBranch(spec, a.start.Op)
 		if err != nil {
 			return nil, err
@@ -405,6 +417,10 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 			"starttime": a.agent.Starttime, "supervisor_pid": a.supervisor.PID, "supervisor_starttime": a.supervisor.Starttime,
 			"log": spec.Log, "log_offset": a.logOffset, "sandbox": mode.sandbox, "approval": mode.approval, "cmd": spec.Command, "containment": "none",
 		},
+	}
+	if spec.drive != nil {
+		a.start.Datos["workflow_id"] = spec.drive.id
+		a.start.Datos["candidate"] = spec.drive.head
 	}
 	if spec.Heavy != "" {
 		a.start.Datos["heavy"] = spec.Heavy

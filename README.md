@@ -4,6 +4,8 @@
 
 # CTHULHU
 
+[Guía rápida de la versión 2.0 y recuperación](docs/USO-2.md) · [Límites conocidos](docs/LIMITES-2.md)
+
 ### The engineering organization you own.
 
 **Agents write the code. A program decides when it's done.**
@@ -142,3 +144,16 @@ docs/         product, architecture, ADRs, deliveries, manual, history
 **Stop building the factory. Start building with it.**
 
 </div>
+
+### Ejecución local de un lote autorizado
+
+Desde el checkout principal, consulta `orq2 workflow next`. Entrega las órdenes de confianza por entrada estándar con `orq2 workflow drive < "$lote"`. Guarda el lote fuera del repositorio. Los comandos tienen los permisos de tu terminal. Revisa sus argumentos y evita incluir secretos, ya que el supervisor registra la orden. El ejemplo muestra la forma de una entrada.
+
+```json
+[{"ticket":"03","revision":"<revisión aprobada de 64 caracteres>","base":"<commit inicial de 40 caracteres>","attempt":1,"branch":"feat/tarea","worktree":"/ruta/absoluta/worker","provider":"codex","log":"/ruta/externa/worker.log","build":["/ruta/constructor","03"],"check":["make","ci"],"heavy":"test","critical":true}]
+```
+
+- Usa un worktree vinculado, limpio y con el contrato aprobado idéntico. Si existe un plan, incluye `task` con la tarea elegible. Pasa las instrucciones de la tarea y cualquier respuesta en la propia orden del constructor. El proveedor identifica el comando elegido. La autenticación sigue en la terminal. `box` activa el aislamiento adicional del constructor cuando corresponde.
+- Se admiten hasta 32 entradas. El selector comprueba cada ticket bajo el bloqueo del supervisor. El constructor debe dejar un nuevo commit limpio descendiente de la base. Las verificaciones usan el intento siguiente y el turno compartido de `test`, `build` o `browser`. Se ejecutan después de las construcciones, primero las críticas. Para verificar solamente un commit conocido omite `build`, `revision`, `task` y `box`. Esta operación consume el intento indicado.
+- Observa con `orq2 run list` o `orq2 workflow studio > /tmp/entrega.html`. Una señal de interrupción o cancelar el proceso activo detiene el lote. Repite el lote idéntico para recuperar pasos completados. Un intento fallido, una pregunta o un estado desconocido requieren diagnóstico. No se reintentan automáticamente. Los trabajos bloqueados producen salida distinta de cero aunque otros terminen.
+- El resultado acredita el comando ejecutado sobre el commit indicado. Siguen pendientes la revisión independiente, las obligaciones de entrega y la decisión de merge del Owner.

@@ -68,6 +68,7 @@ ci: lint
 	echo "== gofmt"; fmt=$$(gofmt -l harness); if [ -n "$$fmt" ]; then echo "$$fmt"; echo "gofmt: the files above need formatting"; exit 1; fi; \
 	echo "== go vet"; (cd harness && $(GO) vet ./...); \
 	echo "== go test -race"; (cd harness && $(GO) test -race ./...); \
+	echo "== workflow drive"; bash validacion/workflow-drive.sh "$$ORQ_CANDIDATO"; \
 	echo "== e2e-v05"; env -u ORQ_SIN_DOC PATH="$$tmp/bin:$$PATH" ORQ_STATE= ORQ_LIMITS= bash validacion/e2e-v05.sh "$$tmp/e2e"; \
 	echo "== aislamiento"; TMPDIR="$$tmp" ORQ="$$tmp/bin/orq" bash validacion/aislamiento.sh
 
