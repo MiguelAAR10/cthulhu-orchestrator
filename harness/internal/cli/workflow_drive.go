@@ -39,8 +39,11 @@ func driveWorkflow(in io.Reader, out, errs io.Writer) int {
 }
 func hexID(v string, n int) bool { return len(v) == n && strings.Trim(v, "0123456789abcdef") == "" }
 
-func resolveBuildContext(need, pin string) (string, error) {
-	s, err := brainForNeed(need)
+func resolveBuildContext(body, need, pin string) (string, error) {
+	s, err := brainForContract(need, body)
+	if pin == "" && err == nil && s.Blocked == "" && len(s.Cards) == 0 {
+		return "", nil
+	}
 	if err != nil || s.Blocked != "" || !s.Bound || len(s.Cards) == 0 || s.Digest != pin {
 		return "", fmt.Errorf("selección de Brain no vigente")
 	}

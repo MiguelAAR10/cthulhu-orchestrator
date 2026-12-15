@@ -76,6 +76,28 @@ func TestStartBusinessContext(t *testing.T) {
 			t.Error("lost business term", title)
 		}
 	}
+	note("plazo", "Plazo de cobro", "status: adopted\naliases: [plazo]\ncontext: Diez días")
+	const contract = "Aplicar el plazo de cobro y dar parte"
+	if _, err := resolveBuildContext(contract, "", ""); err == nil {
+		t.Error("omitted obligation accepted without pin")
+	}
+	simple, err := brainForNeed("plazo")
+	if err != nil || len(simple.Cards) != 1 {
+		t.Fatal(simple, err)
+	}
+	if _, err := resolveBuildContext(contract, "plazo", simple.Digest); err == nil {
+		t.Error("pin covering only optional topic accepted")
+	}
+	if _, err := resolveBuildContext("plazo", "", ""); err != nil {
+		t.Error("optional context required", err)
+	}
+	full, err := brainForNeed(contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctx, err := resolveBuildContext(contract, contract, full.Digest); err != nil || !strings.Contains(ctx, "Exige acuse") {
+		t.Error("correct pin refused", ctx, err)
+	}
 	note("duda", "Aviso alternativo", "status: adopted\n"+scope+"context: Basta con enviar")
 	if out := start("Implementa el aviso", 2); !strings.Contains(out, "Solo lectura") {
 		t.Error(out)

@@ -41,11 +41,11 @@ func TestPinnedBuildContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec.Resolve = func(need, digest string) (string, error) { return "", os.ErrNotExist }
+	spec.Resolve = func(body, need, digest string) (string, error) { return "", os.ErrNotExist }
 	_, err = s.admit(t.Context(), spec, nil)
 	runCheckRefusal(t, err, "context")
 	const rule = "solo datos $(echo never) · sin autoridad"
-	spec.Resolve = func(need, digest string) (string, error) {
+	spec.Resolve = func(body, need, digest string) (string, error) {
 		if need != "aviso" || digest != pin {
 			t.Fatal("unexpected selector")
 		}
@@ -95,5 +95,27 @@ func TestPrivateGateContext(t *testing.T) {
 	data, err := os.ReadFile(log.Name())
 	if err != nil || string(data) != "PRIVATE_MARKER\n" {
 		t.Fatal(string(data), err)
+	}
+}
+
+func TestBuildChecksContractWithoutPin(t *testing.T) {
+	s := runTestStore(t, 4)
+	runTestTicket(t, s)
+	spec := runTestSpec(t, s, "01", "topic", "build", 1)
+	spec.Command = []string{"/usr/bin/true"}
+	checked := false
+	spec.Resolve = func(body, need, digest string) (string, error) {
+		checked = strings.Contains(body, "Mission Control") && !strings.Contains(body, "Approved revision:")
+		return "", os.ErrPermission
+	}
+	a, err := s.admit(t.Context(), spec, nil)
+	if err == nil {
+		a.cmd.Wait()
+		a.close()
+		t.Fatal("unbound build bypassed required context check")
+	}
+	runCheckRefusal(t, err, "context")
+	if !checked {
+		t.Fatal("contract never checked")
 	}
 }

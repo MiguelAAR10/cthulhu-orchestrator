@@ -9,10 +9,23 @@ import (
 // Aliases are project-owned phrases. Legacy cards fall back to topical
 // tags and title terms. A technical label alone cannot select a rule.
 func brainForNeed(need string) (brainSelection, error) {
+	return brainForContract(need, "")
+}
+
+// The approved body can add obligations, never optional fragments. A pin for
+// a narrower objective must still cover every applicable obligation.
+func brainForContract(need, body string) (brainSelection, error) {
 	args, err := brainArgs("need")
 	if err != nil || len(args) == 0 {
 		return brainSelection{}, err
 	}
+	selected, required := brainMatcher(need), brainMatcher(body)
+	return selectBrain(args[1], args[3], func(m map[string]string) bool {
+		return selected(m) || (m["obligation"] != "" && required(m))
+	})
+}
+
+func brainMatcher(need string) func(map[string]string) bool {
 	words := brainWords(need)
 	phrase := " " + strings.Join(words, " ") + " "
 	terms := make(map[string]bool, len(words))
@@ -21,7 +34,7 @@ func brainForNeed(need string) (brainSelection, error) {
 			terms[strings.TrimSuffix(word, "s")] = true
 		}
 	}
-	return selectBrain(args[1], args[3], func(m map[string]string) bool {
+	return func(m map[string]string) bool {
 		// Some specialist hints also name a business capability. Keep exact
 		// mentions in titles without treating technology tags as business terms.
 		title := strings.Join(brainWords(m["title"]), " ")
@@ -43,7 +56,7 @@ func brainForNeed(need string) (brainSelection, error) {
 			}
 		}
 		return false
-	})
+	}
 }
 
 var brainAccents = strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ü", "u")

@@ -216,6 +216,12 @@ type Opciones struct {
 // fenced code; it holds the status word, `Approved by:` and `Approved revision:`. Line endings count
 // as LF, trailing spaces and tabs and trailing blank lines do not count. Any other edit changes it.
 func Revision(texto string) string {
+	sum := sha256.Sum256([]byte(RevisionBody(texto)))
+	return hex.EncodeToString(sum[:])
+}
+
+// RevisionBody excludes mutable status lines from both approval and context selection.
+func RevisionBody(texto string) string {
 	keep, _ := partirStatus(texto)
 	for i, l := range keep {
 		keep[i] = strings.TrimRight(l, " \t")
@@ -223,8 +229,7 @@ func Revision(texto string) string {
 	for len(keep) > 0 && keep[len(keep)-1] == "" {
 		keep = keep[:len(keep)-1]
 	}
-	sum := sha256.Sum256([]byte(strings.Join(keep, "\n")))
-	return hex.EncodeToString(sum[:])
+	return strings.Join(keep, "\n")
 }
 
 // partirStatus splits the raw ticket (comments kept) into the lines the revision covers and the lines
