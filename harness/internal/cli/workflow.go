@@ -11,7 +11,7 @@ import (
 
 const workflowUsage = "  orq2 workflow start 'NECESIDAD' | workflow brain DIR ID | workflow brain off | workflow next | workflow drive < lote.json | workflow studio\n  orq2 workflow route INTENT [opciones de contexto] | workflow business CASOS REGISTRO REV   resumen local para Studio\n"
 
-func runWorkflow(args []string, out, errs io.Writer) int {
+func runWorkflow(args []string, stdin io.Reader, out, errs io.Writer) int {
 	fail := func(err error) int { fmt.Fprintln(errs, err); return 2 }
 	if len(args) < 1 {
 		fmt.Fprint(errs, workflowUsage)
@@ -26,6 +26,12 @@ func runWorkflow(args []string, out, errs io.Writer) int {
 		return fail(err)
 	}
 	switch args[0] {
+	case "drive":
+		if len(args) != 1 {
+			fmt.Fprint(errs, workflowUsage)
+			return 2
+		}
+		return driveWorkflow(stdin, out, errs)
 	case "next":
 		if len(args) != 1 {
 			fmt.Fprint(errs, workflowUsage)
