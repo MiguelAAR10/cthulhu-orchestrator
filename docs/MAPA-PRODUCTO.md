@@ -42,3 +42,25 @@ Copia `schema`, `project` y `revision` del inventario y aporta `claims`. Ejemplo
 - Con una vinculación previa y permiso explícito, `--topic TAG` añade hasta tres referencias vigentes de Brain. La salida incluye rutas relativas, metadatos, las huellas y cualquier campo `context` explícitamente compartible. El cuerpo privado queda fuera de la respuesta. Ninguna ficha concede permisos. Si la selección falla, vuelve a consultar localmente sin ese parámetro y explica el límite.
 
 **Alcance de reviewed.** El lector aportó la interpretación y Go comprobó que las referencias existen en la revisión indicada. La fidelidad del texto requiere revisión independiente. Ni el código ni una prueba escrita acreditan por sí mismos ejecución, aceptación, despliegue o autorización. Antes de actualizar una lectura, revisar qué cambió desde su revisión anterior.
+
+## Del hallazgo a la ejecución
+
+En una copia autorizada ya vinculada a Brain, pide `orq2 workflow start 'Implementa el aviso a recepción'`. La selección léxica usa el vocabulario del proyecto. Una ficha vigente de `notes` puede añadir estos campos al encabezado existente.
+
+```yaml
+aliases: [aviso a recepción, avisar al equipo, dar parte]
+obligation: entrega-aviso
+context: Exigir acuse del destino antes de afirmar que recibió el aviso.
+```
+
+Usa identificadores de obligación estables para decisiones del responsable. Marca explícitamente como `superseded` las sustituidas. Los alias son frases completas alternativas. Sin ellos se buscan términos del título y etiquetas. Una referencia sin `context` ofrece metadatos. El cuerpo de la nota no se envía. El campo compartible admite 1024 bytes. La selección de hasta tres fichas conserva la prioridad del responsable. Si queda incompleta hay que resolver el problema antes de actuar sobre esa regla. Un sinónimo desconocido puede no producir coincidencias. Contrasta siempre las obligaciones explícitas del contrato.
+
+Para exigir una selección en un constructor supervisado, antes de aprobar el ticket incorpora esta línea fuera de Status, con la huella de la selección y la misma necesidad.
+
+```text
+Brain-Context: SHA256_DE_LA_SELECCION Implementa el aviso a recepción
+```
+
+En `run --role build` y en el paso de construcción de `workflow drive`, el supervisor vuelve a resolver esa solicitud tras la espera, exige un worktree vinculado y comprueba la huella y los fragmentos. Una selección distinta, desactivada, vacía o incompleta impide lanzar ese constructor. Los tickets sin esta línea conservan su política previa. Un bloqueo de orientación por sí solo carece de efecto sobre comandos independientes.
+
+El proceso recibe `ORQ_BUSINESS_CONTEXT` como datos de referencia. Lee la variable sin evaluarla como código, distingue cada obligación y comprueba el efecto con el verificador del proyecto. Solo utiliza fragmentos aptos para compartir con el proceso y sus descendientes. El diario vincula `context_sha256` al inicio de ese intento. Para acreditar lectura, pide al trabajador devolver la huella y una interpretación verificable. El arranque por sí solo deja lectura y cumplimiento pendientes.

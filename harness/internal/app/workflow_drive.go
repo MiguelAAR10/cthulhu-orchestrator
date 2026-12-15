@@ -21,7 +21,8 @@ import (
 // DriveJob is supplied by the operator, never discovered in worker files.
 // A check without a build is an explicit independent exam of Base.
 type DriveJob struct {
-	Business                                                      string `json:"business,omitempty"`
+	Resolve                                                       ResolveContext `json:"-"`
+	Business                                                      string         `json:"business,omitempty"`
 	Ticket, Task, Revision, Base, Worktree, Branch, Provider, Log string
 	Attempt                                                       int
 	Build, Check                                                  []string
@@ -191,6 +192,7 @@ func (step *driveStep) run(ctx context.Context, s runStore, role string, out, er
 		return nil
 	}
 	if role == "build" {
+		spec.Resolve = j.Resolve
 		spec.Command = j.Build
 		spec.Box = j.Box
 	} else {

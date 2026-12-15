@@ -795,3 +795,21 @@ func validarAprobador(c []string, t *Ticket) []string {
 	}
 	return nil
 }
+
+// BrainContext reads only the part covered by Revision. Status cannot opt a
+// worker into receiving private knowledge. An absent directive keeps Brain optional.
+func BrainContext(text string) (need, digest string, err error) {
+	lines, _ := partirStatus(text)
+	for _, line := range lines {
+		value, found := strings.CutPrefix(strings.TrimSpace(line), "Brain-Context:")
+		if !found {
+			continue
+		}
+		pin, goal, _ := strings.Cut(strings.TrimSpace(value), " ")
+		if digest != "" || len(pin) != 64 || strings.Trim(pin, "0123456789abcdef") != "" || strings.TrimSpace(goal) == "" || len(goal) > 2048 {
+			return "", "", fmt.Errorf("expected a single Brain-Context: SHA256 objective")
+		}
+		need, digest = strings.TrimSpace(goal), pin
+	}
+	return
+}

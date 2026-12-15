@@ -20,7 +20,8 @@ func driveWorkflow(in io.Reader, out, errs io.Writer) int {
 		fmt.Fprintln(errs, "expected 1-32 trusted jobs on stdin")
 		return 2
 	}
-	for _, j := range jobs {
+	for i, j := range jobs {
+		jobs[i].Resolve = resolveBuildContext
 		spec := app.RunSpec{Ticket: j.Ticket, Attempt: j.Attempt, Role: "exam", Provider: j.Provider, Worktree: j.Worktree, Log: j.Log, Heavy: j.Heavy, Critical: j.Critical}
 		if !validRun(spec) || j.Attempt > 1000000 || !filepath.IsAbs(j.Worktree) || !filepath.IsAbs(j.Log) || j.Branch == "" || !hexID(j.Base, 40) || len(j.Check) == 0 || j.Check[0] == "" ||
 			(j.Heavy != "test" && j.Heavy != "build" && j.Heavy != "browser") ||
@@ -37,3 +38,16 @@ func driveWorkflow(in io.Reader, out, errs io.Writer) int {
 	return 0
 }
 func hexID(v string, n int) bool { return len(v) == n && strings.Trim(v, "0123456789abcdef") == "" }
+
+func resolveBuildContext(need, pin string) (string, error) {
+	s, err := brainForNeed(need)
+	if err != nil || s.Blocked != "" || !s.Bound || len(s.Cards) == 0 || s.Digest != pin {
+		return "", fmt.Errorf("selección de Brain no vigente")
+	}
+	for _, c := range s.Cards {
+		if c.meta["context"] == "" {
+			return "", fmt.Errorf("referencia sin contenido compartible")
+		}
+	}
+	return s.Render(), nil
+}

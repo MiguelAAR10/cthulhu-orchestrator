@@ -82,14 +82,6 @@ func brainCards(dir, project, topic string) (string, error) {
 	return s.Render(), err
 }
 
-func selectedBrain(dir, project, topic string) ([]brainMatch, int, error) {
-	s, err := brainByTopic(dir, project, topic)
-	if s.Blocked != "" {
-		return nil, 0, fmt.Errorf("Brain: %s", s.Blocked)
-	}
-	return s.Cards, s.owners, err
-}
-
 func brainByTopic(dir, project, topic string) (brainSelection, error) {
 	if !brainSlug.MatchString(topic) {
 		return brainSelection{}, fmt.Errorf("Brain requiere --topic TAG")
