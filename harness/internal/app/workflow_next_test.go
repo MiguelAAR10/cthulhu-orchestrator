@@ -1,10 +1,12 @@
 package app
 
 import (
+	"orq/internal/slice"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"orq/internal/diario"
 	"orq/internal/plan"
@@ -248,5 +250,46 @@ func TestDeliveredAfterAnswerOrReview(t *testing.T) {
 				t.Fatal(r)
 			}
 		})
+	}
+}
+
+func TestWorkflowPauses(t *testing.T) {
+	s := runTestStore(t, 8)
+	runTestTicket(t, s)
+	r := slice.Repo{OrqDir: filepath.Join(s.root, ".orq")}
+	now := time.Now()
+	if err := r.PausarTodo(true, "stop", now); err != nil {
+		t.Fatal(err)
+	}
+	if nextForTest(t, s).Next != nil {
+		t.Fatal("global pause ignored")
+	}
+	if err := r.PausarTodo(false, "", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.AbrirHistoria("orders", "Orders", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PausarHistoria("orders", true, now); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(r.OrqDir, "slices")
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, "01.json"), []byte(`{"nn":"01","esquema":2,"historia":"orders"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if nextForTest(t, s).Next != nil || s.drivePolicy("01", false) == nil {
+		t.Fatal("story pause ignored")
+	}
+	if err := r.PausarHistoria("orders", false, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.drivePolicy("01", false); err != nil {
+		t.Fatal(err)
+	}
+	if s.drivePolicy("01", true) == nil {
+		t.Fatal("missing approval card")
 	}
 }

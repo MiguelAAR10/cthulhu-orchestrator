@@ -23,6 +23,7 @@ git worktree add -q -b peer "$tmp/peer"
 cat > "$tmp/build" <<'SH'
 set -eu
 echo built >> "$ORQ_STATE/count"
+sleep 0.25
 echo ready > result
 git add result
 git commit -qm result
@@ -37,7 +38,10 @@ sed 's/"01"/"09"/' "$tmp/job" > "$tmp/unapproved"
 if drive "$tmp/unapproved"; then exit 1; fi
 test ! -f "$ORQ_STATE/count"
 drive "$tmp/job" > "$tmp/one" 2>&1 & a=$!
+sed 's|/wt"|/peer"|;s/"candidate"/"peer"/;s/"attempt":1/"attempt":3/' "$tmp/job" > "$tmp/other"
 drive "$tmp/job" > "$tmp/two" 2>&1 & b=$!
+for ((n=0;n<200;n++)); do [[ ! -e "$ORQ_STATE/count" ]] || break; sleep .01; done
+if drive "$tmp/other"; then exit 1; fi
 if wait "$a" || wait "$b"; then exit 1; fi
 cat "$tmp/one" "$tmp/two"
 test "$(wc -l < "$ORQ_STATE/count")" = 1
@@ -55,4 +59,10 @@ JSON
 if drive "$tmp/mixed" > "$tmp/report"; then exit 1; fi
 grep "00 verified $base" "$tmp/report"
 test "$(wc -l < "$ORQ_STATE/count")" = 1
+# A check that dirties its candidate fails and leaves the files intact.
+cat > "$tmp/dirty" <<JSON
+[{"ticket":"00","attempt":2,"base":"$base","provider":"codex","worktree":"$tmp/peer","branch":"peer","log":"$tmp/log","check":["touch","unsaved"],"heavy":"test"}]
+JSON
+if drive "$tmp/dirty"; then exit 1; fi
+test -f "$tmp/peer/unsaved"
 echo 'workflow drive OK'

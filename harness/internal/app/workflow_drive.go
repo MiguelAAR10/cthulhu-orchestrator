@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"orq/internal/slice"
 	"orq/internal/state"
 	"os"
 	"os/signal"
@@ -61,8 +62,8 @@ func driveHead(ctx context.Context, spec RunSpec) (string, error) {
 
 // Called under the supervisor launch lock, after any wait for resources.
 func (s runStore) guardDrive(ctx context.Context, spec RunSpec, runs []recordedRun, contract string) error {
-	if _, halt := state.ReadHalt(state.Dir()); halt {
-		return refused("halt", "execution paused")
+	if err := s.drivePolicy(spec.Ticket, spec.Role == "build"); err != nil {
+		return err
 	}
 	d := spec.drive
 	j := d.job
@@ -272,6 +273,37 @@ func WorkflowDrive(jobs []DriveJob, out, errs io.Writer) error {
 	}
 	if blocked > 0 {
 		return fmt.Errorf("%d pending", blocked)
+	}
+	return nil
+}
+
+// Keep projection read-only, including in a checkout with a legacy slice.
+func (s runStore) drivePolicy(nn string, build bool) error {
+	if _, halt := state.ReadHalt(state.Dir()); halt {
+		return refused("halt", "execution paused")
+	}
+	r := slice.Repo{OrqDir: filepath.Join(s.root, ".orq")}
+	if _, err := os.Lstat(filepath.Join(r.OrqDir, "slice.json")); !os.IsNotExist(err) {
+		return refused("slice", "reconcile legacy state first")
+	}
+	path := filepath.Join(r.OrqDir, "slices", nn+".json")
+	if err := nextFile(path, 4<<20); os.IsNotExist(err) {
+		return r.Pausado(&slice.Estado{})
+	} else if err != nil {
+		return err
+	}
+	e, err := r.Load(nn)
+	if err != nil {
+		return err
+	}
+	if e.NN != nn {
+		return refused("slice", "inconsistent id")
+	}
+	if err := r.Pausado(e); err != nil {
+		return err
+	}
+	if build {
+		return e.PuedeLanzar()
 	}
 	return nil
 }

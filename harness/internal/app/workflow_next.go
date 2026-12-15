@@ -167,6 +167,11 @@ func (s runStore) selectWork(capacity func() error, only string) (NextReport, er
 			}
 		}
 		if w.Reason == "ready" || w.Reason == "answered" {
+			if s.drivePolicy(nn, true) != nil {
+				w.Reason = "policy"
+				report.Blocked = append(report.Blocked, w)
+				continue
+			}
 			if report.Capacity == "" {
 				if report.Next == nil {
 					report.Next = &w
