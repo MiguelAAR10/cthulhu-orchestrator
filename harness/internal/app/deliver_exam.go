@@ -22,9 +22,17 @@ type BuilderExamRecord struct {
 	ExitCode   int      `json:"exit_code"`
 	ExamSHA256 string   `json:"exam_sha256"`
 	Box        string   `json:"box"`
+	Clone      string   `json:"clone"`
 	Command    []string `json:"command"`
 	Version    string   `json:"orq2_version"`
 	dir        string
+}
+
+// The approved ceremony copies the sealed exam into the checkout and passes
+// that same checkout as its only argument. Keep writer and reader in sync.
+func examCommand(clone string, command []string) bool {
+	return filepath.IsAbs(clone) && filepath.Clean(clone) == clone &&
+		slices.Equal(command, []string{"bash", ".exam.sh", clone})
 }
 
 func (o BuilderExamOptions) Prepare(clone string, command []string, version string) (*BuilderExamRecord, error) {
@@ -33,6 +41,13 @@ func (o BuilderExamOptions) Prepare(clone string, command []string, version stri
 	}
 	if o.Record == "" || o.Exam == "" || !deliverySHA.MatchString(o.Base) {
 		return nil, errors.New("--record DIR, --exam PATH and --base SHA are required together")
+	}
+	if !examCommand(clone, command) || o.Exam != filepath.Join(clone, ".exam.sh") {
+		return nil, errors.New("exam command must be bash .exam.sh <absolute clone> with --exam <clone>/.exam.sh")
+	}
+	fi, err := os.Lstat(o.Exam)
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil, errors.New("exam command requires a regular .exam.sh file in the checkout")
 	}
 	sha, err := gitx.Principal(context.Background(), clone, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil || !deliverySHA.MatchString(sha) {
@@ -44,7 +59,7 @@ func (o BuilderExamOptions) Prepare(clone string, command []string, version stri
 	}
 	return &BuilderExamRecord{
 		SHA: sha, Base: o.Base, ExamSHA256: digest(raw), Box: "bwrap",
-		Command: slices.Clone(command), Version: version, dir: o.Record,
+		Clone: clone, Command: slices.Clone(command), Version: version, dir: o.Record,
 	}, nil
 }
 

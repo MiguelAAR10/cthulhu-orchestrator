@@ -9,7 +9,7 @@ import (
 
 func (d *delivery) integrationChecks() *DeliverResult {
 	var missing []string
-	for _, check := range []func() []*deliveryGuard{d.examGuards, d.businessGuards, d.baseGuards, d.githubGuards, d.reviewGuards} {
+	for _, check := range []func() []*deliveryGuard{d.baseGuards, d.examGuards, d.businessGuards, d.githubGuards, d.reviewGuards} {
 		for _, g := range check() {
 			if d.Merge {
 				refusal := d.refuse(g)
@@ -32,9 +32,10 @@ func (d *delivery) examGuards() []*deliveryGuard {
 		return nil
 	}
 	var exam struct {
-		SHA      string
-		ExitCode *int   `json:"exit_code"`
-		Hash     string `json:"exam_sha256"`
+		SHA, Base, Clone string
+		Command          []string
+		ExitCode         *int   `json:"exit_code"`
+		Hash             string `json:"exam_sha256"`
 	}
 	raw, err := os.ReadFile(d.artifact("exam", ".json"))
 	if err != nil {
@@ -48,6 +49,12 @@ func (d *delivery) examGuards() []*deliveryGuard {
 	}
 	if exam.ExitCode == nil || *exam.ExitCode != 0 {
 		return []*deliveryGuard{guard("exam-failed", "exam record must report exit code 0")}
+	}
+	if exam.Base != d.baseSHA {
+		return []*deliveryGuard{guard("exam-other-base", "exam record must name the authorized base commit")}
+	}
+	if !examCommand(exam.Clone, exam.Command) {
+		return []*deliveryGuard{guard("exam-command", "rerun the sealed exam with bash .exam.sh <absolute clone>")}
 	}
 	if !d.trustedExamHash(exam.Hash) {
 		return []*deliveryGuard{guard("exam-hash", "exam hash does not match the sealed hash on origin/"+d.Base)}

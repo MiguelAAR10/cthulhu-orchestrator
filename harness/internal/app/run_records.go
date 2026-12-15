@@ -23,6 +23,7 @@ import (
 type recordedRun struct {
 	start       diario.Evento
 	end, answer *diario.Evento
+	cancelled   bool
 }
 
 func (s runStore) journal() string { return diario.Ruta(filepath.Join(s.root, ".orq")) }
@@ -49,6 +50,8 @@ func recordedRuns(events []diario.Evento) []recordedRun {
 			runs = append(runs, recordedRun{start: e})
 		case e.Paso == "fin" && known && runs[i].end == nil:
 			runs[i].end = &e
+		case e.Paso == "cancel" && known && runs[i].end == nil:
+			runs[i].cancelled = true
 		case e.Paso == "respuesta" && known && runs[i].answer == nil:
 			runs[i].answer = &e
 		}
@@ -364,7 +367,16 @@ func AnswerRun(op, by, path string) error {
 	return s.noteUnlessRecorded(event)
 }
 
-// Read back after an uncertain append. All the run writers share the vida lock.
+func (s runStore) currentRun(op string) (recordedRun, error) {
+	runs, err := s.readRuns()
+	if err != nil {
+		return recordedRun{}, err
+	}
+	return namedRun(runs, op)
+}
+
+// Read back after an uncertain append. Cancel requests use the journal's
+// append lock directly so they can reach a launcher holding the vida lock.
 func (s runStore) noteUnlessRecorded(event diario.Evento) error {
 	err := diario.Anotar(s.journal(), event)
 	if err == nil {
