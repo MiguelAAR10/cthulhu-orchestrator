@@ -73,6 +73,7 @@ func runHeadless(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	default:
 		spec, ok := parseRun(args)
 		if ok {
+			spec.Resolve = resolveBuildContext
 			code, err := app.RunAgent(spec, stdin, stdout, stderr)
 			if err != nil {
 				fmt.Fprintln(stderr, err)

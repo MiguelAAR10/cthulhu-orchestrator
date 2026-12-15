@@ -275,7 +275,7 @@ func matchZone(pattern, name []string) bool {
 // Business contracts are agreed on the trusted base, like tickets. A builder
 // could otherwise pass the current replay while removing another ticket's
 // obligations from the next base. An unnumbered ticket uses the parent path.
-var businessContractPath = regexp.MustCompile(`^docs/deliveries/([0-9]+/)?business[.]json$`)
+var businessContractPath = regexp.MustCompile(`^docs/deliveries/([0-9]+/)?business[.](json|sh)$`)
 
 func protectedGroup(file string) string {
 	if businessContractPath.MatchString(file) {

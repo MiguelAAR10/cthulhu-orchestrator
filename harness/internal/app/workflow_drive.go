@@ -21,6 +21,8 @@ import (
 // DriveJob is supplied by the operator, never discovered in worker files.
 // A check without a build is an explicit independent exam of Base.
 type DriveJob struct {
+	Resolve                                                       ResolveContext `json:"-"`
+	Business                                                      string         `json:"business,omitempty"`
 	Ticket, Task, Revision, Base, Worktree, Branch, Provider, Log string
 	Attempt                                                       int
 	Build, Check                                                  []string
@@ -31,6 +33,7 @@ type DriveJob struct {
 type driveGuard struct {
 	id, head string
 	job      DriveJob
+	capture  *businessCapture
 }
 
 func driveHead(ctx context.Context, spec RunSpec) (string, error) {
@@ -89,6 +92,9 @@ func (s runStore) guardDrive(ctx context.Context, spec RunSpec, runs []recordedR
 		if dataString(r.start, "workflow_id") == d.id && dataString(r.start, "role") == spec.Role {
 			return refused("duplicate", "already recorded")
 		}
+	}
+	if j.Business != "" {
+		return s.guardBusiness(ctx, spec)
 	}
 	if len(j.Build) == 0 {
 		return nil
@@ -186,6 +192,7 @@ func (step *driveStep) run(ctx context.Context, s runStore, role string, out, er
 		return nil
 	}
 	if role == "build" {
+		spec.Resolve = j.Resolve
 		spec.Command = j.Build
 		spec.Box = j.Box
 	} else {
@@ -220,6 +227,10 @@ func (step *driveStep) run(ctx context.Context, s runStore, role string, out, er
 	if role == "exam" {
 		if candidate != d.head {
 			return refused("candidate", "exam mismatch")
+		}
+		if j.Business != "" {
+			fmt.Fprintf(out, "%s supervised business capture %s (acceptance pending)\n", j.Ticket, candidate)
+			return nil
 		}
 		fmt.Fprintf(out, "%s verified %s (command only, acceptance pending)\n", j.Ticket, candidate)
 	}

@@ -48,6 +48,7 @@ func TestDeliveryProtectedPathsRequireExplicitAuthority(t *testing.T) {
 		want       bool
 	}{
 		{"tickets/01.md", "tickets/**", false},
+		{"docs/deliveries/01/business.sh", "docs/**", false},
 		{"docs/deliveries/01/business.json", "docs/**", false},
 		{"docs/deliveries/02/business.json", "docs/deliveries/02/business.json", false},
 		{"docs/deliveries/business.json", "docs/deliveries/**", false},

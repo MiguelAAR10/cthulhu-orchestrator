@@ -35,6 +35,11 @@ func newDeliveryFixture(t *testing.T, change string, editTicket func(string) str
 
 func deliveryWithCases(t *testing.T, change string, editTicket func(string) string, cases string) *deliveryFixture {
 	t.Helper()
+	return deliveryWithObservation(t, change, editTicket, cases, "candidate change\n", "test -f "+deliveryChange+" || exit 1\nprintf '%s\\n' '"+originResults+"'\n")
+}
+
+func deliveryWithObservation(t *testing.T, change string, editTicket func(string) string, cases, candidate, verifier string) *deliveryFixture {
+	t.Helper()
 	dir := t.TempDir()
 	f := &deliveryFixture{
 		t: t, dir: dir, root: filepath.Join(dir, "local"),
@@ -58,6 +63,7 @@ func deliveryWithCases(t *testing.T, change string, editTicket func(string) stri
 	f.write(filepath.Join(f.root, "docs/deliveries/01/exam.sha256"), f.examHash+"  exam.sh\n")
 	if cases != "" {
 		f.write(filepath.Join(f.root, "docs/deliveries/01/business.json"), cases)
+		f.write(filepath.Join(f.root, "docs/deliveries/01/business.sh"), verifier)
 	}
 	gitT(t, dir, "init", "-q", "--bare", "-b", "main", f.remote)
 	gitT(t, f.root, "init", "-q", "-b", "main")
@@ -69,7 +75,7 @@ func deliveryWithCases(t *testing.T, change string, editTicket func(string) stri
 	gitT(t, f.root, "push", "-q", "origin", "main")
 	f.base = gitT(t, f.root, "rev-parse", "HEAD")
 	gitT(t, f.root, "switch", "-qc", deliveryBranch)
-	f.write(filepath.Join(f.root, change), "candidate change\n")
+	f.write(filepath.Join(f.root, change), candidate)
 	gitT(t, f.root, "add", change)
 	gitT(t, f.root, "commit", "-qm", "candidate")
 	f.sha = gitT(t, f.root, "rev-parse", "HEAD")
@@ -720,7 +726,7 @@ func TestDeliverChecksBusinessEvidenceFromBase(t *testing.T) {
 	record(f.sha, f.revision, `{"sku":"T","stock":0}`)
 	f.call(1, "refused business-failed:", "--merge")
 	record(f.sha, f.revision, available)
-	f.call(0, "ready "+f.sha)
+	f.call(1, "refused business-unverified:", "--merge")
 	if f.calls("pr merge ") != 0 {
 		t.Fatal("no merge expected")
 	}

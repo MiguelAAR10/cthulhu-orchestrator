@@ -22,18 +22,19 @@ import (
 )
 
 type activeRun struct {
-	heavyLock         *os.File
-	heavyWait         time.Duration
-	heavyPending      *diario.Evento
-	spec              RunSpec
-	start             diario.Evento
-	agent, supervisor sysinfo.ProcesoID
-	question          questionSnapshot
-	scope, contract   string
-	cmd               *exec.Cmd
-	log               *os.File
-	logOffset         int64
-	branchLock        *os.File
+	contextDigest, contextText string
+	heavyLock                  *os.File
+	heavyWait                  time.Duration
+	heavyPending               *diario.Evento
+	spec                       RunSpec
+	start                      diario.Evento
+	agent, supervisor          sysinfo.ProcesoID
+	question                   questionSnapshot
+	scope, contract            string
+	cmd                        *exec.Cmd
+	log                        *os.File
+	logOffset                  int64
+	branchLock                 *os.File
 }
 
 func (a *activeRun) close() {
@@ -124,6 +125,9 @@ func (s runStore) admitLocked(ctx context.Context, a *activeRun, runs []recorded
 		}
 	}
 	if a.spec.Role == "build" {
+		if err := s.bindContext(ctx, a); err != nil {
+			return err
+		}
 		if err := s.reconcile(ctx, a.spec, runs); err != nil {
 			return err
 		}
@@ -418,9 +422,17 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 			"log": spec.Log, "log_offset": a.logOffset, "sandbox": mode.sandbox, "approval": mode.approval, "cmd": spec.Command, "containment": "none",
 		},
 	}
+	if a.contextDigest != "" {
+		a.start.Datos["context_sha256"] = a.contextDigest
+	}
 	if spec.drive != nil {
 		a.start.Datos["workflow_id"] = spec.drive.id
 		a.start.Datos["candidate"] = spec.drive.head
+		if c := spec.drive.capture; c != nil {
+			a.start.Datos["business_base"] = c.base
+			a.start.Datos["task"] = spec.drive.job.Task
+			a.start.Datos["revision"] = spec.drive.job.Revision
+		}
 	}
 	if spec.Heavy != "" {
 		a.start.Datos["heavy"] = spec.Heavy

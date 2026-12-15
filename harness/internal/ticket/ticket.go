@@ -216,6 +216,12 @@ type Opciones struct {
 // fenced code; it holds the status word, `Approved by:` and `Approved revision:`. Line endings count
 // as LF, trailing spaces and tabs and trailing blank lines do not count. Any other edit changes it.
 func Revision(texto string) string {
+	sum := sha256.Sum256([]byte(RevisionBody(texto)))
+	return hex.EncodeToString(sum[:])
+}
+
+// RevisionBody excludes mutable status lines from both approval and context selection.
+func RevisionBody(texto string) string {
 	keep, _ := partirStatus(texto)
 	for i, l := range keep {
 		keep[i] = strings.TrimRight(l, " \t")
@@ -223,8 +229,7 @@ func Revision(texto string) string {
 	for len(keep) > 0 && keep[len(keep)-1] == "" {
 		keep = keep[:len(keep)-1]
 	}
-	sum := sha256.Sum256([]byte(strings.Join(keep, "\n")))
-	return hex.EncodeToString(sum[:])
+	return strings.Join(keep, "\n")
 }
 
 // partirStatus splits the raw ticket (comments kept) into the lines the revision covers and the lines
@@ -794,4 +799,22 @@ func validarAprobador(c []string, t *Ticket) []string {
 		return []string{fmt.Sprintf("approved by %q: only the Owner (%s) approves a ticket", quien, t.owner)}
 	}
 	return nil
+}
+
+// BrainContext reads only the part covered by Revision. Status cannot opt a
+// worker into receiving private knowledge. An absent directive keeps Brain optional.
+func BrainContext(text string) (need, digest string, err error) {
+	lines, _ := partirStatus(text)
+	for _, line := range lines {
+		value, found := strings.CutPrefix(strings.TrimSpace(line), "Brain-Context:")
+		if !found {
+			continue
+		}
+		pin, goal, _ := strings.Cut(strings.TrimSpace(value), " ")
+		if digest != "" || len(pin) != 64 || strings.Trim(pin, "0123456789abcdef") != "" || strings.TrimSpace(goal) == "" || len(goal) > 2048 {
+			return "", "", fmt.Errorf("expected a single Brain-Context: SHA256 objective")
+		}
+		need, digest = strings.TrimSpace(goal), pin
+	}
+	return
 }

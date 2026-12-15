@@ -10,6 +10,12 @@ En una terminal nueva del producto, comprueba `orq2 version` y `cthulhu --versio
 
 Comprueba cada obligación y su evidencia sobre el candidato antes de integrar. En el ejemplo, provoca el conflicto y consulta ambas citas después. El merge es del responsable del proyecto.
 
+## Mapa de producto en Studio
+
+Desde la raíz del repositorio, `orq2 workflow studio` presenta una selección de fuentes del commit y el historial registrado. Para explorar un análisis usa `orq2 workflow studio --modelo /ruta/privada/modelo.json` al generar la captura del paso 4. El modelo es el mismo que recibe `orq2 producto --modelo`. Añade `--topic etiqueta` para incluir solo las rutas de las notas de Brain seleccionadas. El mapa presenta las conclusiones del analista y comprueba que las citas existen. Para demostrar el comportamiento consulta las pruebas y sus resultados.
+
+Para la vista local `/entrega`, antepón `CTHULHU_STUDIO_MODEL=/ruta/privada/modelo.json` al comando de inicio de Studio del paso 4. Si el modelo heredado es inválido o cambia la revisión, verás un aviso y el inventario. El parámetro explícito `--modelo` falla en ese caso. Conserva el modelo y la captura fuera del repositorio porque contienen texto del proyecto.
+
 ## Volver a la versión anterior
 
 Espera a que no haya trabajos en curso. Conserva el repositorio, los registros y la configuración. Desde una copia limpia de la revisión anterior, ejecuta `CLAUDE_SKILLS_DIR="$HOME/.claude-alt/skills" make cthulhu BIN="$HOME/bin" CTHULHU_ARGS=--relink`. Reorienta únicamente el enlace de Codex gestionado por Cthulhu en `~/.agents/skills/cthulhu` a `skills/cthulhu` de esa misma copia. Reinicia Studio con el binario restaurado y verifica ambas revisiones y el proyecto antes de retomar. Este cambio no revierte código de producto ni modifica sus datos.

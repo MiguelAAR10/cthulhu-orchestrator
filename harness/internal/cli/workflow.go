@@ -9,7 +9,7 @@ import (
 	"orq/internal/business"
 )
 
-const workflowUsage = "  orq2 workflow start 'NECESIDAD' | workflow brain DIR ID | workflow brain off | workflow next | workflow drive < lote.json | workflow studio\n  orq2 workflow route INTENT [opciones de contexto] | workflow business CASOS REGISTRO REV   resumen local para Studio\n"
+const workflowUsage = "  orq2 workflow start 'NECESIDAD' | workflow brain DIR ID | workflow brain off | workflow next | workflow drive < lote.json | workflow studio [--retomar | --modelo /ruta/modelo.json] [--topic TAG]\n  orq2 workflow route INTENT [opciones de contexto] | workflow business CASOS REGISTRO REV   resumen local para Studio\n"
 
 func runWorkflow(args []string, stdin io.Reader, out, errs io.Writer) int {
 	fail := func(err error) int { fmt.Fprintln(errs, err); return 2 }
@@ -46,11 +46,7 @@ func runWorkflow(args []string, stdin io.Reader, out, errs io.Writer) int {
 		}
 		return 0
 	case "studio":
-		if len(args) != 1 {
-			fmt.Fprint(errs, workflowUsage)
-			return 2
-		}
-		return runStudio(out, errs)
+		return runStudio(args[1:], out, errs)
 	case "start":
 		if len(args) != 2 {
 			fmt.Fprint(errs, workflowUsage)
@@ -84,7 +80,7 @@ func runWorkflow(args []string, stdin io.Reader, out, errs io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	report, err := business.Replay(cases, raw, sha, args[3])
+	report, err := app.ReplayBusiness(cases, raw, sha, args[3])
 	if err != nil {
 		return fail(err)
 	}
@@ -97,7 +93,7 @@ func runWorkflow(args []string, stdin io.Reader, out, errs io.Writer) int {
 	if err := json.NewEncoder(out).Encode(report); err != nil {
 		return fail(err)
 	}
-	if !report.Passed() {
+	if !report.Credited || !report.Passed() {
 		return 1
 	}
 	return 0

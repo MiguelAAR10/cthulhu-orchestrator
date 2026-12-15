@@ -24,6 +24,7 @@ var studioHash = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 var obligationID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type studioView struct {
+	Product               studioMap
 	Runs                  []studioRun
 	Launches              int
 	Head, Merge, Route    string
@@ -33,9 +34,11 @@ type studioView struct {
 	Reports               map[string]studioReport
 	Brain                 bool
 	Refs                  int
+	Selection             string
+	Incomplete            bool
 }
 type studioReport struct {
-	Status, Results         string
+	Status, Results, Origin string
 	Counts                  map[string]int
 	Passed, Failed, Pending int
 	Obligations             map[string]string
@@ -70,11 +73,13 @@ func (v *studioView) read(root string) error {
 		var e struct {
 			Tipo, Paso string
 			Datos      struct {
-				SHA, Route, Revision, Contract, Results, Specialists, Criteria string
-				Counts                                                         map[string]int
-				Brain                                                          bool
-				Refs, Passed, Failed, Pending                                  int
-				Obligations                                                    map[string]string
+				Selection                                                              string
+				Incomplete                                                             bool
+				SHA, Route, Revision, Contract, Results, Specialists, Criteria, Origin string
+				Counts                                                                 map[string]int
+				Brain                                                                  bool
+				Refs, Passed, Failed, Pending                                          int
+				Obligations                                                            map[string]string
 			}
 		}
 		if json.Unmarshal(sc.Bytes(), &e) != nil {
@@ -95,6 +100,10 @@ func (v *studioView) read(root string) error {
 		case "ruta":
 			v.Route = map[string]string{"meeting": "Reunión", "learning": "Aprendizaje", "research": "Investigación", "slice": "Entrega por etapas", "project": "Proyecto nuevo", "fix": "Corrección"}[d.Route]
 			v.Brain, v.Refs = d.Brain, d.Refs
+			v.Incomplete, v.Selection = d.Incomplete, ""
+			if studioHash.MatchString(d.Selection) {
+				v.Selection = d.Selection
+			}
 			v.Specialists, v.Criteria = nil, nil
 			for _, k := range strings.Split(d.Specialists, ",") {
 				if label := specialistNames[k]; label != "" {
@@ -115,6 +124,17 @@ func (v *studioView) read(root string) error {
 				key = "Revisión " + strings.ToLower(d.Revision) + " · Casos " + strings.ToLower(d.Contract)
 			}
 			r := studioReport{Passed: d.Passed, Failed: d.Failed, Pending: d.Pending, Obligations: d.Obligations}
+			r.Origin = map[string]string{"externa": "Evaluación externa", "simulacion": "Simulación", "supervisada": "Ejecución supervisada"}[d.Origin]
+			if r.Origin == "" {
+				r.Origin = "Registro histórico sin procedencia"
+			}
+			if d.Origin != "supervisada" {
+				for id, state := range d.Obligations {
+					if state == "aprobado" {
+						d.Obligations[id] = "pendiente"
+					}
+				}
+			}
 			if studioHash.MatchString(d.Results) {
 				r.Results = d.Results
 			}
@@ -151,9 +171,9 @@ func (v *studioView) read(root string) error {
 	}
 	return sc.Err()
 }
-func runStudio(out, errs io.Writer) int {
+func runStudio(args []string, out, errs io.Writer) int {
 	fail := func(err error) int { fmt.Fprintln(errs, err); return 2 }
-	head, err := app.WorkflowHead()
+	product, err := studioProduct(args, errs)
 	if err != nil {
 		return fail(err)
 	}
@@ -161,15 +181,31 @@ func runStudio(out, errs io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	// The activity root may be overridden or inherited from a worker clone.
+	// An atlas must never combine its local model with another project's runs.
+	common, err := app.WorkflowGitDir()
+	if err != nil {
+		return fail(err)
+	}
+	journalRoot, e1 := os.Stat(root)
+	projectRoot, e2 := os.Stat(filepath.Dir(common))
+	if e1 != nil || e2 != nil || !os.SameFile(journalRoot, projectRoot) {
+		return fail(fmt.Errorf("el diario pertenece a otro proyecto. Abre Studio desde el checkout principal"))
+	}
+	product.Name = filepath.Base(filepath.Dir(common))
+	head := product.Revision
 	merge, err := app.WorkflowMerge(head)
 	if err != nil {
 		return fail(err)
 	}
-	v := studioView{Head: head, Merge: merge, Reports: map[string]studioReport{}}
+	v := studioView{Product: product, Head: head, Merge: merge, Reports: map[string]studioReport{}}
 	if err := v.read(root); err != nil {
 		return fail(err)
 	}
 	v.queue(app.WorkflowNext())
+	if current, err := app.WorkflowHead(); err != nil || current != head {
+		return fail(fmt.Errorf("cambió HEAD durante la captura"))
+	}
 	if err := studioTemplate.Execute(out, v); err != nil {
 		return fail(err)
 	}

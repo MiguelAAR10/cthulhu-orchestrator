@@ -16,6 +16,9 @@ func runContextoRoute(args []string, out, errs io.Writer) int {
 	return routeContext(args, out, errs, "")
 }
 func routeContext(args []string, out, errs io.Writer, sha string) int {
+	return routeWithBrain(args, out, errs, sha, brainSelection{})
+}
+func routeWithBrain(args []string, out, errs io.Writer, sha string, selection brainSelection) int {
 	fs := flag.NewFlagSet("contexto", flag.ContinueOnError)
 	fs.SetOutput(errs)
 	intent := fs.String("route", "", "meeting | learning | research | fix | feature")
@@ -44,14 +47,19 @@ func routeContext(args []string, out, errs io.Writer, sha string) int {
 		fs.Usage()
 		return 2
 	}
-	var cards string
+
 	if *brain != "" || *topic != "" || *project != "" {
 		var err error
-		cards, err = brainCards(*brain, *project, *topic)
+		selection, err = brainByTopic(*brain, *project, *topic)
 		if err != nil {
 			fmt.Fprintln(errs, err)
 			return 2
 		}
+	}
+	cards := selection.Render()
+	if selection.Blocked != "" && (*intent == "feature" || *intent == "fix") {
+		fmt.Fprint(errs, cards)
+		return 2
 	}
 	var summary bytes.Buffer
 	target := out
@@ -76,7 +84,7 @@ func routeContext(args []string, out, errs io.Writer, sha string) int {
 	fmt.Fprintln(out, "Solo orientación, sin permisos. Prevalecen el ticket aprobado vigente y sus decisiones. Ante conflicto, cita ambas fuentes y consulta al Owner.")
 	if sha != "" {
 		if err := app.RecordWorkflow(sha, "ruta", map[string]any{
-			"intent": *intent, "route": route, "brain": *brain != "", "refs": strings.Count(cards, "\nnotes/"),
+			"intent": *intent, "route": route, "brain": selection.Bound, "refs": len(selection.Cards), "selection": selection.Digest, "incomplete": selection.Blocked != "",
 			"specialists": strings.Join(specialists, ","), "criteria": strings.Join(criteria, ","),
 		}); err != nil {
 			fmt.Fprintln(errs, err)

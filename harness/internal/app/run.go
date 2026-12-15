@@ -21,6 +21,7 @@ import (
 
 // RunSpec is the command and the front supplied by the orchestrator.
 type RunSpec struct {
+	Resolve                                       ResolveContext
 	drive                                         *driveGuard
 	Heavy                                         string
 	Critical                                      bool

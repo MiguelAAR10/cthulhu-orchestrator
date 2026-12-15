@@ -102,9 +102,9 @@ func (a *activeRun) startShell(target *exec.Cmd, stdin io.Reader, scope string) 
 	if scope != "" {
 		args = append([]string{"systemd-run", "--user", "--scope", "--quiet", "--unit", scope, "--"}, args...)
 	}
-	if target.Env != nil {
+	if target.Env != nil && a.contextText == "" {
 		args = append(args, "/usr/bin/env", "-i")
-		args = append(args, target.Env...)
+		args = append(args, withoutBusinessContext(target.Env)...)
 	}
 	args = append(args, target.Path)
 	args = append(args, target.Args[1:]...)
@@ -115,7 +115,25 @@ func (a *activeRun) startShell(target *exec.Cmd, stdin io.Reader, scope string) 
 	}
 	defer read.Close()
 	cmd := exec.Command(args[0], args[1:]...)
+	// A new attempt must never inherit another task’s context.
+	if _, ok := os.LookupEnv("ORQ_BUSINESS_CONTEXT"); ok {
+		cmd.Env = withoutBusinessContext(os.Environ())
+	}
+	if a.contextText != "" {
+		// A boxed launch starts the gate itself with only the sandbox environment.
+		// Never put the selection in the command line, including before release.
+		base := target.Env
+		if base == nil {
+			base = os.Environ()
+		}
+		cmd.Env = withoutBusinessContext(base)
+		cmd.Env = append(cmd.Env, "ORQ_BUSINESS_CONTEXT="+a.contextText)
+	}
 	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = a.spec.Worktree, stdin, a.log, a.log
+	if d := a.spec.drive; d != nil && d.capture != nil {
+		cmd.Stdout = d.capture
+		cmd.WaitDelay = runCleanupLimit
+	}
 	cmd.ExtraFiles = []*os.File{read}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -193,6 +211,9 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 			cleanupErr = err
 		} else {
 			end.Datos["candidate"] = head
+			if c := a.spec.drive.capture; c != nil {
+				cleanupErr = c.save(a.start.Op, a.spec.drive.job, end.Datos)
+			}
 		}
 	}
 	mode, quota := readRunLog(a.log, a.logOffset)
