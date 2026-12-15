@@ -24,6 +24,8 @@ var studioHash = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 var obligationID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type studioView struct {
+	Runs                  []studioRun
+	Launches              int
 	Head, Merge, Route    string
 	Specialists, Criteria []string
 	Action                string
@@ -75,7 +77,17 @@ func (v *studioView) read(root string) error {
 				Obligations                                                    map[string]string
 			}
 		}
-		if json.Unmarshal(sc.Bytes(), &e) != nil || e.Tipo != "workflow" || e.Datos.SHA != v.Head {
+		if json.Unmarshal(sc.Bytes(), &e) != nil {
+			continue
+		}
+		if e.Tipo == "lanzamiento" || e.Tipo == "heavy" {
+			var run studioRunEvent
+			if json.Unmarshal(sc.Bytes(), &run) == nil {
+				v.observe(run)
+			}
+			continue
+		}
+		if e.Tipo != "workflow" || e.Datos.SHA != v.Head {
 			continue
 		}
 		d := e.Datos

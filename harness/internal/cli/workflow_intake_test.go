@@ -157,6 +157,10 @@ func TestStartSpecialists(t *testing.T) {
 	for _, tc := range []struct{ need, route, roles, files string }{
 		{"Necesito un formulario con un asistente que consulte una API de pagos", "feature → project", "product,frontend,backend,ai,quality,production", "product,frontend-ux,backend,ai-agents,quality-testing,production"},
 		{"El formulario no guarda", "fix → slice", "product,frontend,quality,production", "product,frontend-ux,quality-testing,production"},
+		{"Corrige el diseño del modelo de datos", "fix → slice", "product,backend,quality,production", "product,backend,quality-testing,production"},
+		{"Implementa un modelo de datos y un modelo de lenguaje", "feature → project", "product,backend,ai,quality,production", "product,backend,ai-agents,quality-testing,production"},
+		{"Implementa la cola de workers con reintentos", "feature → project", "product,backend,quality,production", "product,backend,quality-testing,production"},
+		{"Quiero un panel de Studio para ver las colas y los agentes", "feature → project", "product,frontend,backend,ai,quality,production", "product,frontend-ux,backend,ai-agents,quality-testing,production"},
 		{"Corrige el servidor heredado", "fix → slice", "product,backend,recovery,quality,production", "product,backend,brownfield-recovery,quality-testing,production"},
 		{"¿Por qué el formulario no guarda?", "learning → answer", "learning", ""},
 		{"Compara alternativas de IA", "research →", "research", ""},

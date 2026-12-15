@@ -21,6 +21,7 @@ import (
 
 // RunSpec is the command and the front supplied by the orchestrator.
 type RunSpec struct {
+	drive                                         *driveGuard
 	Heavy                                         string
 	Critical                                      bool
 	Ticket, Role, Provider, Branch, Worktree, Log string
@@ -85,7 +86,7 @@ func (s runStore) prepare(ctx context.Context, spec RunSpec) (RunSpec, error) {
 		return spec, refused("worktree", "HEAD must name a branch")
 	}
 	spec.Worktree, spec.Branch = wt, branch
-	if spec.Role == "build" {
+	if spec.Role == "build" || spec.drive != nil {
 		spec.gitDir, err = runGitDir(ctx, wt)
 		if err != nil {
 			return spec, refused("worktree", err.Error())

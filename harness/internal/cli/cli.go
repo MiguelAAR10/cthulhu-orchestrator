@@ -211,6 +211,9 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 		return runStatus(stdout, stderr)
 	case "workflow":
 		if identidad.EsOrq2() {
+			if len(args) == 2 && args[1] == "drive" {
+				return driveWorkflow(stdin, crudo, stderr)
+			}
 			return runWorkflow(args[1:], crudo, stderr)
 		}
 		fmt.Fprint(stderr, uso())

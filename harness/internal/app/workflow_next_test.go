@@ -225,3 +225,28 @@ func TestWorkflowNextMergedTicket(t *testing.T) {
 		t.Fatal("changed ticket matched")
 	}
 }
+
+func TestDeliveredAfterAnswerOrReview(t *testing.T) {
+	for _, result := range []string{"question", "ok"} {
+		t.Run(result, func(t *testing.T) {
+			s := runTestStore(t, 8)
+			runTestTicket(t, s)
+			dir := filepath.Join(s.root, "docs", "deliveries", "01")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "recap-slice.md"), []byte("receipt"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			e := diario.Evento{Tipo: "lanzamiento", Paso: "inicio", Op: "prior", Datos: map[string]any{"ticket": "01", "role": "build"}}
+			for _, v := range []diario.Evento{e, runEvent(e, "fin", result), {Tipo: "lanzamiento", Paso: "respuesta", Op: e.Op}} {
+				if err := diario.Anotar(s.journal(), v); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if r := nextForTest(t, s); r.Next != nil || len(r.Blocked) != 1 || r.Blocked[0].Reason != "delivery" {
+				t.Fatal(r)
+			}
+		})
+	}
+}

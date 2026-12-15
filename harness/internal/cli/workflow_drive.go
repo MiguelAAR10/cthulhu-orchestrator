@@ -1,0 +1,38 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"orq/internal/app"
+	"path/filepath"
+	"strings"
+)
+
+func driveWorkflow(in io.Reader, out, errs io.Writer) int {
+	const limit = 256 << 10
+	raw, err := io.ReadAll(io.LimitReader(in, limit+1))
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	var jobs []app.DriveJob
+	if err != nil || len(raw) > limit || dec.Decode(&jobs) != nil || dec.Decode(new(any)) != io.EOF || len(jobs) == 0 || len(jobs) > 32 {
+		fmt.Fprintln(errs, "expected 1-32 trusted jobs on stdin")
+		return 2
+	}
+	for _, j := range jobs {
+		spec := app.RunSpec{Ticket: j.Ticket, Attempt: j.Attempt, Role: "exam", Provider: j.Provider, Worktree: j.Worktree, Log: j.Log, Heavy: j.Heavy, Critical: j.Critical}
+		if !validRun(spec) || j.Attempt > 1000000 || !filepath.IsAbs(j.Worktree) || !filepath.IsAbs(j.Log) || j.Branch == "" || !hexID(j.Base, 40) || len(j.Check) == 0 || j.Check[0] == "" ||
+			(j.Heavy != "test" && j.Heavy != "build" && j.Heavy != "browser") ||
+			(j.Build != nil && (len(j.Build) == 0 || j.Build[0] == "" || !hexID(j.Revision, 64))) ||
+			(j.Build == nil && (j.Revision != "" || j.Task != "" || j.Box)) {
+			fmt.Fprintln(errs, "invalid job, expected pinned branch, base, check and resource class")
+			return 2
+		}
+	}
+	if err := app.WorkflowDrive(jobs, out, errs); err != nil {
+		return runError(errs, err)
+	}
+	return 0
+}
+func hexID(v string, n int) bool { return len(v) == n && strings.Trim(v, "0123456789abcdef") == "" }

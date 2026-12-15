@@ -60,6 +60,10 @@ func nextFile(path string, maxBytes int64) error {
 }
 
 func (s runStore) workflowNext(capacity func() error) (NextReport, error) {
+	return s.selectWork(capacity, "")
+}
+
+func (s runStore) selectWork(capacity func() error, only string) (NextReport, error) {
 	report := NextReport{Blocked: []NextWork{}}
 	dir := filepath.Join(s.root, "tickets")
 	info, err := os.Lstat(dir)
@@ -136,26 +140,29 @@ func (s runStore) workflowNext(capacity func() error) (NextReport, error) {
 	}
 	var merges map[string]string
 	for _, nn := range order {
+		if only != "" && only != nn {
+			continue
+		}
 		w := NextWork{Ticket: nn, Reason: "approval"}
 		if reason := terminal[nn]; reason != "" {
 			w.Reason = reason
 		} else if paths[nn] != "" && nextFile(paths[nn], 1<<20) == nil {
 			if contract, err := s.ready(nn); err == nil {
 				w.Reason = nextBuildState(nn, runs)
-				if w.Reason == "ready" {
-					w.Reason = nextRecapState(s.root, nn)
-				}
-				if w.Reason == "ready" || w.Reason == "answered" {
-					w = nextPlanTask(state, w)
-					if w.Reason == "ready" {
+				if w.Reason == "ready" || w.Reason == "answered" || w.Reason == "review" {
+					if reason := nextRecapState(s.root, nn); reason != "ready" {
+						w.Reason = reason
+					} else {
 						if merges == nil {
 							merges = nextMergeTitles(s.root)
 						}
 						if sameMergedTicket(s.root, nn, filepath.Base(paths[nn]), contract, merges) {
 							w.Reason = "delivery"
-							w.Task = ""
 						}
 					}
+				}
+				if w.Reason == "ready" || w.Reason == "answered" {
+					w = nextPlanTask(state, w)
 				}
 			}
 		}
