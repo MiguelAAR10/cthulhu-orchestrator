@@ -184,6 +184,7 @@ func runStudio(args []string, out, errs io.Writer) int {
 	if e1 != nil || e2 != nil || !os.SameFile(journalRoot, projectRoot) {
 		return fail(fmt.Errorf("el diario pertenece a otro proyecto. Abre Studio desde el checkout principal"))
 	}
+	product.Name = filepath.Base(filepath.Dir(common))
 	head := product.Revision
 	merge, err := app.WorkflowMerge(head)
 	if err != nil {

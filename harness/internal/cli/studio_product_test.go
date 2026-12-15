@@ -40,7 +40,8 @@ func TestStudioProduct(t *testing.T) {
 	write := func(project string) {
 		data := fmt.Sprintf(`{"schema":1,"project":%q,"revision":%q,"claims":[
    {"id":"desk","kind":"capability","state":"implemented","text":"Atención <script>x</script>","sources":[{"path":"desk.py","kind":"code","line":1},{"path":"test_desk.py","kind":"test","line":1}]},
-   {"id":"mismatch","kind":"conflict","state":"conflicting","text":"Promesa sin aviso","sources":[{"path":"README.md","kind":"doc","line":1},{"path":"desk.py","kind":"code","line":1}],"related":["desk"]}
+   {"id":"mismatch","kind":"conflict","state":"conflicting","text":"Promesa sin aviso","sources":[{"path":"README.md","kind":"doc","line":1},{"path":"desk.py","kind":"code","line":1}],"related":["desk"]},
+   {"id":"resolve","kind":"recommendation","state":"hypothesis","text":"Contrastar avisos","sources":[{"path":"README.md","kind":"doc","line":1}],"related":["mismatch"]}
   ]}`, project, report.Revision)
 		if err := os.WriteFile(file, []byte(data), 0600); err != nil {
 			t.Fatal(err)
@@ -60,6 +61,10 @@ func TestStudioProduct(t *testing.T) {
 	write(report.Project)
 	t.Setenv("CTHULHU_STUDIO_MODEL", file)
 	for _, body := range []string{page("--modelo", file), page()} {
+		intro, _, _ := strings.Cut(body, "</header>")
+		if !strings.Contains(intro, `href="#group-recommendation"`) || strings.Contains(intro, "<h1>"+report.Project) || !strings.Contains(intro, report.Revision[:8]+"</code>") {
+			t.Error("missing short identity or recommendation shortcut")
+		}
 		for _, want := range []string{"Atención &lt;script&gt;", `href="#claim-desk"`, `id="claim-desk"`, "Promesa sin aviso", "Código y prueba citados", "desk.py:1", "Supervisor"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("missing %s", want)
@@ -88,5 +93,47 @@ func TestStudioProduct(t *testing.T) {
 	t.Setenv("ORQ_ROOT", t.TempDir())
 	if body, _, rc := run(t, "workflow", "studio"); rc != 2 || body != "" {
 		t.Error("activity from another project root accepted")
+	}
+}
+
+func TestStudioOversizedInventory(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("ORQ_ROOT", "")
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	t.Setenv("ORQ_ROL", "")
+	t.Setenv("ORQ_STATE", t.TempDir())
+	t.Setenv("CTHULHU_STUDIO_MODEL", "")
+	git := func(input string, args ...string) string {
+		cmd := exec.Command("git", args...)
+		cmd.Stdin = strings.NewReader(input)
+		b, e := cmd.CombinedOutput()
+		if e != nil {
+			t.Fatal(string(b), e)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	git("", "init", "-q")
+	// Reuse one subtree. The 4 MiB listing limit is reached without
+	// materializing thousands of files or running a fake Git.
+	tree := func(kind, object string) string {
+		var buf strings.Builder
+		for i := 0; i < 256; i++ {
+			fmt.Fprintf(&buf, "%s %s\tcomponent-%03d\n", kind, object, i)
+		}
+		return git(buf.String(), "mktree")
+	}
+	blob := git("x", "hash-object", "-w", "--stdin")
+	root := tree("040000 tree", tree("100644 blob", blob))
+	sha := git("test", "-c", "user.name=test", "-c", "user.email=t@example.org", "commit-tree", root)
+	git("", "update-ref", "HEAD", sha)
+	if err := os.Mkdir(".orq", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".orq/diario.jsonl", []byte(`{"tipo":"lanzamiento","paso":"inicio","op":"a","intento":2,"datos":{"ticket":"07","role":"exam"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, errs, rc := run(t, "workflow", "studio")
+	if rc != 0 || !strings.Contains(out, "Inventario no disponible") || !strings.Contains(out, "07 · Verificación · intento 2") || !strings.Contains(out, sha) {
+		t.Fatalf("lost history rc=%d err=%s", rc, errs)
 	}
 }

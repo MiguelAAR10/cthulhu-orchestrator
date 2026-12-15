@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cthulhu Studio · {{.Product.Project}} · Entrega</title>
+<title>Cthulhu Studio · {{.Product.Name}} · Entrega</title>
 <style>
 *{box-sizing:border-box}
 body{--ink:#22261f;--paper-2:#faf9f3;--line:#c1c4b6;--leaf:#dae5bd;
@@ -80,11 +80,20 @@ li span{color:#535849;display:inline-block;min-width:7rem}
 <header id="producto">
  <div class="intro">
   <div class="eyebrow">Mapa de producto · captura local</div>
-  <h1>{{.Project}}</h1>
-  {{if .Claims}}<p>Lectura del analista con referencias cotejadas en Git. Las citas de código y pruebas no demuestran que el flujo funcione en ejecución.</p>
+  <h1>{{.Name}}</h1>
+  {{if .Unavailable}}<p>Inventario no disponible. Se conserva el historial de ejecución.</p>
+  {{else if .Claims}}<p>Lectura del analista con referencias cotejadas en Git. Las citas de código y pruebas no demuestran que el flujo funcione en ejecución.</p>
   {{else}}<p>Inventario de fuentes del commit. Para ver actores, procesos y reglas, carga un modelo de este proyecto y revisión con <code>--modelo</code>.</p>{{end}}
-  <code>{{$.Head}}</code>
-  <div class="links"><a href="#{{if .Claims}}mapa{{else}}fuentes{{end}}">{{if .Claims}}Explorar el mapa{{else}}Explorar las fuentes{{end}} ↓</a></div>
+  <details>
+   <summary>Revisión <code>{{printf "%.8s" $.Head}}</code></summary>
+   <div>Proyecto · <code>{{.Project}}</code></div>
+   <div>Commit · <code>{{$.Head}}</code></div>
+  </details>
+  <div class="links">
+   {{if .HasRecommendation}}<a href="#group-recommendation">Ver propuestas ↓</a>{{end}}
+   {{if .Unavailable}}<a href="#entrega">Ver ejecución ↓</a>{{else}}
+   <a href="#{{if .Claims}}mapa{{else}}fuentes{{end}}">{{if .Claims}}Explorar el mapa{{else}}Explorar las fuentes{{end}} ↓</a>{{end}}
+  </div>
  </div>
  <div class="mascot" aria-hidden="true">
   <svg viewBox="0 0 32 32" shape-rendering="crispEdges" fill="#1e1b2e">
@@ -121,9 +130,10 @@ li span{color:#535849;display:inline-block;min-width:7rem}
  <section id="fuentes">
   <h2>Inventario de fuentes</h2>
   <div class="inventory">
-   <p>Muestra de archivos versionados por nombre y de los últimos commits. Se excluyen los cambios sin confirmar.</p>
+   {{if .Unavailable}}<p>La lectura de Git falló o superó el límite del inventario. Consulta el historial de ejecución abajo.</p>
+   {{else}}<p>Muestra de archivos versionados por nombre y de los últimos commits. Se excluyen los cambios sin confirmar.</p>
    {{if .Brain}}<details><summary>Referencias de Brain · {{len .Brain}}</summary><ul>{{range .Brain}}<li><code>{{.}}</code></li>{{end}}</ul></details>{{end}}
-   <details{{if not .Claims}} open{{end}}><summary>Git · {{len .Sources}} referencias</summary>{{template "sources" .Sources}}</details>
+   <details{{if not .Claims}} open{{end}}><summary>Git · {{len .Sources}} referencias</summary>{{template "sources" .Sources}}</details>{{end}}
   </div>
  </section>
  </div>

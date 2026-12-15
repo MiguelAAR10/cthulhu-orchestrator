@@ -60,7 +60,8 @@ func productReport(raw []byte, topic string) (app.ProductReport, error) {
 	}
 	report, err := app.ReadProduct(model)
 	if err != nil {
-		return app.ProductReport{}, err
+		// Keep the resolved identity for Studio if inventory enumeration fails.
+		return report, err
 	}
 	if topic == "" {
 		return report, nil

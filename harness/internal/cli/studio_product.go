@@ -44,12 +44,28 @@ func studioProduct(args []string, errs io.Writer) (studioMap, error) {
 		m.Omitted = true
 		m.ProductReport, err = productReport(nil, *topic)
 	}
+	if err != nil && *model == "" && *topic == "" && m.Revision != "" && m.Project != "" {
+		// Keep only identity. Never publish a partial inventory or model.
+		m.ProductReport = app.ProductReport{ProductModel: app.ProductModel{Project: m.Project, Revision: m.Revision}}
+		m.Unavailable = true
+		return m, nil
+	}
 	return m, err
 }
 
 type studioMap struct {
 	app.ProductReport
-	Omitted bool
+	Name                 string
+	Omitted, Unavailable bool
+}
+
+func (m studioMap) HasRecommendation() bool {
+	for _, c := range m.Claims {
+		if c.Kind == "recommendation" {
+			return true
+		}
+	}
+	return false
 }
 
 type studioSection struct {
