@@ -51,9 +51,11 @@ func workflowStart(need string, out, errs io.Writer, sha string) int {
 	// A concrete symptom or desired outcome can stand on its own. Do not
 	// infer a second intent from the object of a question or investigation.
 	if len(intents) == 0 {
-		if has("falla fallan roto rota") || has("no") && !has("quiero necesito necesitamos queremos gustaría gustaria") {
+		if has("prueba pruebas testing verifica verificar comprueba comprobar valida validar") {
+			intents = []string{"research"}
+		} else if has("falla fallan roto rota") || has("no") && !has("quiero necesito necesitamos queremos gustaría gustaria") {
 			intents = []string{"fix"}
-		} else if has("quiero necesito necesitamos queremos gustaría gustaria") && has("formulario pantalla página pagina panel interfaz api chatbot agente asistente aplicación aplicacion app sistema servicio cola worker") {
+		} else if has("quiero necesito necesitamos queremos gustaría gustaria") && len(words) > 1 {
 			intents = []string{"feature"}
 		}
 	}
@@ -93,18 +95,6 @@ func workflowStart(need string, out, errs io.Writer, sha string) int {
 	if len(risks) > 0 {
 		args = append(args, "--risk", strings.Join(risks, ","))
 	}
-	topics := matches(hints{"brain", "brain memoria"},
-		hints{"skills", "skill skills"},
-		hints{"router", "router"},
-		hints{"studio", "studio"},
-		hints{"testing", "pruebas testing"},
-	)
-	topic := ""
-	if len(topics) == 1 {
-		topic = topics[0]
-	} else if len(topics) == 0 && len(domains) == 1 {
-		topic = domains[0]
-	}
 	if sha == "" {
 		return routeContext(args, out, errs, "")
 	}
@@ -118,12 +108,11 @@ func workflowStart(need string, out, errs io.Writer, sha string) int {
 			args = append(args, "--scope", "greenfield")
 		}
 	}
-	brain, err := brainArgs(topic)
+	selection, err := brainForNeed(need)
 	if err != nil {
-		fmt.Fprintln(errs, err)
-		return 2
+		selection = brainSelection{Bound: true, Blocked: "no se pudo verificar el Brain vinculado"}
 	}
-	return routeContext(append(args, brain...), out, errs, sha)
+	return routeWithBrain(args, out, errs, sha, selection)
 }
 
 // Only accept "no" as part of a symptom, never as a negated instruction.
