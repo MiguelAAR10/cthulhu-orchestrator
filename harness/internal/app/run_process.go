@@ -14,6 +14,7 @@ import (
 
 	"orq/internal/sandbox"
 	"orq/internal/sysinfo"
+	"orq/internal/vida"
 )
 
 const (
@@ -224,6 +225,7 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 	current, readErr := s.currentRun(a.start.Op)
 	cleanupErr = errors.Join(cleanupErr, readErr, s.closeRunLife(a.start.Op))
 	if forced || current.cancelled {
+		end.Datos["interrupted"] = true
 		cleanupErr = errors.Join(fmt.Errorf("%w after release, effects may persist", errRunInterrupted), cleanupErr)
 	}
 	if code != 0 || cleanupErr != nil {
@@ -424,6 +426,15 @@ func CancelRun(op string) (string, error) {
 		return "", err
 	}
 
+	// The request may have arrived after the supervisor decided its result.
+	// Only an acknowledged interruption counts, not the request alone.
+	current, err := s.currentRun(op)
+	if err != nil {
+		return "", err
+	}
+	if current.end != nil && current.end.Datos["interrupted"] != true {
+		return "already ended " + op, nil
+	}
 	dir := dataString(r.start, "worktree")
 	ps, err := sysinfo.ListProcs()
 	if err != nil {
@@ -466,7 +477,7 @@ func (s runStore) stopRecorded(r recordedRun) error {
 		}
 		current, err = s.currentRun(r.start.Op)
 		if err == nil && current.end == nil {
-			err = sysinfo.Senalar(sup, syscall.SIGTERM)
+			err = s.signalRecordedLocked(current)
 		}
 		unlock()
 		if err != nil && !errors.Is(err, os.ErrProcessDone) {
@@ -494,5 +505,37 @@ func (s runStore) stopRecorded(r recordedRun) error {
 	if agent := r.agent(); sysinfo.Vivo(agent) {
 		return stopRunTree(agent, r.scope(), syscall.SIGTERM)
 	}
+	current, err := s.currentRun(r.start.Op)
+	if err != nil {
+		return err
+	}
+	if current.end == nil {
+		return refused("supervisor", "missing outcome for "+r.start.Op)
+	}
 	return nil
+}
+
+// An open journal entry alone does not prove ownership: appending fin may
+// have failed and a drive batch can reuse the same supervisor for another job.
+// Check both identities under the same lock as admission and retirement.
+func (s runStore) signalRecordedLocked(r recordedRun) error {
+	regs, err := vida.Leer(s.life)
+	if err != nil {
+		return err
+	}
+	sup, agent := r.supervisor(), r.agent()
+	owned := false
+	for _, reg := range regs {
+		if reg.Supervisor == nil || *reg.Supervisor != sup {
+			continue
+		}
+		if reg.Nombre != "run-"+r.start.Op || reg.PID != agent.PID || reg.Starttime != agent.Starttime {
+			return refused("supervisor", "conflicting reservation for "+r.start.Op)
+		}
+		owned = true
+	}
+	if !owned {
+		return refused("supervisor", "missing reservation for "+r.start.Op)
+	}
+	return sysinfo.Senalar(sup, syscall.SIGTERM)
 }

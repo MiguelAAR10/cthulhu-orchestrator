@@ -451,7 +451,7 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 	if err := s.releaseCommand(op, gate); err != nil {
 		end := runEvent(a.start, "fin", "fallo")
 		end.Detalle = err.Error()
-		end.Datos = map[string]any{"ticket": spec.Ticket, "released": false, "sandbox_observed": "unknown", "approval_observed": "unknown"}
+		end.Datos = map[string]any{"ticket": spec.Ticket, "released": false, "interrupted": errors.Is(err, errRunInterrupted), "sandbox_observed": "unknown", "approval_observed": "unknown"}
 		return errors.Join(err, s.noteUnlessRecorded(end), s.closeRunLife(op))
 	}
 	released = true

@@ -266,3 +266,95 @@ func TestRunInterruptClosureFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestRunInterruptCancelRacesClosure(t *testing.T) {
+	for _, closure := range []string{"ok", "missing-fin"} {
+		t.Run(closure, func(t *testing.T) {
+			s := runTestStore(t, 8)
+			t.Setenv("ORQ_ROOT", s.root)
+			t.Setenv("CTHULHU_ESTADO", s.life.Raiz)
+			sup := exec.Command("sleep", "30")
+			if err := sup.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = sup.Process.Kill(); _ = sup.Wait() }()
+			id, err := sysinfo.Identidad(sup.Process.Pid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			unlock, err := s.life.Bloquear()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if unlock != nil {
+					unlock()
+				}
+			}()
+			start := diario.Evento{Tipo: "lanzamiento", Paso: "inicio", Op: "A", Datos: map[string]any{"supervisor_pid": id.PID, "supervisor_starttime": id.Starttime, "worktree": t.TempDir()}}
+			if err := s.noteUnlessRecorded(start); err != nil {
+				t.Fatal(err)
+			}
+			type result struct {
+				out string
+				err error
+			}
+			done := make(chan result, 1)
+			go func() { out, err := CancelRun("A"); done <- result{out, err} }()
+			// The supervisor already checked for cancellation. Hold its lock
+			// until the request is recorded but cannot yet signal the PID.
+			for deadline := time.Now().Add(2 * time.Second); ; {
+				r, err := s.currentRun("A")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if r.cancelled {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("no request")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if closure == "ok" {
+				if err := s.noteUnlessRecorded(runEvent(start, "fin", "ok")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The batch moved on, even if appending A's fin failed after
+			// removal of its reservation. Only B now owns this supervisor.
+			start.Op = "B"
+			if err := s.noteUnlessRecorded(start); err != nil {
+				t.Fatal(err)
+			}
+			if err := vida.RegistrarConCandado(s.life, vida.Registro{Nombre: "run-B", PID: id.PID, Starttime: id.Starttime, Supervisor: &id}); err != nil {
+				t.Fatal(err)
+			}
+			unlock()
+			unlock = nil
+			got := <-done
+			if closure == "ok" && (got.err != nil || got.out != "already ended A") {
+				t.Errorf("success misreported as cancellation: %+v", got)
+			}
+			if closure == "missing-fin" && got.err == nil {
+				t.Errorf("uncertain closure reported as %+v", got)
+			}
+			if !sysinfo.Vivo(id) {
+				t.Error("cancelling A interrupted B")
+			}
+		})
+	}
+}
+
+func TestRunInterruptCancelMissingOutcome(t *testing.T) {
+	s := runTestStore(t, 8)
+	t.Setenv("ORQ_ROOT", s.root)
+	t.Setenv("CTHULHU_ESTADO", s.life.Raiz)
+	start := diario.Evento{Tipo: "lanzamiento", Paso: "inicio", Op: "orphan", Datos: map[string]any{"worktree": t.TempDir()}}
+	if err := s.noteUnlessRecorded(start); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := CancelRun(start.Op); err == nil {
+		t.Fatalf("no fin and no surviving agent: %q", out)
+	}
+}
