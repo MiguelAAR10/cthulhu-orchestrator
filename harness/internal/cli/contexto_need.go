@@ -22,11 +22,14 @@ func brainForNeed(need string) (brainSelection, error) {
 		}
 	}
 	return selectBrain(args[1], args[3], func(m map[string]string) bool {
+		// Some specialist hints also name a business capability. Keep exact
+		// mentions in titles without treating technology tags as business terms.
+		title := strings.Join(brainWords(m["title"]), " ")
+		mixed := strings.TrimSuffix(title, "s")
+		if title != "" && (!technicalWord[title] || mixed == "servicio" || mixed == "reintento") && strings.Contains(phrase, " "+title+" ") {
+			return true
+		}
 		if _, ok := m["aliases"]; ok {
-			title := strings.Join(brainWords(m["title"]), " ")
-			if title != "" && strings.Contains(phrase, " "+title+" ") {
-				return true
-			}
 			for _, alias := range brainList(m["aliases"]) {
 				if a := strings.Join(brainWords(alias), " "); a != "" && strings.Contains(phrase, " "+a+" ") {
 					return true

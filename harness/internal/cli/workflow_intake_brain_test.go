@@ -70,6 +70,12 @@ func TestStartBusinessContext(t *testing.T) {
 	if out := start("Corrige la portada para chatbots", 0); strings.Contains(out, "notes/canal.md") {
 		t.Error("specialty selected irrelevant note")
 	}
+	for _, title := range []string{"Reintentos", "Servicios"} {
+		note("mixto", title, "status: adopted")
+		if out := start("Prueba los "+title, 0); !strings.Contains(out, "notes/mixto.md") {
+			t.Error("lost business term", title)
+		}
+	}
 	note("duda", "Aviso alternativo", "status: adopted\n"+scope+"context: Basta con enviar")
 	if out := start("Implementa el aviso", 2); !strings.Contains(out, "Solo lectura") {
 		t.Error(out)
