@@ -84,7 +84,7 @@ func runWorkflow(args []string, stdin io.Reader, out, errs io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	report, err := business.Replay(cases, raw, sha, args[3])
+	report, err := app.ReplayBusiness(cases, raw, sha, args[3])
 	if err != nil {
 		return fail(err)
 	}
@@ -97,7 +97,7 @@ func runWorkflow(args []string, stdin io.Reader, out, errs io.Writer) int {
 	if err := json.NewEncoder(out).Encode(report); err != nil {
 		return fail(err)
 	}
-	if !report.Passed() {
+	if !report.Credited || !report.Passed() {
 		return 1
 	}
 	return 0

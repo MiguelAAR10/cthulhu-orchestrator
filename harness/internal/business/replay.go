@@ -20,7 +20,7 @@ func Replay(cases, record []byte, sha, revision string) (Report, error) {
 	var obj map[string]string
 	dec := json.NewDecoder(bytes.NewReader(record))
 	dec.UseNumber()
-	if !utf8.Valid(record) || !uniqueKeys(dec, 0) || json.Unmarshal(record, &obj) != nil || len(obj) != 4 || obj["results_json"] == "" {
+	if !utf8.Valid(record) || !uniqueKeys(dec, 0) || json.Unmarshal(record, &obj) != nil || obj["results_json"] == "" {
 		return Report{}, errors.New("invalid business record")
 	}
 	for key, want := range map[string]string{"sha": sha, "revision": revision, "cases_sha256": fmt.Sprintf("%x", sha256.Sum256(cases))} {
@@ -28,5 +28,25 @@ func Replay(cases, record []byte, sha, revision string) (Report, error) {
 			return Report{}, ErrStale
 		}
 	}
-	return Evaluate(cases, []byte(obj["results_json"]))
+	// The record alone can only identify an import. The supervisor journal
+	// must independently confirm the operation before any credit is given.
+	report, err := Evaluate(cases, []byte(obj["results_json"]))
+	if err != nil {
+		return Report{}, err
+	}
+	report.Historical = true
+	switch {
+	case len(obj) == 4:
+		report.Origin = "historica"
+	case len(obj) == 5 && (obj["origin"] == "externa" || obj["origin"] == "simulacion"):
+		report.Origin = obj["origin"]
+	case len(obj) == 5 && obj["operation"] != "":
+		report.Operation = obj["operation"]
+	default:
+		return Report{}, errors.New("invalid business provenance")
+	}
+	if report.Operation == "" {
+		report.RequireCapture()
+	}
+	return report, nil
 }

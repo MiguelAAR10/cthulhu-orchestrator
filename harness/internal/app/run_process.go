@@ -116,6 +116,10 @@ func (a *activeRun) startShell(target *exec.Cmd, stdin io.Reader, scope string) 
 	defer read.Close()
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = a.spec.Worktree, stdin, a.log, a.log
+	if d := a.spec.drive; d != nil && d.capture != nil {
+		cmd.Stdout = d.capture
+		cmd.WaitDelay = runCleanupLimit
+	}
 	cmd.ExtraFiles = []*os.File{read}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -193,6 +197,9 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 			cleanupErr = err
 		} else {
 			end.Datos["candidate"] = head
+			if c := a.spec.drive.capture; c != nil {
+				cleanupErr = c.save(a.start.Op, a.spec.drive.job, end.Datos)
+			}
 		}
 	}
 	mode, quota := readRunLog(a.log, a.logOffset)

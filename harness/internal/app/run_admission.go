@@ -421,6 +421,11 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 	if spec.drive != nil {
 		a.start.Datos["workflow_id"] = spec.drive.id
 		a.start.Datos["candidate"] = spec.drive.head
+		if c := spec.drive.capture; c != nil {
+			a.start.Datos["business_base"] = c.base
+			a.start.Datos["task"] = spec.drive.job.Task
+			a.start.Datos["revision"] = spec.drive.job.Revision
+		}
 	}
 	if spec.Heavy != "" {
 		a.start.Datos["heavy"] = spec.Heavy

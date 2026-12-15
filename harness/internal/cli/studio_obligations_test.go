@@ -14,7 +14,8 @@ func TestStudioObligationActions(t *testing.T) {
 		{"legacy", `"passed":1`, "Cobertura sin declarar", "Declara las obligaciones críticas"},
 		{"uncovered", `"passed":1,"obligations":{"FR2":"pendiente"}`, "Falta evidencia", "FR2 · pendiente — Comprueba"},
 		{"failed", `"failed":1,"obligations":{"FR1":"fallido"}`, "Hay fallos", "FR1 · fallido — Contrasta"},
-		{"verified", `"passed":1,"obligations":{"FR1":"aprobado"}`, "Casos superados", "FR1 · aprobado"},
+		{"historical", `"passed":1,"obligations":{"FR1":"aprobado"}`, "Falta evidencia", "FR1 · pendiente — Comprueba"},
+		{"verified", `"origin":"supervisada","passed":1,"obligations":{"FR1":"aprobado"}`, "Casos superados", "FR1 · aprobado"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

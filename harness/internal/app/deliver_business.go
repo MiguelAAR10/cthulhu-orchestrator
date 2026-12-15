@@ -27,6 +27,9 @@ func (d *delivery) businessGuards() []*deliveryGuard {
 	if len(entry) == 0 {
 		return nil
 	}
+	if len(d.number) != 2 {
+		return refuse("unverified", "supervised capture requires a two-digit ticket on the trusted base")
+	}
 	fields := strings.Fields(string(entry))
 	if len(fields) != 5 || fields[0] != "100644" || fields[1] != "blob" || fields[4] != name {
 		return refuse("invalid", "expected a regular business.json on the base")
@@ -54,7 +57,7 @@ func (d *delivery) businessGuards() []*deliveryGuard {
 	if err != nil || len(raw) > limit {
 		return refuse("invalid", "cannot read business record")
 	}
-	report, err := business.Replay(cases, raw, d.SHA, d.revision)
+	report, err := replayBusiness(d.root, cases, raw, d.SHA, d.revision, d.number, d.baseSHA, d.Branch)
 	if err == business.ErrStale {
 		return refuse("stale", err.Error())
 	}
@@ -63,6 +66,9 @@ func (d *delivery) businessGuards() []*deliveryGuard {
 	}
 	if err := d.writeBusinessReport(report); err != nil {
 		return refuse("invalid", "could not save per-requirement evidence")
+	}
+	if !report.Credited && report.Resumen["aprobados"] == len(report.Casos) && !missingCoverage(report) {
+		return refuse("unverified", "expected a supervised business exam for this ticket and candidate")
 	}
 	if !report.Passed() {
 		code := "pending"

@@ -23,7 +23,22 @@ func (r Report) Passed() bool {
 	return len(r.Casos) > 0 && r.Resumen["aprobados"] == len(r.Casos)
 }
 
+// Without a supervisor match, a matching example is useful feedback but
+// must never satisfy a critical obligation. Keep failures and gaps visible.
+func (r *Report) RequireCapture() {
+	for i, item := range r.Obligaciones {
+		if item.Estado == "aprobado" {
+			r.Obligaciones[i].Estado = "pendiente"
+			r.Obligaciones[i].Motivo = "Falta una captura supervisada."
+		}
+	}
+}
+
 type Report struct {
+	Origin       string            `json:"origen,omitempty"`
+	Operation    string            `json:"operacion,omitempty"`
+	Historical   bool              `json:"historico,omitempty"`
+	Credited     bool              `json:"acreditada"`
 	SHA256       map[string]string `json:"sha256"`
 	Resumen      map[string]int    `json:"resumen"`
 	Obligaciones []Case            `json:"obligaciones,omitempty"`

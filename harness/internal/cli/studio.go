@@ -35,7 +35,7 @@ type studioView struct {
 	Refs                  int
 }
 type studioReport struct {
-	Status, Results         string
+	Status, Results, Origin string
 	Counts                  map[string]int
 	Passed, Failed, Pending int
 	Obligations             map[string]string
@@ -70,11 +70,11 @@ func (v *studioView) read(root string) error {
 		var e struct {
 			Tipo, Paso string
 			Datos      struct {
-				SHA, Route, Revision, Contract, Results, Specialists, Criteria string
-				Counts                                                         map[string]int
-				Brain                                                          bool
-				Refs, Passed, Failed, Pending                                  int
-				Obligations                                                    map[string]string
+				SHA, Route, Revision, Contract, Results, Specialists, Criteria, Origin string
+				Counts                                                                 map[string]int
+				Brain                                                                  bool
+				Refs, Passed, Failed, Pending                                          int
+				Obligations                                                            map[string]string
 			}
 		}
 		if json.Unmarshal(sc.Bytes(), &e) != nil {
@@ -115,6 +115,17 @@ func (v *studioView) read(root string) error {
 				key = "Revisión " + strings.ToLower(d.Revision) + " · Casos " + strings.ToLower(d.Contract)
 			}
 			r := studioReport{Passed: d.Passed, Failed: d.Failed, Pending: d.Pending, Obligations: d.Obligations}
+			r.Origin = map[string]string{"externa": "Evaluación externa", "simulacion": "Simulación", "supervisada": "Ejecución supervisada"}[d.Origin]
+			if r.Origin == "" {
+				r.Origin = "Registro histórico sin procedencia"
+			}
+			if d.Origin != "supervisada" {
+				for id, state := range d.Obligations {
+					if state == "aprobado" {
+						d.Obligations[id] = "pendiente"
+					}
+				}
+			}
 			if studioHash.MatchString(d.Results) {
 				r.Results = d.Results
 			}

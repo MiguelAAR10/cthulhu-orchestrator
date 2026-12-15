@@ -25,7 +25,8 @@ func driveWorkflow(in io.Reader, out, errs io.Writer) int {
 		if !validRun(spec) || j.Attempt > 1000000 || !filepath.IsAbs(j.Worktree) || !filepath.IsAbs(j.Log) || j.Branch == "" || !hexID(j.Base, 40) || len(j.Check) == 0 || j.Check[0] == "" ||
 			(j.Heavy != "test" && j.Heavy != "build" && j.Heavy != "browser") ||
 			(j.Build != nil && (len(j.Build) == 0 || j.Build[0] == "" || !hexID(j.Revision, 64))) ||
-			(j.Build == nil && (j.Revision != "" || j.Task != "" || j.Box)) {
+			(j.Business != "" && (j.Build != nil || j.Box || !filepath.IsAbs(j.Business) || !hexID(j.Revision, 64) || j.Task != "business")) ||
+			(j.Business == "" && j.Build == nil && (j.Revision != "" || j.Task != "" || j.Box)) {
 			fmt.Fprintln(errs, "invalid job, expected pinned branch, base, check and resource class")
 			return 2
 		}

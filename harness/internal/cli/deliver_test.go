@@ -58,6 +58,7 @@ func deliveryWithCases(t *testing.T, change string, editTicket func(string) stri
 	f.write(filepath.Join(f.root, "docs/deliveries/01/exam.sha256"), f.examHash+"  exam.sh\n")
 	if cases != "" {
 		f.write(filepath.Join(f.root, "docs/deliveries/01/business.json"), cases)
+		f.write(filepath.Join(f.root, "docs/deliveries/01/business.sh"), "test -f "+deliveryChange+" || exit 1\nprintf '%s\\n' '"+originResults+"'\n")
 	}
 	gitT(t, dir, "init", "-q", "--bare", "-b", "main", f.remote)
 	gitT(t, f.root, "init", "-q", "-b", "main")
@@ -720,7 +721,7 @@ func TestDeliverChecksBusinessEvidenceFromBase(t *testing.T) {
 	record(f.sha, f.revision, `{"sku":"T","stock":0}`)
 	f.call(1, "refused business-failed:", "--merge")
 	record(f.sha, f.revision, available)
-	f.call(0, "ready "+f.sha)
+	f.call(1, "refused business-unverified:", "--merge")
 	if f.calls("pr merge ") != 0 {
 		t.Fatal("no merge expected")
 	}

@@ -1,0 +1,149 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const originCases = `{"obligaciones":["FR1"],"casos":[{"id":"C1","obligacion":"FR1","expected":[]}]}`
+const originResults = `[{"id":"C1","estado":"completo","acciones":[]}]`
+
+func TestBusinessUntrustedRecord(t *testing.T) {
+	f := deliveryWithCases(t, deliveryChange, nil, originCases)
+	f.ready()
+	gitT(t, f.root, "switch", "-q", deliveryBranch)
+	cases := "docs/deliveries/01/business.json"
+	results := filepath.Join(f.dir, "results")
+	f.write(results, originResults)
+	path := f.evidenceFile("business", ".json")
+	check := func(want int, args ...string) string {
+		out, errs, code := run(t, args...)
+		if code != want {
+			t.Fatalf("%v: exit %d %s %s", args, code, out, errs)
+		}
+		return out
+	}
+	if out := check(0, "check", "--business", cases, results); !strings.Contains(out, `"estado":"pendiente"`) || !strings.Contains(out, `"acreditada":false`) {
+		t.Fatal(out)
+	}
+	for _, src := range []string{"externa", "simulacion"} {
+		args := []string{"check", "--business", cases, results, "--record", f.sha, f.revision}
+		if src == "simulacion" {
+			args = append(args, "--simulation")
+		}
+		record := check(0, args...)
+		f.write(path, record)
+		out := check(1, "workflow", "business", cases, path, f.revision)
+		if !strings.Contains(out, `"origen":"`+src+`"`) || !strings.Contains(out, `"estado":"pendiente"`) {
+			t.Fatal(out)
+		}
+		var fake map[string]string
+		if err := json.Unmarshal([]byte(record), &fake); err != nil {
+			t.Fatal(err)
+		}
+		delete(fake, "origin")
+		legacy, _ := json.Marshal(fake)
+		f.write(path, string(legacy))
+		if out := check(1, "workflow", "business", cases, path, f.revision); !strings.Contains(out, `"origen":"historica"`) {
+			t.Fatal(out)
+		}
+		f.write(path, record)
+		check(1, "workflow", "business", cases, path, f.revision)
+		fake["origin"] = "supervisada"
+		fake["operation"] = "123456789abc"
+		raw, _ := json.Marshal(fake)
+		f.write(path, string(raw))
+		check(2, "workflow", "business", cases, path, f.revision)
+	}
+	page := check(0, "workflow", "studio")
+	if !strings.Contains(page, "Simulación") || !strings.Contains(page, "FR1 · pendiente") {
+		t.Fatal(page)
+	}
+	gitT(t, f.root, "switch", "-q", "main")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	f.write(path, check(0, "check", "--business", cases, results, "--record", f.sha, f.revision))
+	f.call(1, "refused business-unverified:", "--merge")
+	if f.calls("pr merge ") != 0 {
+		t.Fatal("merged untrusted results")
+	}
+}
+
+func TestBusinessSupervised(t *testing.T) {
+	f := deliveryWithCases(t, deliveryChange, nil, originCases)
+	f.ready()
+	t.Setenv("ORQ_ROOT", f.root)
+	t.Setenv("CTHULHU_ESTADO", filepath.Join(f.dir, "life"))
+	t.Setenv("ORQ_STATE", filepath.Join(f.dir, "state"))
+	t.Setenv("ORQ_CONFIG", filepath.Join(f.dir, "config"))
+	t.Setenv("ORQ_LIMITS", filepath.Join(f.dir, "limits"))
+	f.write(os.Getenv("ORQ_LIMITS"), `{"min_free_gb":{"/":1},"state_max_age_hours":24,"scratch":{"paths":["/tmp"],"quota_gb":1,"critical_free_gb":1}}`)
+	f.write(os.Getenv("ORQ_CONFIG"), `{"recursos":{"ram_por_agente_gb":0.01,"reserva_ram_gb":0,"cpu_por_agente":0.01,"reserva_cpus":0,"carga_max":100000}}`)
+	wt := filepath.Join(f.dir, "wt")
+	gitT(t, f.root, "worktree", "add", "-q", wt, deliveryBranch)
+	path := f.evidenceFile("business", ".json")
+	job := map[string]any{"ticket": "01", "base": f.sha, "revision": f.revision, "task": "business", "attempt": 1, "provider": "codex", "worktree": wt, "log": filepath.Join(f.dir, "log"), "branch": deliveryBranch, "business": path, "heavy": "test", "check": []string{"/bin/bash", "-p", "docs/deliveries/01/business.sh"}}
+	drive := func(want int, msg string) {
+		t.Helper()
+		input, _ := json.Marshal([]any{job})
+		var out, errs strings.Builder
+		code := driveWorkflow(strings.NewReader(string(input)), &out, &errs)
+		if code != want || !strings.Contains(out.String()+errs.String(), msg) {
+			t.Fatalf("code %d: %s %s", code, out.String(), errs.String())
+		}
+	}
+	job["build"] = []string{"true"}
+	drive(2, "invalid job")
+	delete(job, "build")
+	job["check"] = []string{"true"}
+	drive(1, "expected independent")
+	job["check"] = []string{"/bin/bash", "-p", "docs/deliveries/01/business.sh"}
+	drive(0, "supervised business capture")
+	drive(0, "historical")
+	f.call(0, "ready "+f.sha)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(wt)
+	replay := func(want int) {
+		t.Helper()
+		out, errs, code := run(t, "workflow", "business", "docs/deliveries/01/business.json", path, f.revision)
+		if code != want || (want == 0 && (!strings.Contains(out, `"acreditada":true`) || !strings.Contains(out, `"historico":true`))) {
+			t.Fatalf("%d %s %s", code, out, errs)
+		}
+	}
+	replay(0)
+	f.write(path, string(data)+" ")
+	replay(2)
+	f.write(path, string(data))
+	journal := filepath.Join(f.root, ".orq", "diario.jsonl")
+	events, err := os.ReadFile(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write(journal, strings.ReplaceAll(string(events), `"paso":"fin"`, `"paso":"cancel"`))
+	replay(2)
+	for _, change := range []string{"fallo", "desconocido"} {
+		f.write(journal, strings.ReplaceAll(string(events), `"resultado":"ok"`, `"resultado":"`+change+`"`))
+		replay(2)
+	}
+	f.write(journal, string(events))
+	t.Chdir(f.root)
+	job["attempt"] = 2
+	job["business"] = path + ".new"
+	drive(0, "supervised business capture")
+	t.Chdir(wt)
+	replay(2)
+	f.write(journal, "")
+	replay(2)
+	t.Chdir(f.root)
+	f.call(1, "refused business-invalid:", "--merge")
+	if f.calls("pr merge ") != 0 {
+		t.Fatal("unexpected merge")
+	}
+}
