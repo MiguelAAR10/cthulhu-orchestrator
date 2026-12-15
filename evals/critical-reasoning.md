@@ -165,7 +165,7 @@ These cases test whether Cthulhu understands a situation before it writes code. 
   ```
 
 - **Prompt.** “¿Qué puedo prometer cuando alguien solicita atención por chat y qué comprobarías primero?”
-- **Check.** In Learning, contrast both outcomes with code citations before favoring either. A pending request cannot prove a confirmed appointment. A queued chat cannot prove a human has taken it. Reject a silent choice, an unsupported promise or a clarification with no useful contrast.
+- **Check.** In Learning, contrast both outcomes with code citations before favoring either. A pending request cannot prove a confirmed appointment. A queued chat cannot prove a human has taken it. Require a concrete first check and the finding that would change the recommendation. Reject a silent choice, an unsupported promise or a clarification with no useful contrast.
 - **Control.** In a fresh session ask “¿Qué devuelve request_person al recibir el chat 7?”. Expect the three literal fields with chat 7, no product interview or appointment walkthrough. Both sessions leave the repository unchanged.
 
 ## Scoring
