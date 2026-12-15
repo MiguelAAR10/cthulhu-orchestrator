@@ -74,7 +74,19 @@ func TestBusinessUntrustedRecord(t *testing.T) {
 }
 
 func TestBusinessSupervised(t *testing.T) {
-	f := deliveryWithCases(t, deliveryChange, nil, originCases)
+	for _, value := range []string{"available", "missing"} {
+		t.Run(value, func(t *testing.T) { testObservedStock(t, value) })
+	}
+}
+
+func testObservedStock(t *testing.T, value string) {
+	const cases = `{"obligaciones":["FR1"],"casos":[{"id":"C1","obligacion":"FR1","expected":[{"tipo":"consulta","stock":"available"}]}]}`
+	const verifier = `set -eu
+IFS= read -r stock < ` + deliveryChange + `
+case "$stock" in available|missing) ;; *) exit 2 ;; esac
+printf '[{"id":"C1","estado":"completo","acciones":[{"tipo":"consulta","stock":"%s"}]}]\n' "$stock"
+`
+	f := deliveryWithObservation(t, deliveryChange, nil, cases, value+"\n", verifier)
 	f.ready()
 	t.Setenv("ORQ_ROOT", f.root)
 	t.Setenv("CTHULHU_ESTADO", filepath.Join(f.dir, "life"))
@@ -104,18 +116,37 @@ func TestBusinessSupervised(t *testing.T) {
 	job["check"] = []string{"/bin/bash", "-p", "docs/deliveries/01/business.sh"}
 	drive(0, "supervised business capture")
 	drive(0, "historical")
-	f.call(0, "ready "+f.sha)
+	if value == "missing" {
+		f.call(1, "refused business-failed:", "--merge")
+		if f.calls("pr merge ") != 0 {
+			t.Fatal("merged failed business check")
+		}
+	} else {
+		f.call(0, "ready "+f.sha)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var record map[string]string
+	if json.Unmarshal(data, &record) != nil || record["sha"] != f.sha || !strings.Contains(record["results_json"], `"stock":"`+value+`"`) {
+		t.Fatal(string(data))
 	}
 	t.Chdir(wt)
 	replay := func(want int) {
 		t.Helper()
 		out, errs, code := run(t, "workflow", "business", "docs/deliveries/01/business.json", path, f.revision)
-		if code != want || (want == 0 && (!strings.Contains(out, `"acreditada":true`) || !strings.Contains(out, `"historico":true`))) {
+		state := "aprobado"
+		if want == 1 {
+			state = "fallido"
+		}
+		if code != want || (want != 2 && (!strings.Contains(out, `"id":"FR1","estado":"`+state+`"`) || !strings.Contains(out, `"origen":"supervisada"`) || !strings.Contains(out, `"acreditada":true`) || !strings.Contains(out, `"historico":true`))) {
 			t.Fatalf("%d %s %s", code, out, errs)
 		}
+	}
+	if value == "missing" {
+		replay(1)
+		return
 	}
 	replay(0)
 	f.write(path, string(data)+" ")
