@@ -136,26 +136,27 @@ func (s runStore) supervise(a *activeRun, signals <-chan os.Signal) (int, error)
 	wait := make(chan error, 1)
 	go func() { wait <- a.cmd.Wait() }()
 	forced := false
-	var completed error
+	var completed, stopErr error
 loop:
 	for {
 		select {
 		case completed = <-wait:
 			break loop
-		case sig := <-signals:
+		case sig, ok := <-signals:
+			if !ok {
+				signals = nil
+				continue
+			}
 			if sig == syscall.SIGHUP {
 				continue
 			}
 			forced = true
-			stopErr := stopRunTree(a.supervisor, a.scope, sig.(syscall.Signal))
+			stopErr = stopRunTree(a.supervisor, a.scope, sig.(syscall.Signal))
 			select {
 			case completed = <-wait:
 			case <-time.After(runPoll):
 				_ = sysinfo.Senalar(a.agent, syscall.SIGKILL)
 				completed = <-wait
-			}
-			if stopErr != nil {
-				completed = errors.Join(completed, stopErr)
 			}
 			break loop
 		}
@@ -167,7 +168,7 @@ loop:
 	if err == nil {
 		holders, err = runHolders(ps, a.spec.Worktree, a.scope)
 	}
-	cleanupErr = errors.Join(cleanupErr, err)
+	cleanupErr = errors.Join(stopErr, cleanupErr, err)
 	if len(holders) > 0 {
 		cleanupErr = errors.Join(cleanupErr, refused("holders", describeHolders(holders)))
 	}
@@ -177,7 +178,7 @@ loop:
 func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool) (int, error) {
 	code := 0
 	end := runEvent(a.start, "fin", "ok")
-	end.Datos = map[string]any{"ticket": a.spec.Ticket}
+	end.Datos = map[string]any{"ticket": a.spec.Ticket, "released": true}
 	if a.cmd != nil && a.cmd.ProcessState != nil {
 		state := a.cmd.ProcessState
 		end.Datos["cpu_ms"] = (state.UserTime() + state.SystemTime()).Milliseconds()
@@ -213,30 +214,36 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 		end.Datos["exit_code"] = code
 	}
 
-	if code != 0 || forced || cleanupErr != nil {
+	unlock, err := s.life.Bloquear()
+	if err != nil {
+		return max(code, 1), errors.Join(cleanupErr, err)
+	}
+	defer unlock()
+	// Cancellation may have reached the journal while we waited for the
+	// child or the lock, even if the signal lost the race with Wait.
+	current, readErr := s.currentRun(a.start.Op)
+	cleanupErr = errors.Join(cleanupErr, readErr, s.closeRunLife(a.start.Op))
+	if forced || current.cancelled {
+		cleanupErr = errors.Join(fmt.Errorf("%w after release, effects may persist", errRunInterrupted), cleanupErr)
+	}
+	if code != 0 || cleanupErr != nil {
 		end.Resultado = "fallo"
 	}
 	if cleanupErr != nil {
+		delete(end.Datos, "candidate")
 		end.Detalle = cleanupErr.Error()
+		code = max(code, 1)
 	}
-	if code == 75 && cleanupErr == nil && !forced && a.spec.Role == "build" {
+	if code == 75 && cleanupErr == nil && a.spec.Role == "build" {
 		if path, kind := runQuestion(a.spec.Worktree, a.contract, a.question); kind != "" {
 			end.Resultado = "question"
 			end.Datos["question"], end.Datos["kind"] = path, kind
 		}
 	}
-	unlock, err := s.life.Bloquear()
-	if err != nil {
-		return code, err
-	}
-	defer unlock()
 	if err := s.noteUnlessRecorded(end); err != nil {
-		return code, err
+		return max(code, 1), errors.Join(cleanupErr, err)
 	}
-	if a.spec.drive != nil && end.Resultado != "ok" && code == 0 {
-		code = 1
-	}
-	return code, s.closeRunLife(a.start.Op)
+	return code, cleanupErr
 }
 
 func reapRunChildren() {
@@ -435,19 +442,31 @@ func CancelRun(op string) (string, error) {
 func (s runStore) stopRecorded(r recordedRun) error {
 	sup := r.supervisor()
 	if sysinfo.Vivo(sup) {
+		// Publish the request first. Waiting for the admission lock here
+		// would make cancellation invisible until after command release.
+		current, err := s.currentRun(r.start.Op)
+		if err != nil {
+			return err
+		}
+		if current.end != nil {
+			return nil
+		}
+		if !current.cancelled {
+			event := runEvent(current.start, "cancel", "")
+			event.Actor = "run cancel"
+			if err := s.noteUnlessRecorded(event); err != nil {
+				return err
+			}
+		}
 		// A batch reuses its supervisor PID. Serialize signalling against
 		// finish so a stale cancellation cannot hit the next command.
 		unlock, err := s.life.Bloquear()
 		if err != nil {
 			return err
 		}
-		runs, err := s.readRuns()
-		if err == nil {
-			var current recordedRun
-			current, err = namedRun(runs, r.start.Op)
-			if err == nil && current.end == nil {
-				err = sysinfo.Senalar(sup, syscall.SIGTERM)
-			}
+		current, err = s.currentRun(r.start.Op)
+		if err == nil && current.end == nil {
+			err = sysinfo.Senalar(sup, syscall.SIGTERM)
 		}
 		unlock()
 		if err != nil && !errors.Is(err, os.ErrProcessDone) {

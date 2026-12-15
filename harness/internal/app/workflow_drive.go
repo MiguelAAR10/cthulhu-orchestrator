@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"orq/internal/slice"
@@ -238,6 +239,9 @@ func WorkflowDrive(jobs []DriveJob, out, errs io.Writer) error {
 	blocked := 0
 	run := func(step *driveStep, role string) bool {
 		if err := step.run(ctx, s, role, out, errs); err != nil {
+			if errors.Is(err, errRunInterrupted) {
+				stop()
+			}
 			fmt.Fprintf(errs, "%s pending: %v\n", step.job.Ticket, err)
 			blocked++
 			return false

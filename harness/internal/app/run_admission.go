@@ -448,12 +448,44 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 		return errors.Join(err, s.closeRunLife(op))
 	}
 	a.heavyPending = nil // The recorded launch now owns the terminal event.
-	if _, err := gate.WriteString("run\n"); err != nil {
+	if err := s.releaseCommand(op, gate); err != nil {
 		end := runEvent(a.start, "fin", "fallo")
 		end.Detalle = err.Error()
-		end.Datos = map[string]any{"ticket": spec.Ticket, "exit_code": 1, "sandbox_observed": "unknown", "approval_observed": "unknown"}
+		end.Datos = map[string]any{"ticket": spec.Ticket, "released": false, "sandbox_observed": "unknown", "approval_observed": "unknown"}
 		return errors.Join(err, s.noteUnlessRecorded(end), s.closeRunLife(op))
 	}
 	released = true
 	return nil
+}
+
+var errRunInterrupted = errors.New("run interrupted")
+
+// Writing run to the held shell is the release point. A cancellation
+// observed before that write leaves the target unexecuted. Later arrivals
+// can race with the write and must be treated as possibly effective.
+func (s runStore) releaseCommand(op string, gate *os.File) error {
+	current, err := s.currentRun(op)
+	if err != nil {
+		return err
+	}
+	if current.cancelled {
+		return fmt.Errorf("%w before release by cancel", errRunInterrupted)
+	}
+	// Inspect the bounded queue including an interrupt following a hangup.
+	for range cap(s.signals) {
+		select {
+		case sig, ok := <-s.signals:
+			if !ok {
+				break
+			}
+			if sig == syscall.SIGHUP {
+				continue
+			}
+			return fmt.Errorf("%w before release by %v", errRunInterrupted, sig)
+		default:
+		}
+		break
+	}
+	_, err = gate.WriteString("run\n")
+	return err
 }
