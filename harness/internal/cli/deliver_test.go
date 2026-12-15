@@ -151,7 +151,7 @@ func (f *deliveryFixture) evidenceFile(kind, ext string) string {
 }
 
 func (f *deliveryFixture) exam(sha string, status any, digest string) {
-	record := map[string]any{"sha": sha, "base": f.base, "exit_code": status, "exam_sha256": digest, "box": "bwrap"}
+	record := map[string]any{"sha": sha, "base": f.base, "exit_code": status, "exam_sha256": digest, "box": "bwrap", "clone": f.root, "command": []string{"bash", ".exam.sh", f.root}}
 	if status == nil {
 		delete(record, "exit_code")
 	}
@@ -667,7 +667,7 @@ func TestBuilderRunWritesExamRecord(t *testing.T) {
 	f.write(exam, script)
 	var out bytes.Buffer
 	code := runBuilder([]string{"run", "--clone", f.root, "--sin-tickets", "--record", f.evidence,
-		"--exam", exam, "--base", f.base, "--", "sh", ".exam.sh"}, nil, &out, &out)
+		"--exam", exam, "--base", f.base, "--", "bash", ".exam.sh", f.root}, nil, &out, &out)
 	if code != 7 {
 		t.Fatalf("expected command exit 7, got %d: %s", code, out.String())
 	}
@@ -678,6 +678,7 @@ func TestBuilderRunWritesExamRecord(t *testing.T) {
 	var record struct {
 		SHA      string
 		Base     string
+		Clone    string
 		ExitCode int    `json:"exit_code"`
 		ExamHash string `json:"exam_sha256"`
 		Box      string
@@ -688,7 +689,7 @@ func TestBuilderRunWritesExamRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	if record.SHA != f.sha || record.Base != f.base || record.ExitCode != 7 || record.ExamHash != fmt.Sprintf("%x", sha256.Sum256([]byte(script))) ||
-		record.Box != "bwrap" || strings.Join(record.Command, " ") != "sh .exam.sh" || record.Version != VersionOrq2 {
+		record.Box != "bwrap" || record.Clone != f.root || strings.Join(record.Command, " ") != "bash .exam.sh "+f.root || record.Version != VersionOrq2 {
 		t.Fatalf("unexpected exam record: %s", raw)
 	}
 }
@@ -722,5 +723,100 @@ func TestDeliverChecksBusinessEvidenceFromBase(t *testing.T) {
 	f.call(0, "ready "+f.sha)
 	if f.calls("pr merge ") != 0 {
 		t.Fatal("no merge expected")
+	}
+}
+
+func TestDeliverRejectsUnrelatedExam(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	f.ready()
+	for _, tt := range []struct {
+		name, base, clone string
+		command           []string
+		want              string
+	}{
+		{"wrong base", f.sha, f.root, []string{"bash", ".exam.sh", f.root}, "exam-other-base"},
+		{"missing base", "", f.root, []string{"bash", ".exam.sh", f.root}, "exam-other-base"},
+		{"missing argument", f.base, f.root, []string{"bash", ".exam.sh"}, "exam-command"},
+		{"wrong interpreter", f.base, f.root, []string{"sh", ".exam.sh", f.root}, "exam-command"},
+		{"unrelated", f.base, f.root, []string{"true"}, "exam-command"},
+		{"absent", f.base, f.root, nil, "exam-command"},
+		{"other script", f.base, f.root, []string{"bash", "other/.exam.sh", f.root}, "exam-command"},
+		{"extra argument", f.base, f.root, []string{"bash", ".exam.sh", f.root, "--skip"}, "exam-command"},
+		{"other checkout", f.base, f.root, []string{"bash", ".exam.sh", f.dir}, "exam-command"},
+		{"missing checkout", f.base, "", []string{"bash", ".exam.sh", f.root}, "exam-command"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			sub := *f
+			sub.t = t
+			raw, err := json.Marshal(map[string]any{"sha": f.sha, "base": tt.base, "exit_code": 0, "exam_sha256": f.examHash, "box": "bwrap", "clone": tt.clone, "command": tt.command})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.write(f.evidenceFile("exam", ".json"), string(raw))
+			sub.call(0, "published "+f.sha+" · waiting: "+tt.want)
+		})
+	}
+	f.call(1, "refused exam-command:", "--merge")
+	if f.calls("pr merge ") != 0 {
+		t.Fatal("merge requested for an unrelated exam")
+	}
+}
+
+func TestBuilderRejectsExamMismatchBeforeRunning(t *testing.T) {
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	script := filepath.Join(f.root, ".exam.sh")
+	other := filepath.Join(f.root, "other.sh")
+	f.write(script, "touch should-not-run\n")
+	f.write(other, "exit 0\n")
+	for _, tt := range []struct {
+		exam string
+		cmd  []string
+	}{
+		{other, []string{"bash", ".exam.sh", f.root}},
+		{script, []string{"bash", "-c", "touch should-not-run"}},
+		{script, []string{"bash", ".exam.sh"}},
+		{script, []string{"sh", ".exam.sh", f.root}},
+		{script, []string{"bash", ".exam.sh", f.dir}},
+	} {
+		var out bytes.Buffer
+		args := []string{"run", "--clone", f.root, "--sin-tickets", "--record", f.evidence, "--exam", tt.exam, "--base", f.base, "--"}
+		code := runBuilder(append(args, tt.cmd...), nil, &out, &out)
+		if code == 0 || !strings.Contains(out.String(), "exam command") {
+			t.Errorf("expected exam command refusal, got %d: %s", code, out.String())
+		}
+	}
+	if err := os.Remove(script); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, script); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if code := runBuilder([]string{"run", "--clone", f.root, "--sin-tickets", "--record", f.evidence, "--exam", script, "--base", f.base, "--", "bash", ".exam.sh", f.root}, nil, &out, &out); code == 0 || !strings.Contains(out.String(), "exam command") {
+		t.Errorf("expected symlink refusal, got %d: %s", code, out.String())
+	}
+	for _, path := range []string{filepath.Join(f.root, "should-not-run"), f.evidenceFile("exam", ".json")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("unexpected effect %s: %v", path, err)
+		}
+	}
+}
+
+func TestBuilderExamUsesSystemBash(t *testing.T) {
+	if os.Getenv("ORQ_SIN_BWRAP") == "1" {
+		t.Skip("ORQ_SIN_BWRAP=1")
+	}
+	f := newDeliveryFixture(t, deliveryChange, nil)
+	exam := filepath.Join(f.root, ".exam.sh")
+	f.write(exam, "exit 9\n")
+	t.Setenv("HOME", f.dir)
+	if err := os.Symlink("/usr/bin/true", filepath.Join(f.dir, "bin/bash")); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	code := runBuilder([]string{"run", "--clone", f.root, "--sin-tickets", "--record", f.evidence,
+		"--exam", exam, "--base", f.base, "--", "bash", ".exam.sh", f.root}, nil, &out, &out)
+	if code != 9 {
+		t.Fatalf("expected exam exit 9, got %d: %s", code, out.String())
 	}
 }

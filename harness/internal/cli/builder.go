@@ -59,6 +59,10 @@ func runBuilderCommand(clon, tickets string, exam app.BuilderExamOptions, argv [
 	if err != nil {
 		return 1, err
 	}
+	if record != nil {
+		// An exam must use the box's system bash even if PATH points at a wrapper.
+		boxed[0] = "/bin/bash"
+	}
 	code := correrEnCaja(spec, boxed, stdin, stdout, stderr)
 	if err := record.Write(code); err != nil {
 		return 1, fmt.Errorf("write exam record: %w", err)

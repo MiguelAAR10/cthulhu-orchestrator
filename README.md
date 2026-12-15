@@ -52,6 +52,8 @@ flowchart LR
   R -. rejects .-> B
 ```
 
+For a sealed exam, use absolute checkout paths in [step 10](skills/cthulhu/ceremonies.md). The recorded command must be exactly `bash .exam.sh <absolute clone>`, with `--exam <absolute clone>/.exam.sh` naming a regular file. The sandbox uses system Bash. Delivery checks the recorded clone and command, the exact authorized base, candidate, exit code and sealed digest. Rerun exams whose old records lack the clone. These checks establish consistency of a local receipt. They cannot authenticate an edited receipt or guarantee unchanged checkout bytes between hashing and execution.
+
 The size of the ceremony follows the request: a question gets an answer, a fix gets one builder and one review, a slice gets a plan, an exam and a full review.
 
 ## Three ways to work

@@ -74,7 +74,7 @@ func TestDeliveryExamRecordVerdict(t *testing.T) {
 		{d.SHA, "invalid", examHash, "exam-failed"},
 		{strings.Repeat("0", 40), "0", examHash, "exam-other-sha"},
 	} {
-		raw := fmt.Sprintf(`{"sha":%q,"exit_code":%s,"exam_sha256":%q}`, tt.sha, tt.code, tt.hash)
+		raw := fmt.Sprintf(`{"sha":%q,"exit_code":%s,"exam_sha256":%q,"base":%q,"clone":"/clone","command":["bash",".exam.sh","/clone"]}`, tt.sha, tt.code, tt.hash, d.baseSHA)
 		if err := os.WriteFile(d.artifact("exam", ".json"), []byte(raw), 0o644); err != nil {
 			t.Fatal(err)
 		}
