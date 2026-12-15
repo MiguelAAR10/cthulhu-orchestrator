@@ -39,6 +39,7 @@ func TestStudioProduct(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "private.json")
 	write := func(project string) {
 		data := fmt.Sprintf(`{"schema":1,"project":%q,"revision":%q,"claims":[
+   {"id":"api","kind":"component","state":"hypothesis","text":"Módulo de avisos","sources":[{"path":"desk.py","kind":"code","line":1}]},
    {"id":"desk","kind":"capability","state":"implemented","text":"Atención <script>x</script>","sources":[{"path":"desk.py","kind":"code","line":1},{"path":"test_desk.py","kind":"test","line":1}]},
    {"id":"mismatch","kind":"conflict","state":"conflicting","text":"Promesa sin aviso","sources":[{"path":"README.md","kind":"doc","line":1},{"path":"desk.py","kind":"code","line":1}],"related":["desk"]},
    {"id":"resolve","kind":"recommendation","state":"hypothesis","text":"Contrastar avisos","sources":[{"path":"README.md","kind":"doc","line":1}],"related":["mismatch"]}
@@ -88,8 +89,31 @@ func TestStudioProduct(t *testing.T) {
 		t.Error("relative environment path accepted")
 	}
 	t.Setenv("CTHULHU_STUDIO_MODEL", file)
+	if _, errs, rc := run(t, "producto", "--guardar", "--modelo", file); rc != 0 {
+		t.Fatal(errs)
+	}
 	commit()
 	checkHidden()
+	if _, _, rc := run(t, "workflow", "studio", "--retomar", "--modelo", file); rc != 2 {
+		t.Error("ambiguous model")
+	}
+	if err := os.WriteFile("README.md", []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "README.md")
+	commit()
+	body := page("--retomar")
+	for _, want := range []string{"Mapa parcial", "Componentes", "Módulo de avisos", "mismatch", "resolve", "Lectura guardada"} {
+		if !strings.Contains(body, want) {
+			t.Error(want)
+		}
+	}
+	if strings.Contains(body, "Promesa sin aviso") || strings.Contains(body, "Contrastar avisos") || strings.Contains(body, "Modelo omitido") {
+		t.Error("stale claim or inherited model")
+	}
+	if strings.Contains(page(), "Módulo de avisos") {
+		t.Error("implicit reuse")
+	}
 	t.Setenv("ORQ_ROOT", t.TempDir())
 	if body, _, rc := run(t, "workflow", "studio"); rc != 2 || body != "" {
 		t.Error("activity from another project root accepted")

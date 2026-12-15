@@ -82,11 +82,13 @@ li span{color:#535849;display:inline-block;min-width:7rem}
   <div class="eyebrow">Mapa de producto · captura local</div>
   <h1>{{.Name}}</h1>
   {{if .Unavailable}}<p>Inventario no disponible. Se conserva el historial de ejecución.</p>
+  {{else if .Pending}}<p>Mapa parcial · {{len .Claims}} afirmaciones conservadas. Cambiaron fuentes o relaciones. Revisa las pendientes antes de decidir.</p>
   {{else if .Claims}}<p>Lectura del analista con referencias cotejadas en Git. Las citas de código y pruebas no demuestran que el flujo funcione en ejecución.</p>
-  {{else}}<p>Inventario de fuentes del commit. Para ver actores, procesos y reglas, carga un modelo de este proyecto y revisión con <code>--modelo</code>.</p>{{end}}
+  {{else}}<p>Inventario de fuentes del commit. Para ver actores, procesos y reglas, usa <code>--retomar</code> con un mapa guardado o carga una lectura con <code>--modelo</code>.</p>{{end}}
   <details>
    <summary>Revisión <code>{{printf "%.8s" $.Head}}</code></summary>
    <div>Proyecto · <code>{{.Project}}</code></div>
+   {{if .Previous}}<div>Lectura guardada · <code>{{.Previous}}</code>. Se cotejaron las fuentes citadas. Revisa también los cambios sin citar.</div>{{end}}
    <div>Commit · <code>{{$.Head}}</code></div>
   </details>
   <div class="links">
@@ -104,6 +106,7 @@ li span{color:#535849;display:inline-block;min-width:7rem}
   </svg>
  </div>
 </header>
+{{if .Pending}}<div class="warning inventory"><strong>Pendientes de revisión · {{len .Pending}}</strong><ul>{{range .Pending}}<li><code>{{.}}</code></li>{{end}}</ul></div>{{end}}
 {{if .Omitted}}<p class="warning inventory">Modelo omitido. Comprueba la ruta absoluta, el proyecto, la revisión y las referencias en <code>CTHULHU_STUDIO_MODEL</code>. La captura conserva el historial.</p>{{end}}
 {{$sections:=.Sections}}
 <div class="map" id="mapa">
@@ -132,6 +135,7 @@ li span{color:#535849;display:inline-block;min-width:7rem}
   <div class="inventory">
    {{if .Unavailable}}<p>La lectura de Git falló o superó el límite del inventario. Consulta el historial de ejecución abajo.</p>
    {{else}}<p>Muestra de archivos versionados por nombre y de los últimos commits. Se excluyen los cambios sin confirmar.</p>
+   {{if .BrainDigest}}<details><summary>Selección del mapa · SHA-256</summary><code>{{.BrainDigest}}</code></details>{{end}}
    {{if .Brain}}<details><summary>Referencias de Brain · {{len .Brain}}</summary><ul>{{range .Brain}}<li><code>{{.}}</code></li>{{end}}</ul></details>{{end}}
    <details{{if not .Claims}} open{{end}}><summary>Git · {{len .Sources}} referencias</summary>{{template "sources" .Sources}}</details>{{end}}
   </div>
@@ -141,7 +145,9 @@ li span{color:#535849;display:inline-block;min-width:7rem}
 {{end}}
 <h2 id="entrega">Revisión del candidato</h2>
 <div class="livegrid">
-<article class="workcard"><small>Recorrido</small>{{if .Route}}<h2>{{.Route}}</h2>{{if .Brain}}Brain · {{.Refs}} referencias{{else}}Brain sin consultar{{end}}
+<article class="workcard"><small>Último recorrido registrado</small>{{if .Route}}<h2>{{.Route}}</h2>{{if .Brain}}Brain · {{.Refs}} referencias
+{{if .Incomplete}}<p class="warning">Selección incompleta</p>{{end}}
+{{if .Selection}}<details><summary>Selección histórica · SHA-256</summary><code>{{.Selection}}</code></details>{{else}}<p>Sin huella de selección registrada.</p>{{end}}{{else}}Brain sin consultar{{end}}
 {{if .Specialists}}<h3>Especialistas sugeridos</h3><ul>{{range .Specialists}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Criteria}}<details><summary>Criterios seleccionados</summary>{{range .Criteria}}<code>criteria/{{.}}.md</code><br>{{end}}</details>{{end}}{{else}}<p>Sin recorrido para esta revisión. Describe tu necesidad con /cthulhu.</p>{{end}}</article>
 <article class="workcard"><small>Siguiente acción · Proyecto</small><h2>{{.Action}}</h2>{{if .Blocked}}<h3>Otros estados</h3><ul>{{range .Blocked}}<li>{{.}}</li>{{end}}</ul>{{end}}<p>Esta consulta no inicia agentes ni reserva recursos.</p></article>
@@ -149,8 +155,9 @@ li span{color:#535849;display:inline-block;min-width:7rem}
 {{if .Obligations}}<h3>Obligaciones críticas</h3><ul>{{range $id,$state:=.Obligations}}<li class="{{$state}}">{{$id}} · {{$state}}{{if eq $state "fallido"}} — Contrasta el efecto observado con el esperado y repite la prueba.{{else if ne $state "aprobado"}} — Comprueba que haya un caso asociado y aporta evidencia del resultado.{{end}}{{if $report.Counts}}<br><small>{{with index $report.Counts $id}}Casos asociados · {{.}}{{else}}Sin casos asociados{{end}}</small>{{end}}</li>{{end}}</ul>{{else}}<p>Declara las obligaciones críticas en el contrato y vincula cada una con un caso para verificar su cobertura.</p>{{end}}{{else}}<p>Sin evidencia para esta revisión.</p>{{end}}</article>
 <article class="workcard"><small>Supervisor · Proyecto</small>
 {{if .Runs}}<h2>{{.Launches}} {{if eq .Launches 1}}lanzamiento registrado{{else}}lanzamientos registrados{{end}}</h2>
-<p>Hasta diez operaciones recientes de todas las ramas. El fin del proceso no acredita la entrega.</p>
+<p>Hasta diez operaciones recientes de todas las ramas. El fin del proceso no acredita la entrega. La huella identifica la selección al admitir el proceso. Su comprensión y cumplimiento requieren evidencia aparte.</p>
 <ul>{{range .Runs}}<li><strong>{{.Ticket}} · {{.Role}} · intento {{.Attempt}}</strong><br>{{.Status}}{{if .Candidate}} · <code>{{.Candidate}}</code>{{end}}
+{{if .ContextSHA}}<details><summary>Contexto al inicio · SHA-256</summary><code>{{.ContextSHA}}</code></details>{{end}}
 {{if .Wait}}<br>Espera {{.Wait}}{{end}}{{if .Duration}}<br>Duración {{.Duration}}{{end}}
 {{if .CPU}}<br>CPU {{.CPU}} ms{{end}}{{if .RSS}}<br>Pico de memoria {{.RSS}} KiB{{end}}</li>{{end}}</ul>
 <small>CPU y memoria por proceso cuando se registran. Sin medición de tokens ni coste.</small>

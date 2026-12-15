@@ -34,6 +34,8 @@ type studioView struct {
 	Reports               map[string]studioReport
 	Brain                 bool
 	Refs                  int
+	Selection             string
+	Incomplete            bool
 }
 type studioReport struct {
 	Status, Results, Origin string
@@ -71,6 +73,8 @@ func (v *studioView) read(root string) error {
 		var e struct {
 			Tipo, Paso string
 			Datos      struct {
+				Selection                                                              string
+				Incomplete                                                             bool
 				SHA, Route, Revision, Contract, Results, Specialists, Criteria, Origin string
 				Counts                                                                 map[string]int
 				Brain                                                                  bool
@@ -96,6 +100,10 @@ func (v *studioView) read(root string) error {
 		case "ruta":
 			v.Route = map[string]string{"meeting": "Reunión", "learning": "Aprendizaje", "research": "Investigación", "slice": "Entrega por etapas", "project": "Proyecto nuevo", "fix": "Corrección"}[d.Route]
 			v.Brain, v.Refs = d.Brain, d.Refs
+			v.Incomplete, v.Selection = d.Incomplete, ""
+			if studioHash.MatchString(d.Selection) {
+				v.Selection = d.Selection
+			}
 			v.Specialists, v.Criteria = nil, nil
 			for _, k := range strings.Split(d.Specialists, ",") {
 				if label := specialistNames[k]; label != "" {

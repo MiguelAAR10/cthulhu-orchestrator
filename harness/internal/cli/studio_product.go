@@ -16,9 +16,14 @@ func studioProduct(args []string, errs io.Writer) (studioMap, error) {
 	fs := flag.NewFlagSet("studio", flag.ContinueOnError)
 	fs.SetOutput(errs)
 	model := fs.String("modelo", "", "ruta absoluta al modelo privado del proyecto")
+	resume := fs.Bool("retomar", false, "mostrar el mapa privado guardado de este proyecto")
 	topic := fs.String("topic", "", "etiqueta autorizada del Brain vinculado")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || (*resume && *model != "") {
 		return studioMap{}, fmt.Errorf("opciones de Studio inválidas")
+	}
+	if *resume {
+		report, err := resumeProduct(*topic)
+		return studioMap{ProductReport: report}, err
 	}
 	file := *model
 	if file == "" {
@@ -77,7 +82,7 @@ func (m studioMap) Sections() []studioSection {
 	var sections []studioSection
 	for _, kind := range []struct{ key, title string }{
 		{"actor", "Actores"}, {"process", "Procesos"}, {"capability", "Capacidades"},
-		{"rule", "Reglas"}, {"decision", "Decisiones"}, {"conflict", "Contradicciones"}, {"recommendation", "Intervenciones propuestas"},
+		{"component", "Componentes"}, {"rule", "Reglas"}, {"decision", "Decisiones"}, {"conflict", "Contradicciones"}, {"recommendation", "Intervenciones propuestas"},
 	} {
 		s := studioSection{Key: kind.key, Title: kind.title}
 		for _, c := range m.Claims {

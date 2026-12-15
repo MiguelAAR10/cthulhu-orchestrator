@@ -16,6 +16,7 @@ type studioRunEvent struct {
 	Intento                                 int
 	Datos                                   struct {
 		Ticket, Role, Kind, Candidate string
+		ContextSHA                    string `json:"context_sha256"`
 		PID                           int
 		Starttime                     uint64
 		SupervisorPID                 int    `json:"supervisor_pid"`
@@ -27,13 +28,13 @@ type studioRunEvent struct {
 }
 
 type studioRun struct {
-	op                                      string
-	started                                 time.Time
-	Ticket, Role, Duration, Wait, Candidate string
-	state                                   string
-	agent, supervisor                       sysinfo.ProcesoID
-	Attempt                                 int
-	RSS, CPU                                *int64
+	op                                                  string
+	started                                             time.Time
+	Ticket, Role, Duration, Wait, Candidate, ContextSHA string
+	state                                               string
+	agent, supervisor                                   sysinfo.ProcesoID
+	Attempt                                             int
+	RSS, CPU                                            *int64
 }
 
 var studioCandidate = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -92,6 +93,9 @@ func (v *studioView) observe(e studioRunEvent) {
 			row.agent = sysinfo.ProcesoID{PID: d.PID, Starttime: d.Starttime}
 			row.supervisor = sysinfo.ProcesoID{PID: d.SupervisorPID, Starttime: d.SupervisorStart}
 			row.started = e.TS
+			if studioHash.MatchString(d.ContextSHA) {
+				row.ContextSHA = d.ContextSHA
+			}
 		}
 		v.Runs = append([]studioRun{row}, v.Runs[:min(9, len(v.Runs))]...)
 		i = 0
