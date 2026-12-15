@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install Cthulhu V1: build orq2 and cthulhu into BIN and verify their checkout against /cthulhu.
+# Install Cthulhu: build orq2 and cthulhu into BIN and verify their checkout against /cthulhu.
 # Keep healthy links in place unless --relink is passed. Retire owned legacy links with --retire-legacy.
 # Never reads or writes credentials. Exit 0 only when everything is in place; 1 names each gap.
 #   BIN                the binary folder; `make cthulhu` passes the Makefile's BIN (default $HOME/bin).
@@ -268,7 +268,7 @@ fi
 
 if [ "$gaps" -eq 0 ]; then
   printf 'ok   same checkout and commit: %s @ %s · orq2 · skill · cthulhu\n' "$REPO" "$revision"
-  echo "Cthulhu V1 ready. Start with /cthulhu in a product repo."
+  echo "Cthulhu ready. Start with /cthulhu in a product repo."
 else
   echo "Cthulhu V1 installed with $gaps gap(s): see the GAP lines above."
   exit 1
