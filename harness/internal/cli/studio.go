@@ -24,6 +24,7 @@ var studioHash = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 var obligationID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type studioView struct {
+	Product               studioMap
 	Runs                  []studioRun
 	Launches              int
 	Head, Merge, Route    string
@@ -162,9 +163,9 @@ func (v *studioView) read(root string) error {
 	}
 	return sc.Err()
 }
-func runStudio(out, errs io.Writer) int {
+func runStudio(args []string, out, errs io.Writer) int {
 	fail := func(err error) int { fmt.Fprintln(errs, err); return 2 }
-	head, err := app.WorkflowHead()
+	product, err := studioProduct(args, errs)
 	if err != nil {
 		return fail(err)
 	}
@@ -172,15 +173,30 @@ func runStudio(out, errs io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	// The activity root may be overridden or inherited from a worker clone.
+	// An atlas must never combine its local model with another project's runs.
+	common, err := app.WorkflowGitDir()
+	if err != nil {
+		return fail(err)
+	}
+	journalRoot, e1 := os.Stat(root)
+	projectRoot, e2 := os.Stat(filepath.Dir(common))
+	if e1 != nil || e2 != nil || !os.SameFile(journalRoot, projectRoot) {
+		return fail(fmt.Errorf("el diario pertenece a otro proyecto. Abre Studio desde el checkout principal"))
+	}
+	head := product.Revision
 	merge, err := app.WorkflowMerge(head)
 	if err != nil {
 		return fail(err)
 	}
-	v := studioView{Head: head, Merge: merge, Reports: map[string]studioReport{}}
+	v := studioView{Product: product, Head: head, Merge: merge, Reports: map[string]studioReport{}}
 	if err := v.read(root); err != nil {
 		return fail(err)
 	}
 	v.queue(app.WorkflowNext())
+	if current, err := app.WorkflowHead(); err != nil || current != head {
+		return fail(fmt.Errorf("cambió HEAD durante la captura"))
+	}
 	if err := studioTemplate.Execute(out, v); err != nil {
 		return fail(err)
 	}
