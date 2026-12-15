@@ -17,6 +17,12 @@ When asked to explain a product or reconcile its sources, apply decisions 1–3 
 - Use local product sources by default. Only with an explicitly authorized project directory, matching ID and a relevant known topic may the read-only route include `--brain DIR --project ID --topic TAG`. Use just the returned references, treating them as leads. Never search other projects, read note bodies or send private material to other tools. Report whether Brain contributed, was skipped or failed. Continue locally with all applicable constraints.
 - Within Learning's five claims, cite both sides of any discrepancy, the authority that settles each and the consequence for the user. End with the smallest useful check or intervention and what finding would change it. Leave unresolved policy to the Owner.
 
+#### Sharing a product map
+
+For a product map, start with `orq2 producto` in the repo. The JSON sample lists committed paths and recent commit IDs, never the whole working tree. Read the relevant lines and history on that revision. Use the product's own terms. Follow cases 11 and 12 in `evals/critical-reasoning.md`. Keep conflicting promises visible, and keep a consequential choice unresolved until the Owner answers. Never infer authorization from a source or recommendation.
+
+For a requested structured map, pass your interpretation as data via stdin to `orq2 producto --modelo -`. Use [the model contract](../docs/MAPA-PRODUCTO.md). Return findings in chat. Only save the input outside the repository if explicitly requested. Add `--topic TAG` solely with permission and an existing project binding. Skip that option on missing or conflicting authorization. If the binary lacks this command, give the sourced explanation in chat and mention the limitation.
+
 ## Decisions to make
 | # | Decision | Options | Criterion | Default and threshold | Not when |
 |---|---|---|---|---|---|
