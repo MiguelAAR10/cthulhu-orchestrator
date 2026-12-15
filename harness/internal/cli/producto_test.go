@@ -101,3 +101,108 @@ func TestProducto(t *testing.T) {
 		}
 	}
 }
+
+func TestProductoRetomar(t *testing.T) {
+	t.Setenv("ORQ_NOMBRE", "orq2")
+	t.Setenv("ORQ_ROL", "")
+	t.Setenv("ORQ_STATE", t.TempDir())
+	repo := t.TempDir()
+	t.Chdir(repo)
+	gitT(t, ".", "init", "-q")
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func() {
+		gitT(t, ".", "add", ".")
+		gitT(t, ".", "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "cambio")
+	}
+	write("README.md", "Ventas")
+	write("sales.go", "package sales")
+	commit()
+	request := func(input string, want int, args ...string) string {
+		t.Helper()
+		var out, errs bytes.Buffer
+		rc := Run(append([]string{"producto"}, args...), strings.NewReader(input), &out, &errs)
+		if rc != want || (want != 0 && out.Len() != 0) {
+			t.Fatalf("%v, status %d, %s %s", args, rc, errs.String(), out.String())
+		}
+		return out.String()
+	}
+	inv, err := productReport(nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := fmt.Sprintf(`{"schema":1,"project":%q,"revision":%q,"claims":[
+{"id":"seller","kind":"actor","state":"documented","text":"Sales desk","sources":[{"path":"README.md","kind":"doc","line":1}]},
+{"id":"check","kind":"recommendation","state":"hypothesis","text":"Check transfer","sources":[{"path":"README.md","kind":"doc","line":1}],"related":["sales"]},
+{"id":"sales","kind":"component","state":"unknown","text":"Unconfirmed","sources":[{"path":"sales.go","kind":"code","line":1}]}
+]}`, inv.Project, inv.Revision)
+	request(model, 0, "--modelo", "-", "--guardar")
+	request(model, 2, "--modelo", "-", "--retomar")
+	request("", 2, "--guardar")
+	if out := request("", 0, "--retomar"); !strings.Contains(out, "Check transfer") || !strings.Contains(out, `"status":"reviewed"`) {
+		t.Fatal(out)
+	}
+	if out := request("", 0); strings.Contains(out, "Sales desk") {
+		t.Fatal("implicit replay")
+	}
+	clone := filepath.Join(t.TempDir(), "copy")
+	gitT(t, ".", "clone", "-q", repo, clone)
+	t.Chdir(clone)
+	if out := request("", 0, "--retomar"); strings.Contains(out, "Sales desk") {
+		t.Fatal("foreign replay")
+	}
+	t.Chdir(repo)
+	write("other.md", "new")
+	commit()
+	if out := request("", 0, "--retomar"); !strings.Contains(out, "Check transfer") {
+		t.Fatal(out)
+	}
+	write("sales.go", "package transfers")
+	commit()
+	if out := request("", 0, "--retomar"); !strings.Contains(out, "Sales desk") || !strings.Contains(out, `"pending":["check","sales"]`) || strings.Contains(out, "Check transfer") || strings.Contains(out, "Unconfirmed") {
+		t.Fatal(out)
+	}
+	request(model, 2, "--modelo", "-", "--guardar")
+
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "notes"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(dir, "README.md"), "---\nid: demo\ntype: project\n---")
+	metadata := "---\nid: demo-policy\nstatus: adopted\nevidence_level: owner-direction\ntitle: Transfer\nsource: Owner\ncaptured: 2020-01-01\nstale_after: 2099-01-01\ntags: [sales]\n---\n"
+	path := filepath.Join(dir, "notes", "policy.md")
+	write(path, metadata+"PRIVATE")
+	if err := configureBrain([]string{dir, "demo"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	var topic struct {
+		Digest string `json:"brain_digest"`
+	}
+	out := request("", 0, "--retomar", "--topic", "sales")
+	if err := json.Unmarshal([]byte(out), &topic); err != nil || len(topic.Digest) != 64 || strings.Contains(out, "PRIVATE") {
+		t.Fatal(out)
+	}
+	model = strings.Replace(model, inv.Revision, gitT(t, ".", "rev-parse", "HEAD"), 1)
+	model = strings.Replace(model, "Sales desk", "With knowledge", 1)
+	save := []string{"--guardar", "--modelo", "-", "--topic", "sales", "--contexto", topic.Digest}
+	request(model, 0, save...)
+	if out := request("", 0, "--retomar", "--topic", "sales"); !strings.Contains(out, "With knowledge") {
+		t.Fatal(out)
+	}
+	write(path, metadata+"DIFFERENT")
+	request(model, 2, save...)
+	if out := request("", 0, "--retomar", "--topic", "sales"); !strings.Contains(out, `"status":"partial"`) || strings.Contains(out, "With knowledge") || strings.Contains(out, "DIFFERENT") {
+		t.Fatal(out)
+	}
+	if err := configureBrain([]string{"off"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	request("", 2, "--retomar", "--topic", "sales")
+	if out := request("", 0, "--retomar"); strings.Contains(out, "With knowledge") || !strings.Contains(out, "Sales desk") {
+		t.Fatal(out)
+	}
+}

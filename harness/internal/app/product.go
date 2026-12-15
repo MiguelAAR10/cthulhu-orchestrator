@@ -41,9 +41,14 @@ type ProductSource struct {
 
 type ProductReport struct {
 	ProductModel
-	Status  string          `json:"status"`
-	Sources []ProductSource `json:"sources"`
-	Brain   []string        `json:"brain"`
+	Status       string          `json:"status"`
+	Sources      []ProductSource `json:"sources"`
+	Brain        []string        `json:"brain"`
+	BrainDigest  string          `json:"brain_digest,omitempty"`
+	BrainContext string          `json:"brain_context,omitempty"`
+	Previous     string          `json:"previous,omitempty"`
+	Pending      []string        `json:"pending,omitempty"`
+	blobs        map[string]string
 }
 
 var productID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
@@ -98,6 +103,7 @@ func ReadProduct(model *ProductModel) (ProductReport, error) {
 		report.Sources = append(report.Sources, ProductSource{sha, "history", 1})
 		blobs[sha] = "history"
 	}
+	report.blobs = blobs
 	if model != nil {
 		if err := checkClaims(ctx, model.Claims, blobs); err != nil {
 			return report, err
@@ -147,7 +153,7 @@ func checkClaims(ctx context.Context, claims []ProductClaim, blobs map[string]st
 	lines := map[string]int{}
 	for i, c := range claims {
 		if strings.TrimSpace(c.Text) == "" || len(c.Text) > 1024 || strings.IndexFunc(c.Text, unicode.IsControl) >= 0 ||
-			!slices.Contains([]string{"actor", "process", "capability", "rule", "decision", "conflict", "recommendation"}, c.Kind) ||
+			!slices.Contains([]string{"actor", "process", "capability", "component", "rule", "decision", "conflict", "recommendation"}, c.Kind) ||
 			!slices.Contains([]string{"implemented", "documented", "hypothesis", "unknown", "conflicting"}, c.State) ||
 			len(c.Sources) == 0 || len(c.Sources) > 8 || len(c.Related) > 12 {
 			return fmt.Errorf("afirmación inválida %s", c.ID)
@@ -206,3 +212,75 @@ func checkClaims(ctx context.Context, claims []ProductClaim, blobs map[string]st
 	}
 	return nil
 }
+
+// ProductSnapshot is a private reading aid, not evidence for accepting work.
+// Save only the identities of cited sources, never the inventory or file bodies.
+type ProductSnapshot struct {
+	Model       ProductModel
+	BrainDigest string
+	Cited       map[string]string
+}
+
+func (r ProductReport) Snapshot() ProductSnapshot {
+	s := ProductSnapshot{Model: r.ProductModel, BrainDigest: r.BrainDigest, Cited: map[string]string{}}
+	for _, c := range r.Claims {
+		for _, ref := range c.Sources {
+			s.Cited[ref.Path] = r.blobs[ref.Path]
+		}
+	}
+	return s
+}
+
+// Resume drops changed claims and any claim depending on them. A topic
+// applies to the entire reading. New files may still add contrary evidence.
+func (r *ProductReport) Resume(s ProductSnapshot) error {
+	m := s.Model
+	if m.Schema != r.Schema || m.Project != r.Project || len(m.Claims) < 1 || len(m.Claims) > 64 || !revisionID.MatchString(m.Revision) {
+		return fmt.Errorf("mapa guardado incompatible")
+	}
+	stale := map[string]bool{}
+	for _, c := range m.Claims {
+		if s.BrainDigest != r.BrainDigest {
+			stale[c.ID] = true
+		}
+		for _, ref := range c.Sources {
+			if s.Cited[ref.Path] == "" || r.blobs[ref.Path] != s.Cited[ref.Path] {
+				stale[c.ID] = true
+			}
+		}
+	}
+	for {
+		before := len(stale)
+		for _, c := range m.Claims {
+			for _, id := range c.Related {
+				if stale[id] {
+					stale[c.ID] = true
+				}
+			}
+		}
+		if len(stale) == before {
+			break
+		}
+	}
+	r.Previous = m.Revision
+	r.Status = "reviewed"
+	for _, c := range m.Claims {
+		if stale[c.ID] {
+			r.Status = "partial"
+			r.Pending = append(r.Pending, c.ID)
+		} else {
+			r.Claims = append(r.Claims, c)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), gitx.Limite)
+	defer cancel()
+	if err := checkClaims(ctx, r.Claims, r.blobs); err != nil {
+		return err
+	}
+	if head, err := WorkflowHead(); err != nil || head != r.Revision {
+		return fmt.Errorf("cambió HEAD al recuperar el mapa")
+	}
+	return nil
+}
+
+var revisionID = regexp.MustCompile("^[a-f0-9]{40}([a-f0-9]{24})?$")

@@ -2,7 +2,23 @@
 
 En la raíz de un proyecto con al menos un commit, ejecuta `orq2 producto`. La salida `inventory` identifica el proyecto local y la revisión. Muestra hasta veinte rutas por categoría y diez commits recientes. La línea 1 es un punto de entrada. Se omiten archivos ocultos, enlaces, dependencias en vendor y node_modules y extensiones no reconocidas. Los nombres de archivo orientan la búsqueda. Los cambios sin confirmar están fuera del análisis.
 
-Para pedir la interpretación, usa `/cthulhu Retomo este producto. Reconstruye el mapa de una solicitud de atención. Contrasta las promesas posibles y dime qué comprobar primero.` El lector examina el contenido pertinente. Go comprueba las referencias de su respuesta. El modo Learning trabaja en memoria. Si ya conservas una interpretación privada, usa `orq2 producto --modelo /ruta/privada/mapa.json`. Para leerla desde la entrada estándar usa `--modelo -`.
+Para pedir la interpretación en lenguaje natural, usa `/cthulhu Retomo este producto. Reconstruye el mapa de una solicitud de atención. Contrasta las promesas posibles y dime qué comprobar primero.` El lector examina el contenido pertinente. Go comprueba las referencias de su respuesta. El modo Learning trabaja en memoria. Si ya conservas una interpretación privada, usa `orq2 producto --modelo /ruta/privada/mapa.json`. Para leerla desde la entrada estándar usa `--modelo -`.
+
+## Continuar en otra sesión
+
+El agente prepara el mapa y devuelve un resumen en lenguaje cotidiano. La persona puede pedir «Guarda esta lectura en privado para la próxima sesión». Solo con ese permiso, fuera del modo de consulta, el agente envía el modelo completo a `orq2 producto --modelo - --guardar`. La operación reemplaza la lectura anterior de ese ámbito. Crea un identificador local en el directorio común de Git si falta y guarda el mapa con permisos 0600 en el estado local de orq2, bajo `producto/`. Los worktrees comparten esa identidad. Una clonación nueva empieza sin mapa. Guardar sin Brain deja Brain desactivado si ya lo estaba.
+
+Al pedir «Retomo este producto, ¿qué problema conviene resolver primero?», el agente consulta `orq2 producto --retomar` y distingue tres resultados.
+
+| Estado | Qué puede aprovechar |
+|---|---|
+| `inventory` | Falta una lectura guardada. Comenzar por un proceso y sus fuentes. |
+| `reviewed` | Las citas siguen disponibles en Git. Si hay una revisión `previous`, comparar también los cambios posteriores que puedan contradecir el análisis. |
+| `partial` | Solo se muestran las afirmaciones con fuentes conservadas. Revisar los identificadores `pending` antes de reutilizarlos. |
+
+Cada archivo citado se compara por identidad del objeto de Git. Una modificación, una eliminación o una referencia histórica fuera del inventario deja pendiente la afirmación y las que dependen de ella mediante `related`. Nuevos archivos sin citar y cambios locales requieren inspección del agente. La comprobación de citas no puede inferir todas las dependencias semánticas.
+
+Los temas de Brain tienen lecturas privadas separadas. Con permiso y vínculo previos, el agente consulta `orq2 producto --retomar --topic TAG`, revisa las fichas pertinentes y conserva el valor `brain_digest`. Para guardar utiliza `orq2 producto --modelo - --guardar --topic TAG --contexto SHA`, donde SHA es esa huella. Una selección distinta impide atribuir el análisis a las fuentes nuevas. Si las fichas seleccionadas cambian después de guardar, la lectura completa de ese tema queda pendiente aunque Git siga igual. Sin tema solo se consulta la lectura local. Un archivo externo con `--modelo` se comprueba por citas en Git, sin acreditar su relación previa con Brain.
 
 ## Contrato del lector
 
@@ -20,9 +36,9 @@ Copia `schema`, `project` y `revision` del inventario y aporta `claims`. Ejemplo
 }
 ```
 
-- Describe un recorrido con `actor`, `process`, `capability`, `rule`, `decision`, `conflict` y `recommendation` según proceda. Relaciona cada paso con otros por su ID local, de hasta 48 caracteres alfanuméricos en minúsculas, guion o guion bajo. El primer carácter debe ser alfanumérico.
+- Describe un recorrido con `actor`, `process`, `capability`, `component` para arquitectura, `rule`, `decision`, `conflict` y `recommendation` según proceda. Relaciona cada paso con otros por su ID local, de hasta 48 caracteres alfanuméricos en minúsculas, guion o guion bajo. El primer carácter debe ser alfanumérico.
 - `documented` exige una fuente `doc`. `implemented` requiere `code` y `test`. Reserva `unknown` para lo que falta comprobar, `hypothesis` para hipótesis y `conflicting` para un conflicto con dos citas distintas. Una recomendación siempre es hipótesis vinculada con al menos otra afirmación. Incluye el resultado que cambiaría tu recomendación.
 - Cita rutas relativas y líneas desde 1 del commit indicado. Para `history` usa como ruta uno de los SHA completos del inventario y línea 1. Las citas se leen desde Git. Se aceptan de 1 a 64 afirmaciones, hasta 8 fuentes y 12 relaciones por afirmación, 64 archivos distintos, 1024 bytes por texto y 256 KiB de JSON. El listado de Git y cada archivo tienen un máximo de 4 MiB por lectura.
-- Con una vinculación previa y permiso explícito, `--topic TAG` añade hasta tres referencias vigentes de Brain. Solo se comparten rutas relativas. Si la selección falla, vuelve a consultar localmente sin ese parámetro y explica el límite.
+- Con una vinculación previa y permiso explícito, `--topic TAG` añade hasta tres referencias vigentes de Brain. La salida incluye rutas relativas, metadatos, las huellas y cualquier campo `context` explícitamente compartible. El cuerpo privado queda fuera de la respuesta. Ninguna ficha concede permisos. Si la selección falla, vuelve a consultar localmente sin ese parámetro y explica el límite.
 
-**Alcance de reviewed.** El lector aportó la interpretación y Go comprobó que las referencias existen en la revisión indicada. La fidelidad del texto requiere revisión independiente. Ni el código ni una prueba escrita acreditan por sí mismos ejecución, aceptación, despliegue o autorización. Si cambia la revisión, vuelve a contrastar las fuentes antes de crear otro mapa.
+**Alcance de reviewed.** El lector aportó la interpretación y Go comprobó que las referencias existen en la revisión indicada. La fidelidad del texto requiere revisión independiente. Ni el código ni una prueba escrita acreditan por sí mismos ejecución, aceptación, despliegue o autorización. Antes de actualizar una lectura, revisar qué cambió desde su revisión anterior.
