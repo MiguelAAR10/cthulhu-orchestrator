@@ -232,6 +232,68 @@ func RevisionBody(texto string) string {
 	return strings.Join(keep, "\n")
 }
 
+var (
+	businessEvidenceToken = regexp.MustCompile(`(^|[^\p{L}\p{Nd}])Business-Evidence($|[^\p{L}\p{Nd}])`)
+	businessEvidenceID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+)
+
+// BusinessEvidence reads the literal critical obligation in the approved body.
+func BusinessEvidence(texto string) (string, error) {
+	var id, fence string
+	inAcceptance, inComment := false, false
+	for i, line := range lineas(RevisionBody(texto)) {
+		if m := cerca.FindStringSubmatchIndex(line); !inComment && m != nil {
+			start := m[2]
+			tail := strings.TrimLeft(line[start:], line[start:start+1])
+			marker := line[start : len(line)-len(tail)]
+			if fence == "" {
+				fence = marker
+			} else if strings.HasPrefix(marker, fence) && strings.TrimSpace(tail) == "" {
+				fence = ""
+			}
+			continue
+		}
+		if fence != "" {
+			continue
+		}
+		var visible string
+		visible, inComment = businessEvidenceLine(line, inComment)
+		if h2.MatchString(visible) {
+			inAcceptance = line == "## Acceptance criterion"
+		}
+		if !businessEvidenceToken.MatchString(visible) {
+			continue
+		}
+		value, _ := strings.CutPrefix(line, "Business-Evidence: ")
+		if !inAcceptance || id != "" || !businessEvidenceID.MatchString(value) || businessEvidenceToken.MatchString(value) {
+			return "", fmt.Errorf("line %d: expected exactly one Business-Evidence: <ID> under ## Acceptance criterion", i+1)
+		}
+		id = value
+	}
+	return id, nil
+}
+
+// Leave a boundary where a comment occurs so that its removal cannot form a token.
+func businessEvidenceLine(line string, inComment bool) (string, bool) {
+	var visible strings.Builder
+	for {
+		if inComment {
+			_, tail, closed := strings.Cut(line, "-->")
+			if !closed {
+				return visible.String(), true
+			}
+			line = tail
+		}
+		head, tail, opened := strings.Cut(line, "<!--")
+		if !opened {
+			return visible.String() + head, false
+		}
+		visible.WriteString(head)
+		visible.WriteByte(' ')
+		line, inComment = tail, true
+	}
+}
+
 // partirStatus splits the raw ticket (comments kept) into the lines the revision covers and the lines
 // of its approval block, headings included.
 func partirStatus(texto string) (fuera, status []string) {

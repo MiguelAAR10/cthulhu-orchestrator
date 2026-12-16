@@ -78,6 +78,20 @@ func TestSkillCthulhuPlantillaIgual(t *testing.T) {
 	}
 }
 
+func TestSkillCthulhuBusinessEvidenceGuidance(t *testing.T) {
+	template := leerFuente(t, "../../../templates/ticket.md")
+	ceremony := leerFuente(t, "../../../skills/cthulhu/ceremonies.md")
+	const guidance = "<For a critical rule, write exactly `Business-Evidence: FR1` on its own line in a two-digit ticket. Use the ID from the trusted business.json. Omit this line otherwise. The verifying agent judges sufficiency and objects if needed.>"
+	want := "## Acceptance criterion\n<Given real data, when an action, then an observable result>\n" + guidance + "\n"
+	if !strings.Contains(template, want) || !strings.Contains(ceremony, want) || !strings.Contains(ceremony, template) {
+		t.Errorf("need one line of declaration guidance under Given/When/Then in both identical layouts")
+	}
+	const verifier = "For a critical rule, use the declaration in the ticket layout. The verifying agent chooses checks, judges whether the evidence is sufficient, and objects even with green CI when it falls short."
+	if !strings.Contains(ceremony, verifier) {
+		t.Error("ceremony must tell the verifying agent to choose checks, judge sufficiency, and object even with green CI")
+	}
+}
+
 // S1e: the ticket is written in the Owner's language, split by section, read from the config before
 // writing; never "The ticket: English", never two translations of one sentence.
 func TestSkillCthulhuIdioma(t *testing.T) {

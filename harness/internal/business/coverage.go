@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -45,6 +46,24 @@ func contract(data []byte) ([]row, []string, error) {
 		}
 	}
 	return cases, ids, nil
+}
+
+// DeclaresObligation checks an exact ID after validating the contract's expectations.
+func DeclaresObligation(data []byte, id string) (bool, error) {
+	cases, ids, err := contract(data)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range cases {
+		expected, err := actionList(c["expected"])
+		if err == nil {
+			_, _, err = checkEvidence(expected, c, nil)
+		}
+		if err != nil {
+			return false, fmt.Errorf("%s: %w", c["id"], err)
+		}
+	}
+	return slices.Contains(ids, id), nil
 }
 
 // Failure dominates missing evidence, and a single passing example cannot

@@ -34,9 +34,10 @@ const (
 )
 
 type DeliverResult struct {
-	State         DeliverState
-	Guard, Reason string
-	Waiting       []string
+	State                  DeliverState
+	Guard, Reason          string
+	Waiting                []string
+	NoCriticalRuleDeclared bool
 }
 
 type delivery struct {
@@ -48,6 +49,7 @@ type delivery struct {
 	pr                                     int
 	receipt                                []byte
 	reviewHash                             string
+	businessID                             string
 }
 
 type deliveryGuard struct {
@@ -135,9 +137,11 @@ func (d *delivery) run() DeliverResult {
 		return *result
 	}
 	if !d.Merge {
-		return DeliverResult{State: DeliverReady}
+		return DeliverResult{State: DeliverReady, NoCriticalRuleDeclared: d.businessID == ""}
 	}
-	return d.merge()
+	result := d.merge()
+	result.NoCriticalRuleDeclared = result.State == DeliverIntegrated && d.businessID == ""
+	return result
 }
 
 func (d *delivery) checkout() (string, *deliveryGuard) {

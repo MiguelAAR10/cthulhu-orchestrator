@@ -1,13 +1,254 @@
 package cli
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"orq/internal/ticket"
 )
+
+const acceptanceHeading = "## Acceptance criterion"
+const noBusinessDeclaration = "business evidence: no critical rule declared\n"
+
+func approveBusinessTicket(raw string) string {
+	const approval = "Approved revision: "
+	before, after, _ := strings.Cut(raw, approval)
+	_, rest, _ := strings.Cut(after, "\n")
+	return before + approval + ticket.Revision(raw) + "\n" + rest
+}
+
+func declareFR1(raw string) string {
+	return approveBusinessTicket(strings.Replace(raw, acceptanceHeading, acceptanceHeading+"\nBusiness-Evidence: FR1", 1))
+}
+
+func TestDeliverTicketBusinessEvidenceSyntax(t *testing.T) {
+	const line = "Business-Evidence: FR1"
+	for _, tc := range []struct {
+		name, before, after, bad string
+	}{
+		{"before first H2", "## Type and value", line + "\n\n## Type and value", line},
+		{"wrong section", "## Functional requirements\n", "## Functional requirements\n" + line + "\n", line},
+		{"unknown H2", "## Ceremony", "## Unknown\n" + line + "\n\n## Ceremony", line},
+		{"heading alias", acceptanceHeading, "## Acceptance criteria\n" + line, line},
+		{"bullet", acceptanceHeading, acceptanceHeading + "\n- " + line, "- " + line},
+		{"bold", acceptanceHeading, acceptanceHeading + "\n**Business-Evidence**: FR1", "**Business-Evidence**: FR1"},
+		{"underscores", acceptanceHeading, acceptanceHeading + "\n__Business-Evidence__: FR1", "__Business-Evidence__: FR1"},
+		{"indented", acceptanceHeading, acceptanceHeading + "\n " + line, " " + line},
+		{"two IDs", acceptanceHeading, acceptanceHeading + "\n" + line + " FR2", line + " FR2"},
+		{"empty", acceptanceHeading, acceptanceHeading + "\nBusiness-Evidence:", "Business-Evidence:"},
+		{"invalid ID", acceptanceHeading, acceptanceHeading + "\nBusiness-Evidence: _FR1", "Business-Evidence: _FR1"},
+		{"tab separator", acceptanceHeading, acceptanceHeading + "\nBusiness-Evidence:\tFR1", "Business-Evidence:\tFR1"},
+		{"double space", acceptanceHeading, acceptanceHeading + "\nBusiness-Evidence:  FR1", "Business-Evidence:  FR1"},
+		{"repeat literal", acceptanceHeading, acceptanceHeading + "\n" + line + "\nBusiness-Evidence: FR2", "Business-Evidence: FR2"},
+		{"repeat in prose", acceptanceHeading, acceptanceHeading + "\n" + line + "\nSee (Business-Evidence).", "See (Business-Evidence)."},
+		{"repeat as ID", acceptanceHeading, acceptanceHeading + "\nBusiness-Evidence: Business-Evidence", "Business-Evidence: Business-Evidence"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var want string
+			f := deliveryWithCases(t, deliveryChange, func(raw string) string {
+				raw = strings.Replace(raw, tc.before, tc.after, 1)
+				before, _, ok := strings.Cut(ticket.RevisionBody(raw), "\n"+tc.bad+"\n")
+				if !ok {
+					t.Fatalf("missing malformed declaration %q", tc.bad)
+				}
+				want = fmt.Sprintf("refused ticket-not-ready: line %d: expected exactly one Business-Evidence: <ID> under ## Acceptance criterion", strings.Count(before, "\n")+2)
+				return approveBusinessTicket(raw)
+			}, "")
+			f.ready()
+			f.assertRejectedBeforePublish(want)
+		})
+	}
+	for _, tc := range []struct{ name, text string }{
+		{"unrelated prose", "FR1 mentions business-evidence and Business-Evidences; ñBusiness-Evidence1 is a word."},
+		{"backtick fence", "````text\n" + line + "\n```\n~~~\n" + line + "\n`````"},
+		{"tilde fence", "~~~~~text\n" + line + "\n~~~~\n```\n" + line + "\n~~~~~"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := deliveryWithCases(t, deliveryChange, func(raw string) string {
+				return approveBusinessTicket(strings.Replace(raw, acceptanceHeading, acceptanceHeading+"\n"+tc.text, 1))
+			}, "")
+			f.ready()
+			f.call(0, "ready "+f.sha)
+		})
+	}
+	t.Run("HTML comment is rejected by existing admission", func(t *testing.T) {
+		f := deliveryWithCases(t, deliveryChange, func(raw string) string {
+			return approveBusinessTicket(strings.Replace(raw, acceptanceHeading, acceptanceHeading+"\n<!-- "+line+" -->", 1))
+		}, "")
+		f.ready()
+		f.assertRejectedBeforePublish("refused ticket-not-ready: ticket on origin/main is not approved at this revision")
+	})
+}
+
+func (f *deliveryFixture) assertRejectedBeforePublish(want string) {
+	f.t.Helper()
+	f.t.Setenv("GH_NOOP", "1")
+	f.expectDelivery(1, want)
+	f.expectDelivery(1, want, "--merge")
+	if refs := gitT(f.t, f.root, "ls-remote", "--heads", "origin", deliveryBranch); refs != "" {
+		f.t.Errorf("candidate published before admission: %s", refs)
+	}
+	if creates := f.calls("pr create "); creates != 0 {
+		f.t.Errorf("pr create calls = %d, want 0", creates)
+	}
+	f.assertBaseIntact()
+}
+
+func (f *deliveryFixture) expectDelivery(code int, want string, args ...string) {
+	f.t.Helper()
+	out, errs, got := run(f.t, append(append([]string{}, f.args...), args...)...)
+	line := out
+	if code != 0 {
+		line = errs
+	}
+	if got != code || line != want+"\n" {
+		f.t.Errorf("exit %d, want %d, terminal line %q; stdout=%q stderr=%q", got, code, want, out, errs)
+	}
+}
+
+func (f *deliveryFixture) assertBaseIntact() {
+	f.t.Helper()
+	tip := gitT(f.t, f.remote, "rev-parse", "refs/heads/main")
+	merges := f.calls("pr merge ")
+	if tip != f.base || merges != 0 {
+		f.t.Errorf("base=%s want=%s; pr merge calls=%d, want 0", tip, f.base, merges)
+		return
+	}
+	f.t.Logf("base intact (%s); pr merge calls=0", tip)
+}
+
+func (f *deliveryFixture) assertBusinessBlock(want string) {
+	f.t.Helper()
+	f.t.Setenv("GH_NOOP", "1")
+	f.expectDelivery(0, "published "+f.sha+" · waiting: "+want)
+	f.expectDelivery(1, "refused "+want, "--merge")
+	f.assertBaseIntact()
+}
+
+func TestDeliverRequiresTicketBusinessEvidence(t *testing.T) {
+	const contractPath = "docs/deliveries/01/business.json"
+	const verifierPath = "docs/deliveries/01/business.sh"
+	for _, tc := range []struct {
+		name, cases, want string
+	}{
+		{"missing contract", "", "business-contract-missing: FR1: missing " + contractPath + " on the trusted base"},
+		{"invalid JSON", "{", "business-invalid: FR1: invalid " + contractPath + " on the trusted base"},
+		{"invalid expected action", strings.Replace(originCases, "[]", "[{}]", 1), "business-invalid: FR1: invalid " + contractPath + " on the trusted base"},
+		{"invalid expected evidence", strings.Replace(originCases, "\"expected\"", "\"evidencia_esperada\":{},\"expected\"", 1), "business-invalid: FR1: invalid " + contractPath + " on the trusted base"},
+		{"different ID", strings.ReplaceAll(originCases, "FR1", "FR2"), "business-obligation-uncovered: FR1: " + contractPath + " does not declare this obligation"},
+		{"different ID case", strings.ReplaceAll(originCases, "FR1", "fr1"), "business-obligation-uncovered: FR1: " + contractPath + " does not declare this obligation"},
+		{"legacy array", `[{"id":"FR1","expected":[]}]`, "business-obligation-uncovered: FR1: " + contractPath + " does not declare this obligation"},
+		{"missing record", originCases, "business-missing: FR1: expected business record for this commit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := deliveryWithCases(t, deliveryChange, declareFR1, tc.cases)
+			f.ready()
+			f.assertBusinessBlock(tc.want)
+		})
+	}
+	t.Run("unreadable contract blob", func(t *testing.T) {
+		f := deliveryWithCases(t, deliveryChange, declareFR1, originCases)
+		f.ready()
+		blob := gitT(t, f.root, "rev-parse", f.base+":"+contractPath)
+		shim := filepath.Join(f.dir, "bin/git")
+		f.write(shim, `#!/bin/sh
+case "$*" in
+  *" cat-file blob $DELIVERY_UNREADABLE_BLOB") echo "test: denied contract blob" >&2; exit 1;;
+esac
+PATH="$DELIVERY_ORIGINAL_PATH" exec git "$@"
+`)
+		if err := os.Chmod(shim, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("DELIVERY_UNREADABLE_BLOB", blob)
+		t.Setenv("DELIVERY_ORIGINAL_PATH", strings.SplitN(os.Getenv("PATH"), ":", 2)[1])
+		f.assertBusinessBlock("business-invalid: FR1: cannot read " + contractPath + " on the trusted base")
+	})
+	t.Run("missing verifier", func(t *testing.T) {
+		f := deliveryWithObservation(t, deliveryChange, declareFR1, originCases, "change\n", "")
+		f.ready()
+		f.assertBusinessBlock("business-contract-missing: FR1: missing " + verifierPath + " on the trusted base")
+	})
+	t.Run("three-digit ticket", func(t *testing.T) {
+		f := deliveryWithNumber(t, "123", deliveryChange, declareFR1, "", "change\n", "")
+		f.ready()
+		f.assertBusinessBlock("business-unverified: FR1: tickets/123-mission-control-tui.md requires a two-digit ticket number for supervised capture")
+	})
+	for _, tc := range []struct{ name, want string }{
+		{"corrupt record", "business-invalid: FR1: invalid business cases or record"},
+		{"another SHA", "business-stale: FR1: business evidence names a different candidate, ticket revision or case digest"},
+		{"another revision", "business-stale: FR1: business evidence names a different candidate, ticket revision or case digest"},
+		{"valid external record", "business-unverified: FR1: expected a supervised business exam for this ticket and candidate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := deliveryWithCases(t, deliveryChange, declareFR1, originCases)
+			f.ready()
+			record := map[string]string{
+				"sha": f.sha, "revision": f.revision, "origin": "externa",
+				"cases_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(originCases))), "results_json": originResults,
+			}
+			switch tc.name {
+			case "another SHA":
+				record["sha"] = f.base
+			case "another revision":
+				record["revision"] = strings.Repeat("0", 64)
+			}
+			raw, err := json.Marshal(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "corrupt record" {
+				raw = raw[:1]
+			}
+			f.write(f.evidenceFile("business", ".json"), string(raw))
+			f.assertBusinessBlock(tc.want)
+		})
+	}
+	t.Run("candidate adds contract", func(t *testing.T) {
+		f := deliveryWithCases(t, contractPath, declareFR1, "")
+		f.ready()
+		f.assertRejectedBeforePublish("refused protected-path: " + contractPath)
+	})
+}
+
+func TestDeliverBusinessDeclarationAbsent(t *testing.T) {
+	t.Run("ready and integration", func(t *testing.T) {
+		f := deliveryWithCases(t, deliveryChange, nil, "")
+		f.ready()
+		f.expectHistoricalBusinessNotice("ready " + f.sha)
+		var combined bytes.Buffer
+		code := Run(f.args, nil, &combined, &combined)
+		if want := noBusinessDeclaration + "ready " + f.sha + "\n"; code != 0 || combined.String() != want {
+			t.Errorf("exit %d, combined output=%q, want %q", code, combined.String(), want)
+		}
+		f.expectHistoricalBusinessNotice("integrated "+f.sha, "--merge")
+		out, errs, code := run(t, append(append([]string{}, f.args...), "--merge")...)
+		if code != 0 || out != "integrated "+f.sha+" · already integrated\n" || errs != "" {
+			t.Errorf("early reconciliation: exit %d stdout=%q stderr=%q", code, out, errs)
+		}
+	})
+	t.Run("historical contract still blocks", func(t *testing.T) {
+		f := deliveryWithCases(t, deliveryChange, nil, `[{"id":"C1","expected":[]}]`)
+		f.ready()
+		f.expectHistoricalBusinessNotice("published " + f.sha + " · waiting: business-missing")
+		f.expectDelivery(1, "refused business-missing: expected business record for this commit", "--merge")
+		f.assertBaseIntact()
+	})
+}
+
+func (f *deliveryFixture) expectHistoricalBusinessNotice(terminal string, args ...string) {
+	f.t.Helper()
+	out, errs, code := run(f.t, append(append([]string{}, f.args...), args...)...)
+	if code != 0 || out != terminal+"\n" || errs != noBusinessDeclaration {
+		f.t.Errorf("exit %d stdout=%q stderr=%q, want stdout=%q stderr=%q", code, out, errs, terminal+"\n", noBusinessDeclaration)
+	}
+}
 
 func TestDeliverRejectsUncoveredObligation(t *testing.T) {
 	const cases = `{"obligaciones":["FR1","FR2"],"casos":[{"id":"confirm","obligacion":"FR1","expected":[{"tipo":"confirmar"}]}]}`

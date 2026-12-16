@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"orq/internal/business"
 )
 
 const originCases = `{"obligaciones":["FR1"],"casos":[{"id":"C1","obligacion":"FR1","expected":[]}]}`
@@ -71,6 +73,7 @@ func TestBusinessUntrustedRecord(t *testing.T) {
 	if f.calls("pr merge ") != 0 {
 		t.Fatal("merged untrusted results")
 	}
+	f.assertBaseIntact()
 }
 
 func TestBusinessSupervised(t *testing.T) {
@@ -86,7 +89,7 @@ IFS= read -r stock < ` + deliveryChange + `
 case "$stock" in available|missing) ;; *) exit 2 ;; esac
 printf '[{"id":"C1","estado":"completo","acciones":[{"tipo":"consulta","stock":"%s"}]}]\n' "$stock"
 `
-	f := deliveryWithObservation(t, deliveryChange, nil, cases, value+"\n", verifier)
+	f := deliveryWithObservation(t, deliveryChange, declareFR1, cases, value+"\n", verifier)
 	f.ready()
 	t.Setenv("ORQ_ROOT", f.root)
 	t.Setenv("CTHULHU_ESTADO", filepath.Join(f.dir, "life"))
@@ -117,12 +120,10 @@ printf '[{"id":"C1","estado":"completo","acciones":[{"tipo":"consulta","stock":"
 	drive(0, "supervised business capture")
 	drive(0, "historical")
 	if value == "missing" {
-		f.call(1, "refused business-failed:", "--merge")
-		if f.calls("pr merge ") != 0 {
-			t.Fatal("merged failed business check")
-		}
+		f.assertBusinessBlock("business-failed: FR1: see business-report-" + f.sha[:8] + ".json")
 	} else {
-		f.call(0, "ready "+f.sha)
+		f.expectDelivery(0, "ready "+f.sha)
+		assertCreditedBusinessReport(t, f)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -173,8 +174,28 @@ printf '[{"id":"C1","estado":"completo","acciones":[{"tipo":"consulta","stock":"
 	f.write(journal, "")
 	replay(2)
 	t.Chdir(f.root)
-	f.call(1, "refused business-invalid:", "--merge")
-	if f.calls("pr merge ") != 0 {
-		t.Fatal("unexpected merge")
+	f.assertBusinessBlock("business-invalid: FR1: invalid business cases or record")
+}
+
+func assertCreditedBusinessReport(t *testing.T, f *deliveryFixture) {
+	t.Helper()
+	data, err := os.ReadFile(f.evidenceFile("business-report", ".json"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	var report struct {
+		SHA      string `json:"sha"`
+		Revision string `json:"revision"`
+		business.Report
+	}
+	if err := json.Unmarshal(data, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.SHA != f.sha || report.Revision != f.revision || report.Origin != "supervisada" ||
+		!report.Credited || report.Operation == "" || len(report.Obligaciones) != 1 || len(report.Casos) != 1 ||
+		report.Obligaciones[0].ID != "FR1" || report.Obligaciones[0].Estado != "aprobado" ||
+		report.Casos[0].ID != "C1" || report.Casos[0].Obligacion != "FR1" || report.Casos[0].Estado != "aprobado" {
+		t.Fatalf("unexpected accredited report: %s", data)
+	}
+	t.Logf("accredited supervised report for %s at revision %s, operation %s, FR1 and C1 approved", report.SHA, report.Revision, report.Operation)
 }

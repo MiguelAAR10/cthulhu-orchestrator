@@ -150,6 +150,10 @@ func (d *delivery) checkTicket() *deliveryGuard {
 	if !checked.Listo() {
 		return guard("ticket-not-ready", "ticket on origin/"+d.Base+" is not approved at this revision")
 	}
+	d.businessID, err = ticket.BusinessEvidence(string(raw))
+	if err != nil {
+		return guard("ticket-not-ready", err.Error())
+	}
 	d.fix = checked.Ceremonia == "fix"
 	d.number = ticketNumber.FindString(path.Base(d.Ticket))
 	d.title = ticketTitle(string(raw), d.Ticket)

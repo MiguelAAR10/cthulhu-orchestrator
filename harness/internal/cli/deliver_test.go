@@ -40,7 +40,14 @@ func deliveryWithCases(t *testing.T, change string, editTicket func(string) stri
 
 func deliveryWithObservation(t *testing.T, change string, editTicket func(string) string, cases, candidate, verifier string) *deliveryFixture {
 	t.Helper()
+	return deliveryWithNumber(t, "01", change, editTicket, cases, candidate, verifier)
+}
+
+func deliveryWithNumber(t *testing.T, number, change string, editTicket func(string) string, cases, candidate, verifier string) *deliveryFixture {
+	t.Helper()
 	dir := t.TempDir()
+	ticketPath := strings.Replace(deliveryTicket, "01", number, 1)
+	deliveryDir := filepath.Join("docs/deliveries", number)
 	f := &deliveryFixture{
 		t: t, dir: dir, root: filepath.Join(dir, "local"),
 		remote: filepath.Join(dir, "exam/demo.git"), evidence: filepath.Join(dir, "evidence"),
@@ -58,12 +65,14 @@ func deliveryWithObservation(t *testing.T, change string, editTicket func(string
 		contract = editTicket(contract)
 	}
 	f.revision = ticket.Revision(contract)
-	f.write(filepath.Join(f.root, deliveryTicket), contract)
+	f.write(filepath.Join(f.root, ticketPath), contract)
 	f.write(filepath.Join(f.root, ".orq/config.json"), "{\"owner\":\"Miguel\"}\n")
-	f.write(filepath.Join(f.root, "docs/deliveries/01/exam.sha256"), f.examHash+"  exam.sh\n")
+	f.write(filepath.Join(f.root, deliveryDir, "exam.sha256"), f.examHash+"  exam.sh\n")
 	if cases != "" {
-		f.write(filepath.Join(f.root, "docs/deliveries/01/business.json"), cases)
-		f.write(filepath.Join(f.root, "docs/deliveries/01/business.sh"), verifier)
+		f.write(filepath.Join(f.root, deliveryDir, "business.json"), cases)
+		if verifier != "" {
+			f.write(filepath.Join(f.root, deliveryDir, "business.sh"), verifier)
+		}
 	}
 	gitT(t, dir, "init", "-q", "--bare", "-b", "main", f.remote)
 	gitT(t, f.root, "init", "-q", "-b", "main")
@@ -93,7 +102,7 @@ func deliveryWithObservation(t *testing.T, change string, editTicket func(string
 	t.Setenv("DELIVERY_DIR", dir)
 	t.Setenv("DELIVERY_REMOTE", f.remote)
 	t.Chdir(f.root)
-	f.args = []string{"deliver", "--repo", "exam/demo", "--ticket", deliveryTicket,
+	f.args = []string{"deliver", "--repo", "exam/demo", "--ticket", ticketPath,
 		"--branch", deliveryBranch, "--base", "main", "--sha", f.sha,
 		"--receipt", filepath.Join(dir, "receipt.md"), "--brief", filepath.Join(dir, "brief.md"),
 		"--evidence", f.evidence, "--timeout", "1s", "--poll", "1ms"}
