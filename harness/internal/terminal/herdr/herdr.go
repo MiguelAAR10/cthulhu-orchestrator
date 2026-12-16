@@ -155,8 +155,12 @@ func (d *Driver) Arrancar(ctx context.Context, a terminal.Arranque) error {
 
 // Avisar entrega el texto sin esperar: quien envía sigue con su trabajo.
 func (d *Driver) Avisar(ctx context.Context, destino, texto string) error {
-	_, err := d.correr(ctx, LimiteLlamada, "agent", "prompt", destino, texto)
+	_, err := d.avisar(ctx, destino, texto)
 	return err
+}
+
+func (d *Driver) avisar(ctx context.Context, destino, texto string) ([]byte, error) {
+	return d.correr(ctx, LimiteLlamada, "agent", "prompt", destino, texto)
 }
 
 // Estado pregunta por el agente. Solo «no existe» dicho por herdr cuenta como ausente.

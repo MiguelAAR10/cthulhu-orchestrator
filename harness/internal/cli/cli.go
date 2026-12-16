@@ -46,7 +46,7 @@ func uso() string {
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
 		u = strings.Replace(u, "  orq contexto ", "  orq2 contexto --route meeting|learning|research|fix|feature  guía por riesgo y Brain opcional\n  orq contexto ", 1)
 		u = strings.Replace(u, "  orq check ", "  orq2 check --business CASOS RESULTADOS [--record SHA REV] [--simulation]   compara acciones y evidencia por proyecto, emite JSON por ID\n  orq check ", 1)
-		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+"  orq version\n", 1)
+		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoBandeja+"  orq version\n", 1)
 	}
 	return usage
 }
@@ -212,6 +212,12 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 	case "producto":
 		if identidad.EsOrq2() {
 			return runProduct(args[1:], stdin, crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
+	case "bandeja":
+		if identidad.EsOrq2() {
+			return runBandeja(args[1:], crudo, stderr)
 		}
 		fmt.Fprint(stderr, uso())
 		return 1
@@ -603,6 +609,8 @@ func permitidoAWorker(args []string) bool {
 		return len(args) == 2 && !strings.HasPrefix(sub, "-") && !slices.Contains([]string{"eval", "notas", "comparar"}, sub)
 	case "msg":
 		return en("", "send", "leer", "reconciliar")
+	case "bandeja":
+		return true // The bandeja handler guards delegation and returns its structured error.
 	case "mem", "sesion", "config":
 		return en("", "ver")
 	case "vida":

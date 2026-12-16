@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -24,21 +23,12 @@ func brainBindingPath(create bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	marker := filepath.Join(common, "orq2-brain-id")
-	id, err := readBoundedFile(marker, 64)
-	if os.IsNotExist(err) {
-		if !create {
-			return "", nil
-		}
-		id = []byte(rand.Text())
-		if err = orqdir.WriteAtomic(marker, id); err != nil {
-			return "", err
-		}
-	} else if err != nil {
-		return "", err
+	id, err := orqdir.IdentidadLocal(common, create)
+	if os.IsNotExist(err) && !create {
+		return "", nil
 	}
-	if len(id) < 16 || len(id) > 64 {
-		return "", fmt.Errorf("identificador local de Brain inválido")
+	if err != nil {
+		return "", err
 	}
 	key := sha256.Sum256([]byte(common + "\x00" + string(id)))
 	return filepath.Join(state.Dir(), "brain", hex.EncodeToString(key[:])+".json"), nil

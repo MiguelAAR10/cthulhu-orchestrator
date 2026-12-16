@@ -131,6 +131,12 @@ Highest risk first (`CONSTRAINTS.md` §1 and spec §8 when present; else the tic
 
 Before Playwright or any browser run, `orq2 doctor --ram`: free RAM below `recursos.ram_por_agente_gb` plus `recursos.reserva_ram_gb` (`orq config ver`) → wait, or ask the Owner what to close.
 
+## Operational handoff
+
+From the principal checkout in the current Herdr workspace, prepare a brief with the task, restrictions, executor and expected output. Check that a dedicated pane is yours to use and ready. Run `orq2 bandeja delegar --key KEY --brief FILE --output FILE --pane ID` once. Keep the same key to retrieve the receipt. Inspect rejected or uncertain sends before choosing another key. The prompt supplies the worker’s report path and publishing instructions.
+
+Read `orq2 bandeja ver` before dispatch or after a handoff. It shows who needs attention, who remains under observation and which panes have no assignment. Use `--json` for structured reads. Exit 4 means coverage is partial. An interactive result requires a valid report.
+
 ## Ticket layout
 Written by /cthulhu, one answer at a time; the file is the truth, not the conversation. `orq ticket check tickets/NN.md` decides whether it is complete: exit 0 complete, 1 names each missing or empty section, 2 unreadable. Copy the layout below into `tickets/NN.md`, delete the sections the ceremony does not need (one that stays must be filled), and replace every `<placeholder>`; a line that is still a placeholder counts as empty. Keep the `## ` headings exactly as they are. An answer makes no ticket.
 
