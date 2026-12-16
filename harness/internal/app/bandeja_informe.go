@@ -36,7 +36,69 @@ func promptBandeja(r registroBandeja) string {
 	return fmt.Sprintf(`Lee el encargo en %q. Respeta su alcance y deja el trabajo en %q.
 Publica el informe en %q. Escribe primero un archivo temporal en la misma carpeta y publícalo con rename atómico sin reemplazar (mv -nT -- temporal destino).
 Usa este JSON de hasta 4096 bytes: %s
-Cambia result a fallo o pregunta si corresponde. Si calculas el SHA-256 del archivo de trabajo, pon su valor hexadecimal en output_sha256. Si no puedes escribir el informe, da el ID y el resultado explícito en tu respuesta.`, r.Brief, r.Output, r.Report, schema)
+Cambia result a fallo o pregunta si corresponde. Tras una pregunta, deja el informe original y publica el resultado final (terminado o fallo) del mismo modo en %q.
+Si calculas el SHA-256 del archivo de trabajo, pon su valor hexadecimal en output_sha256. Si no puedes escribir el informe, da el ID y el resultado explícito en tu respuesta.`, r.Brief, r.Output, r.Report, schema, r.Report+".final")
+}
+
+func cierreInteractivo(result string) bool { return result == "terminado" || result == "fallo" }
+
+// A final report after a question has its own file so neither publication
+// overwrites the other. A claim can pin each stage in the journal.
+func leerDeclaracion(dir *os.File, r registroBandeja, state seguimientoBandeja) (declaracionBandeja, string) {
+	current := state.declaracion()
+	primary, primaryErr := leerInforme(dir, r)
+	finalPath := r.Report + ".final"
+	continuation := r
+	continuation.Report = finalPath
+	final, finalErr := leerInforme(dir, continuation)
+	if primaryErr != nil && !errors.Is(primaryErr, os.ErrNotExist) ||
+		finalErr != nil && !errors.Is(finalErr, os.ErrNotExist) {
+		return current, "invalido"
+	}
+	if state.question.Origin == "archivo" && primaryErr == nil &&
+		declaracionArchivo(primary, r.Report).huella() != state.question.huella() {
+		return current, "cambio"
+	}
+	if finalErr == nil {
+		if !cierreInteractivo(final.Result) || primary.Result != "pregunta" && state.question.Result == "" ||
+			primary.Result != "" && primary.Result != "pregunta" {
+			return current, "invalido"
+		}
+		file := declaracionArchivo(final, finalPath)
+		if cierreInteractivo(current.Result) {
+			return conciliarDeclaracion(current, file, cierreInteractivo(state.frozen.Result))
+		}
+		return file, "valido"
+	}
+	if current.Origin == "archivo" && current.Ref == finalPath {
+		return current, "ausente"
+	}
+	if primaryErr == nil {
+		if primary.Result == "pregunta" && cierreInteractivo(current.Result) && current.Origin == "relevo" {
+			return current, "valido"
+		}
+		return conciliarDeclaracion(current, declaracionArchivo(primary, r.Report), state.frozen.Result != "")
+	}
+	if current.Origin == "archivo" {
+		return current, "ausente"
+	}
+	return current, ""
+}
+
+func declaracionArchivo(report informeBandeja, path string) declaracionBandeja {
+	return declaracionBandeja{Result: report.Result, Digest: report.OutputSHA256, Ref: path, Origin: "archivo", At: report.published}
+}
+
+func conciliarDeclaracion(current, file declaracionBandeja, frozen bool) (declaracionBandeja, string) {
+	switch {
+	case frozen && current.Origin == "archivo" && current.huella() != file.huella(),
+		current.Result != "" && current.Result != file.Result:
+		return current, "cambio"
+	case frozen:
+		return current, "valido"
+	default:
+		return file, "valido"
+	}
 }
 
 // Open each directory without following symlinks, then use only names relative

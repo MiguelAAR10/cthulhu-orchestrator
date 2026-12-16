@@ -113,6 +113,9 @@ type ItemBandeja struct {
 	journalRev, cycle, fileStamp string
 	evidenceRev                  string
 	declaration                  declaracionBandeja
+	legacyCycles                 []string
+	ordinaryPane                 bool
+	ownPane                      bool
 }
 
 type LogBandeja struct {
@@ -210,6 +213,7 @@ func consultarBandeja(ctx context.Context, s bandejaStore, projectErr error, dri
 		a := byPane[r.Pane]
 		state := history.seguimiento(r.ID)
 		item, match := v.interactivo(*r, a, workspace, boot, matched[r.Pane], state)
+		item.ownPane = r.Pane == driver.PanelActual()
 		item.journalRev = history.revisionDatos(r.ID, r.event, r.sendEvent)
 		state.aplicar(&item)
 		item.fijarRevision(v.Project)
@@ -231,7 +235,7 @@ func consultarBandeja(ctx context.Context, s bandejaStore, projectErr error, dri
 		item := supervisado(run, reservations["run-"+run.start.Op])
 		item.journalRev = history.revisionDatos(item.ID, revisionRun(run))
 		item.cycle = hashBandeja([]any{revisionRun(run), item.Execution, item.Observation})
-		if earlier[run.start.Op] {
+		if earlier[run.start.Op] && len(history.actions[item.ID]) == 0 {
 			item.Attention = AtencionBandeja{State: "anterior"}
 		} else {
 			history.seguimiento(item.ID).aplicar(&item)
@@ -266,7 +270,7 @@ func consultarBandeja(ctx context.Context, s bandejaStore, projectErr error, dri
 		}
 		// A caller can itself have a registration in this project. Its files
 		// and journal are relevant, but its own pane transitions never wake it.
-		if row := history.ids[item.ID]; row != nil && row.Pane == driver.PanelActual() {
+		if item.ownPane {
 			revisions = append(revisions, hashBandeja([]any{item.journalRev, item.evidenceRev}))
 		} else {
 			revisions = append(revisions, item.Rev)
@@ -277,13 +281,7 @@ func consultarBandeja(ctx context.Context, s bandejaStore, projectErr error, dri
 		v.incompleta("view", "interrumpido", "", "consulta interrumpida")
 	}
 	slices.Sort(revisions)
-	var unmatchedPeers []PanelSinEncargo
-	for _, pane := range v.Unmatched {
-		if pane.Pane != driver.PanelActual() {
-			unmatchedPeers = append(unmatchedPeers, pane)
-		}
-	}
-	v.Snapshot = hashBandeja([]any{v.Project, workspace, v.Coverage, v.Errors, revisions, unmatchedPeers})
+	v.Snapshot = v.snapshotAtencion(hashBandeja([]any{v.Project, workspace, v.Coverage, v.Errors, revisions}))
 	if interrupted {
 		return v, falloBandeja(130, "view", "interrumpido", "none", "consulta interrumpida")
 	}
@@ -390,7 +388,23 @@ func (i *ItemBandeja) fijarRevision(project string) {
 	if i.Execution.Source == "informe" || i.Execution.Source == "fin" {
 		facts.Observation = nil
 	}
+	if i.ordinaryPane && (i.Attention.State == "tomado" || i.Attention.Outcome == "continuar") {
+		facts.Observation = nil
+		facts.Execution = EjecucionBandeja{}
+	}
 	i.Rev = hashBandeja([]any{project, i.journalRev, i.cycle, facts})
+}
+
+func (i ItemBandeja) mismoCiclo(prior string) bool {
+	return i.cycle == prior || slices.Contains(i.legacyCycles, prior)
+}
+
+func (i ItemBandeja) evidenciaRetirada(frozen declaracionBandeja) bool {
+	return i.ReportStatus == "ausente" || i.fileStamp == "carpeta_insegura" ||
+		(i.ReportStatus == "valido" || i.ReportStatus == "") && frozen.Result != "" && frozen.huella() == i.declaration.huella() &&
+			slices.ContainsFunc(i.Work, func(work TrabajoBandeja) bool {
+				return work.Status == "missing" || work.Status == "unreadable"
+			})
 }
 
 func (i ItemBandeja) prioridad() int {
@@ -455,7 +469,7 @@ func (v *VistaBandeja) interactivo(r encargoRegistrado, a herdr.AgenteObservado,
 		item.Execution = EjecucionBandeja{d.Result, "informe"}
 		item.StateSince, item.ResultRef = d.At, d.Ref
 		item.requiere("revisar_informe")
-		if item.Work[0].Status == "missing" || item.Work[0].Status == "changed" || item.Work[0].Status == "unreadable" {
+		if d.Result != "pregunta" && item.Work[0].Status != "present" && item.Work[0].Status != "digest_matched" {
 			item.requiere("comprobar_salida")
 		}
 	}
@@ -471,69 +485,82 @@ func (v *VistaBandeja) interactivo(r encargoRegistrado, a herdr.AgenteObservado,
 	}
 	item.evidenceRev = hashBandeja([]any{item.declaration.huella(), item.ReportStatus, workFingerprint, item.Work})
 	item.cycle = hashBandeja([]any{r.event, r.sendEvent, item.evidenceRev, item.Execution, observation, item.Attention.Next})
+	// Normal foreground activity does not supersede a claim or continuation.
+	// Recognize the cycle hashes already recorded by earlier versions.
+	if item.Dispatch == despachoEnviado && observation != nil &&
+		(observation.Match == "matched" || observation.Match == "weak") &&
+		(item.ReportStatus == "" || item.ReportStatus == "valido") {
+		switch observation.Status {
+		case "idle", "done", "working":
+			item.ordinaryPane = true
+			item.legacyCycles = ciclosPanelOrdinario(r, item.evidenceRev, *observation)
+			item.cycle = item.legacyCycles[0]
+		}
+	}
 	return item, matched
 }
 
+func ciclosPanelOrdinario(r encargoRegistrado, evidence string, observation ObservacionBandeja) []string {
+	var cycles []string
+	for _, sample := range []struct {
+		status string
+		fact   EjecucionBandeja
+		next   string
+	}{
+		{"done", EjecucionBandeja{"incierto", "observacion"}, "pedir_informe"},
+		{"idle", EjecucionBandeja{"incierto", "observacion"}, "pedir_informe"},
+		{"idle", EjecucionBandeja{"registrado", "registro"}, ""},
+		{"working", EjecucionBandeja{"activo", "observacion"}, ""},
+	} {
+		observation.Status = sample.status
+		cycles = append(cycles, hashBandeja([]any{r.event, r.sendEvent, evidence, sample.fact, &observation, sample.next}))
+	}
+	return cycles
+}
+
 func (v *VistaBandeja) evidenciaInteractiva(item *ItemBandeja, r registroBandeja, state seguimientoBandeja) string {
-	item.declaration = state.relayed
-	if state.frozen.Result != "" {
-		item.declaration = state.frozen
-		item.ReportStatus = "ausente"
+	item.declaration = state.declaracion()
+	falla := func(source, code, message string) {
+		if !state.resuelto() {
+			v.Coverage.Reports = "partial"
+			v.incompleta(source, code, r.ID, message)
+		}
 	}
 	dir, err := abrirSalidaBandeja(r)
 	if err != nil {
-		v.Coverage.Reports = "partial"
-		v.incompleta("report", "carpeta_insegura", r.ID, "no se pudo comprobar la carpeta aprobada del informe")
-		item.Work = append(item.Work, TrabajoBandeja{r.Output, "unreadable"})
+		falla("report", "carpeta_insegura", "no se pudo comprobar la carpeta aprobada del informe")
+		status := "unreadable"
+		if errors.Is(err, os.ErrNotExist) {
+			status = "missing"
+		}
+		item.Work = append(item.Work, TrabajoBandeja{r.Output, status})
 		item.ReportStatus, item.fileStamp = "invalido", "carpeta_insegura"
 		item.requiere("comprobar_carpeta")
 		return ""
 	}
 	defer dir.Close()
 	item.fileStamp = huellaRutas(dir, r)
-	report, err := leerInforme(dir, r)
-	switch {
-	case err == nil:
-		file := declaracionBandeja{Result: report.Result, Digest: report.OutputSHA256, Ref: r.Report, Origin: "archivo", At: report.published}
-		item.ReportStatus = "valido"
-		switch {
-		case state.frozen.Origin == "archivo" && state.frozen.huella() != file.huella(),
-			state.relayed.Result != "" && state.relayed.Result != file.Result:
-			item.ReportStatus = "cambio"
-		case state.frozen.Result == "":
-			item.declaration = file
-		}
-	case errors.Is(err, os.ErrNotExist):
-		if state.frozen.Origin != "archivo" {
-			item.ReportStatus = ""
-		}
-	default:
-		v.Coverage.Reports = "partial"
-		v.incompleta("report", "informe_invalido", r.ID, "el informe no se pudo validar")
-		item.ReportStatus = "invalido"
+	item.declaration, item.ReportStatus = leerDeclaracion(dir, r, state)
+	if item.ReportStatus == "invalido" {
+		falla("report", "informe_invalido", "el informe no se pudo validar")
 	}
 	work, fingerprint, err := observarTrabajo(dir, r.Output, item.declaration.Digest)
 	if err != nil {
-		v.Coverage.Reports = "partial"
-		v.incompleta("output", "salida_ilegible", r.ID, "la salida no se pudo comprobar")
+		falla("output", "salida_ilegible", "la salida no se pudo comprobar")
 		item.requiere("comprobar_salida")
 	}
 	current, err := abrirSalidaBandeja(r)
 	if err != nil {
-		v.Coverage.Reports = "partial"
-		v.incompleta("report", "carpeta_insegura", r.ID, "la carpeta aprobada cambió durante la lectura")
+		falla("report", "carpeta_insegura", "la carpeta aprobada cambió durante la lectura")
 		item.Work = append(item.Work, TrabajoBandeja{r.Output, "unreadable"})
-		item.ReportStatus, item.fileStamp = "invalido", ""
+		item.ReportStatus, item.fileStamp = "invalido", "carpeta_insegura"
 		item.requiere("comprobar_carpeta")
-		if state.frozen.Result == "" {
-			item.declaration = state.relayed
-		}
+		item.declaration = state.declaracion()
 		return ""
 	}
 	current.Close()
 	if item.fileStamp != huellaRutas(dir, r) {
-		v.Coverage.Reports = "partial"
-		v.incompleta("report", "evidencia_en_cambio", r.ID, "el informe o la salida cambió durante la lectura")
+		falla("report", "evidencia_en_cambio", "el informe o la salida cambió durante la lectura")
 		item.fileStamp = ""
 	}
 	item.Work = append(item.Work, work)

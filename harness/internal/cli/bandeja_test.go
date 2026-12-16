@@ -34,12 +34,21 @@ func nuevaBandeja(t *testing.T) bandejaFixture {
 	writeBandeja(t, filepath.Join(bin, "herdr"), `#!/bin/sh
 case "$1 $2" in
   "agent list")
+    if [ -f "$BANDEJA_TEST/list-error-once" ]; then
+      rm "$BANDEJA_TEST/list-error-once"
+      if [ -n "$BANDEJA_SAMPLE" ]; then printf ".\n" >> "$BANDEJA_SAMPLE"; fi
+      exit 1
+    fi
     if [ -f "$BANDEJA_TEST/list-error" ]; then
       echo PRIVATE_PROVIDER_ERROR >&2
       exit 1
     fi
     exec 3< "$BANDEJA_TEST/agents"
     if [ -n "$BANDEJA_SAMPLE" ]; then printf ".\n" >> "$BANDEJA_SAMPLE"; fi
+    if [ -n "$BANDEJA_BUSY_SAMPLE" ] && [ "$(wc -l < "$BANDEJA_SAMPLE")" = "$BANDEJA_BUSY_SAMPLE" ]; then
+      sed 's/"agent_status":"done"/"agent_status":"working"/g' <&3
+      exit 0
+    fi
     cat <&3
     ;;
   "agent prompt")

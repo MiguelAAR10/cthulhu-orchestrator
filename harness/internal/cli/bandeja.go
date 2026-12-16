@@ -255,6 +255,14 @@ func imprimirEncargo(out io.Writer, item app.ItemBandeja) {
 	if item.Execution.Source == "informe" {
 		details = append(details, "informe recibido")
 	}
+	switch item.ReportStatus {
+	case "invalido":
+		details = append(details, "informe sin validar")
+	case "ausente":
+		details = append(details, "informe ausente")
+	case "cambio":
+		details = append(details, "informe cambiado")
+	}
 	if item.Observation != nil && item.Observation.Match != "missing" && item.Observation.Match != "different" {
 		details = append(details, "panel "+textoEstadoBandeja(item.Observation.Status))
 	}

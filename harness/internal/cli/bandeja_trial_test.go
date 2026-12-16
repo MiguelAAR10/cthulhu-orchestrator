@@ -96,7 +96,7 @@ func TestBandejaEdadYOrden(t *testing.T) {
 func TestBandejaPanelDoneListo(t *testing.T) {
 	f := nuevaBandeja(t)
 	f.agents(t, agenteBandeja("w1", "w1:p2", "codex", "done", "SESSION", 10),
-		strings.Replace(agenteBandeja("w1", "w1:p3", "codex", "done", "UNREADY", 10), `"interactive_ready":true`, `"interactive_ready":false`, 1))
+		strings.Replace(agenteBandeja("w1", "w1:p3", "codex", "done", "UNREADY", 10), `"interactive_ready":true`, `"launch_pending":true`, 1))
 	if got := delegarBandeja(t, f.delegate("listo", "w1:p2"), 0); got.Dispatch != "submitted" {
 		t.Fatal(got)
 	}

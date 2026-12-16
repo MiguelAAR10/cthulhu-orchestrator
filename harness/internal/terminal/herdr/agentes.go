@@ -16,12 +16,15 @@ type AgenteObservado struct {
 	Workspace, Pane, Agent, Status string
 	Terminal, Session, Cwd         string
 	StateSeq, CompletionSeq        *uint64
-	Ready                          bool
+	Ready, LaunchPending           bool
 }
 
-// Both statuses can describe the same settled turn. Done means unseen.
+// interactive_ready describes managed launches. Herdr checks the foreground
+// process at submission for managed and hand-launched agents alike.
 func (a AgenteObservado) ListoParaAviso() bool {
-	return a.Ready && (a.Status == "idle" || a.Status == "done")
+	return a.Terminal != "" && !a.LaunchPending &&
+		(a.Ready || a.Agent == "codex" || a.Agent == "claude") &&
+		(a.Status == "idle" || a.Status == "done")
 }
 
 type agenteHerdr struct {
@@ -34,6 +37,7 @@ type agenteHerdr struct {
 	Completion *uint64 `json:"completion_seq"`
 	Cwd        string  `json:"cwd"`
 	Ready      bool    `json:"interactive_ready"`
+	Pending    bool    `json:"launch_pending"`
 	Session    *struct {
 		Agent, Kind, Value string
 	} `json:"agent_session"`
@@ -116,7 +120,7 @@ func (d *Driver) Agentes(ctx context.Context) ([]AgenteObservado, error) {
 			partial = errors.New("Herdr devolvió un estado de agente desconocido")
 		}
 		agents = append(agents, AgenteObservado{workspace, row.Pane, row.Agent, row.Status,
-			row.Terminal, row.sessionDigest(), row.Cwd, row.State, row.Completion, row.Ready})
+			row.Terminal, row.sessionDigest(), row.Cwd, row.State, row.Completion, row.Ready, row.Pending})
 	}
 	return agents, partial
 }

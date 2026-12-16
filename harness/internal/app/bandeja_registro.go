@@ -238,7 +238,7 @@ func (s bandejaStore) plegar(project string, events []diario.Evento) (historialB
 			}
 			prior := history.buscarAviso(row.ID, row.Revision)
 			if e.Paso == "aviso_registro" {
-				if prior != nil {
+				if prior != nil && !prior.Skipped {
 					damage = errors.New("aviso repetido para la revisión")
 					continue
 				}
@@ -457,11 +457,10 @@ func nuevoEventoRelevo(op, paso string, data any) diario.Evento {
 		Op: op, Actor: "orquestador", Datos: datosBandeja(data)}
 }
 
-// The report settles the worker's execution. Its output stays reserved while
-// the result still needs the orchestrator's attention.
+// The report settles the worker's execution, or a disposition releases the
+// pane explicitly. The output path stays reserved.
 func (r encargoRegistrado) panelLiberado(state seguimientoBandeja) bool {
-	if state.frozen.Result == "terminado" || state.frozen.Result == "fallo" ||
-		state.relayed.Result == "terminado" || state.relayed.Result == "fallo" {
+	if state.resuelto() || cierreInteractivo(state.declaracion().Result) {
 		return true
 	}
 	dir, err := abrirSalidaBandeja(r.registroBandeja)
@@ -469,8 +468,8 @@ func (r encargoRegistrado) panelLiberado(state seguimientoBandeja) bool {
 		return false
 	}
 	defer dir.Close()
-	report, err := leerInforme(dir, r.registroBandeja)
-	return err == nil && (report.Result == "terminado" || report.Result == "fallo")
+	report, status := leerDeclaracion(dir, r.registroBandeja, state)
+	return status == "valido" && cierreInteractivo(report.Result)
 }
 
 func (r *registroBandeja) prepararRutas() error {
@@ -491,8 +490,10 @@ func (r *registroBandeja) prepararRutas() error {
 	if _, err := statBandeja(dir, r.Output); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if _, err := statBandeja(dir, r.Report); !errors.Is(err, os.ErrNotExist) {
-		return errors.New("el archivo de informe no está libre")
+	for _, path := range []string{r.Report, r.Report + ".final"} {
+		if _, err := statBandeja(dir, path); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("el archivo de informe no está libre")
+		}
 	}
 	r.Parent = parent
 	return nil

@@ -101,7 +101,7 @@ func TestBandejaEsperaAvisaUnaVez(t *testing.T) {
 			f.agents(t, worker, agenteBandeja("w1", "w1:p1", "codex", "working", "consumer", 5))
 			r := delegarBandeja(t, f.delegate("resultado", "w1:p2"), 0)
 			baseline := leerVistaBandeja(t)
-			args := []string{"bandeja", "ver", "--esperar", "10s", "--desde", baseline.Snapshot, "--avisar", "--json"}
+			args := []string{"bandeja", "ver", "--esperar", "5s", "--desde", baseline.Snapshot, "--avisar", "--json"}
 			child, output := hijoBandeja(t, f, args...)
 			esperaMuestra(t, f)
 			switch status {
@@ -117,13 +117,19 @@ func TestBandejaEsperaAvisaUnaVez(t *testing.T) {
 			}
 			preparaResultadoBandeja(t, f, r, "terminado")
 			wantExit, wantNotice, wantSends := 0, "entregado", "w1:p2\nw1:p1\n"
-			if status == "lost" {
+			switch status {
+			case "lost":
 				wantExit, wantNotice = 4, "entrega_incierta"
-			} else if status != "done" {
-				wantExit, wantNotice, wantSends = 4, "no_entregado", "w1:p2\n"
+			case "closed", "reused":
+				wantExit, wantNotice, wantSends = 4, "sin_aviso", "w1:p2\n"
+			case "working", "blocked":
+				wantExit, wantNotice, wantSends = 5, "sin_aviso", "w1:p2\n"
 			}
 			salidaHijoBandeja(t, child, wantExit)
 			if !strings.Contains(output.String(), wantNotice) || !strings.Contains(output.String(), "por_tomar") {
+				t.Fatal(output)
+			}
+			if (status == "closed" || status == "reused") && !strings.Contains(output.String(), `"wait":"sin_cobertura"`) {
 				t.Fatal(output)
 			}
 			view := leerVistaBandeja(t)
@@ -135,7 +141,8 @@ func TestBandejaEsperaAvisaUnaVez(t *testing.T) {
 				if string(prompt) != "Encargo "+r.ID+". Ejecuta orq2 bandeja ver." {
 					t.Fatal(string(prompt))
 				}
-				if _, stderr, rc := run(t, args...); rc != 0 {
+				args[3] = "60ms"
+				if _, stderr, rc := run(t, args...); rc != 5 {
 					t.Fatal(rc, stderr)
 				}
 			}

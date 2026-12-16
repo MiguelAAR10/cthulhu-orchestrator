@@ -62,6 +62,7 @@ type seguimientoBandeja struct {
 	owner, actor, decision, ref string
 	transition                  *accionBandeja
 	relayed, frozen             declaracionBandeja
+	question                    declaracionBandeja
 }
 
 func (a Accion) valido() bool {
@@ -118,7 +119,8 @@ func (row accionBandeja) valida(e diario.Evento) bool {
 	if row.Report == nil {
 		return row.ReportHash == ""
 	}
-	return row.Action == "tomar" && idExterno.MatchString(row.ID) &&
+	return (row.Action == "tomar" || row.Action == "informar" && row.Report.Result == "pregunta" && cierreInteractivo(row.Result)) &&
+		idExterno.MatchString(row.ID) &&
 		resultadoInteractivo(row.Report.Result) && row.ReportHash == row.Report.huella() &&
 		(row.Report.Origin == "archivo" || row.Report.Origin == "relevo") &&
 		(row.Report.Digest == nil || digestBandeja.MatchString(*row.Report.Digest))
@@ -134,12 +136,21 @@ func (h historialBandeja) seguimiento(id string) seguimientoBandeja {
 	for _, row := range h.actions[id] {
 		switch row.Action {
 		case "informar":
+			if row.Report != nil {
+				state.question = *row.Report
+			}
 			state.relayed = declaracionBandeja{Result: row.Result, Ref: row.Ref, Origin: "relevo", At: row.at}
+			if row.Result == "pregunta" {
+				state.question = state.relayed
+			}
 			continue
 		case "tomar":
 			state.actor = row.Actor
-			if row.Report != nil && state.frozen.Result == "" {
+			if row.Report != nil && (state.frozen.Result == "" || state.frozen.Result == "pregunta" && cierreInteractivo(row.Report.Result)) {
 				state.frozen = *row.Report
+				if row.Report.Result == "pregunta" {
+					state.question = state.frozen
+				}
 			}
 		case "derivar":
 			state.owner, state.actor, state.decision = row.To, "", row.Decision
@@ -149,6 +160,17 @@ func (h historialBandeja) seguimiento(id string) seguimientoBandeja {
 		state.ref, state.transition = row.Ref, row
 	}
 	return state
+}
+
+func (state seguimientoBandeja) resuelto() bool {
+	return state.transition != nil && state.transition.Action == "resolver" && state.transition.Outcome != "continuar"
+}
+
+func (state seguimientoBandeja) declaracion() declaracionBandeja {
+	if state.frozen.Result == "" || state.frozen.Result == "pregunta" && cierreInteractivo(state.relayed.Result) {
+		return state.relayed
+	}
+	return state.frozen
 }
 
 func (state seguimientoBandeja) aplicar(item *ItemBandeja) {
@@ -171,7 +193,7 @@ func (state seguimientoBandeja) aplicar(item *ItemBandeja) {
 		item.StateSince = a.at
 		return
 	}
-	if a.Cycle != item.cycle {
+	if !item.mismoCiclo(a.Cycle) && !(state.resuelto() && item.evidenciaRetirada(state.frozen)) {
 		if a.Action == "tomar" || a.Action == "resolver" {
 			item.requiere("revisar_cambio")
 		}
@@ -259,7 +281,11 @@ func Atender(ctx context.Context, a Accion) (Recibo, error) {
 			return nil, err
 		}
 		row := accionBandeja{V: 1, Project: project, Accion: a, RequestHash: request, Cycle: item.cycle}
-		if a.Action == "tomar" && item.declaration.Result != "" && history.seguimiento(a.ID).frozen.Result == "" {
+		state := history.seguimiento(a.ID)
+		freeze := a.Action == "tomar" && item.declaration.Result != "" &&
+			(state.frozen.Result == "" || state.frozen.Result == "pregunta" && cierreInteractivo(item.declaration.Result))
+		recordQuestion := a.Action == "informar" && item.declaration.Result == "pregunta" && state.question.Result == ""
+		if freeze || recordQuestion {
 			capture := item.declaration
 			row.Report, row.ReportHash = &capture, capture.huella()
 		}
@@ -302,7 +328,8 @@ func (a Accion) permitida(item ItemBandeja, view VistaBandeja, h historialBandej
 	switch a.Action {
 	case "informar":
 		state := h.seguimiento(a.ID)
-		if state.relayed.Result != "" || item.declaration.Result != "" && item.declaration.Result != a.Result ||
+		continuation := item.declaration.Result == "pregunta" && cierreInteractivo(a.Result)
+		if !continuation && (state.relayed.Result != "" || item.declaration.Result != "" && item.declaration.Result != a.Result) ||
 			item.Attention.State == "atendido" {
 			return conflictoAccion("informe_en_conflicto", "ya hay una declaración o disposición incompatible")
 		}
@@ -339,7 +366,7 @@ func (a Accion) puedeResolver(item ItemBandeja, view VistaBandeja, h historialBa
 		return conflictoAccion("detencion_no_autorizada", "la detención requiere a Atena, evidencia de preservación y ausencia de titulares")
 	}
 	if a.Outcome == "continuar" {
-		if item.Execution.State != "terminado" && item.Execution.State != "fallo" && item.Execution.State != "pregunta" &&
+		if !cierreInteractivo(item.Execution.State) && (item.Execution.State != "pregunta" || item.Mode == "interactivo") &&
 			(item.ReportStatus == "" || item.ReportStatus == "valido") {
 			return nil
 		}
@@ -450,7 +477,7 @@ func (h historialBandeja) mismasRutas(item ItemBandeja) bool {
 
 func huellaRutas(dir *os.File, r registroBandeja) string {
 	var parts []any
-	for _, path := range []string{r.Report, r.Output} {
+	for _, path := range []string{r.Report, r.Report + ".final", r.Output} {
 		stat, err := statBandeja(dir, path)
 		switch {
 		case err == nil:
