@@ -64,6 +64,13 @@ func (a *activeRun) startHeld(target *exec.Cmd, stdin io.Reader, scope bool) (*o
 		if gate, err := a.startInScope(target, stdin); err == nil {
 			return gate, nil
 		}
+		// Other attempts share this log, so never truncate it. Keep the helper's
+		// diagnostics as history and start this run's evidence after them.
+		fi, err := a.log.Stat()
+		if err != nil {
+			return nil, err
+		}
+		a.logOffset = fi.Size()
 	}
 	return a.startShell(target, stdin, "")
 }
@@ -86,13 +93,6 @@ func (a *activeRun) startInScope(target *exec.Cmd, stdin io.Reader) (*os.File, e
 	_ = gate.Close()
 	_ = a.cmd.Process.Kill()
 	_ = a.cmd.Wait()
-	// Other attempts share this log, so never truncate it. Keep the helper's
-	// diagnostics as history and start this run's evidence after them.
-	fi, err := a.log.Stat()
-	if err != nil {
-		return nil, err
-	}
-	a.logOffset = fi.Size()
 	return nil, errors.New("transient scope did not start")
 }
 
