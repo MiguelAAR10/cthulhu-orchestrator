@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -265,4 +266,123 @@ func TestBandejaReviewRunTomadoNuncaEsAnterior(t *testing.T) {
 	if view.Counts.Earlier != 0 || view.Counts.ToTake != 1 || view.Items[0].Execution.State != "fallo" {
 		t.Fatal(view)
 	}
+}
+
+func TestBandejaRound2EsperaPideInformeUnaVezPorTurno(t *testing.T) {
+	for _, notice := range []bool{false, true} {
+		t.Run(fmt.Sprint(notice), func(t *testing.T) {
+			f := nuevaBandeja(t)
+			consumer := agenteBandeja("w1", "w1:p1", "codex", "idle", "consumer", 5)
+			worker := func(status string, state, completion int) string {
+				row := agenteBandeja("w1", "w1:p2", "claude", status, "worker", state)
+				return strings.Replace(row, `"state_change_seq"`, fmt.Sprintf(`"completion_seq":%d,"state_change_seq"`, completion), 1)
+			}
+			f.agents(t, worker("done", 5, 4), consumer)
+			r := delegarBandeja(t, f.delegate("a", "w1:p2"), 0)
+			if item := itemReviewBandeja(t, r.ID); item.Attention.Next == "pedir_informe" {
+				t.Fatal("el turno anterior sigue visible al delegar", item)
+			}
+			f.agents(t, worker("working", 6, 4), consumer)
+			before := leerVistaBandeja(t).Snapshot
+
+			f.agents(t, worker("done", 7, 7), consumer)
+			got := esperaRound2(t, before, notice, 0)
+			item := got.Items[0]
+			if got.Wait != "cambio" || item.ID != r.ID || item.Attention.Next != "pedir_informe" ||
+				notice != (item.Notice == "entregado") {
+				t.Fatal(got)
+			}
+
+			f.agents(t, worker("idle", 8, 7), consumer)
+			seen := esperaRound2(t, got.Snapshot, notice, 5).Items[0]
+			if seen.Rev != item.Rev || seen.Attention.Next != "pedir_informe" {
+				t.Fatal(item, seen)
+			}
+			if notice {
+				esperaRound2(t, before, true, 5)
+			}
+			f.agents(t, worker("done", 10, 10), consumer)
+			next := esperaRound2(t, got.Snapshot, notice, 0).Items[0]
+			if next.Rev == item.Rev || notice != (next.Notice == "entregado") {
+				t.Fatal(next)
+			}
+			sends, _ := os.ReadFile(filepath.Join(f.evidence, "sends"))
+			want := "w1:p2\n"
+			if notice {
+				want += "w1:p1\nw1:p1\n"
+			}
+			if string(sends) != want {
+				t.Fatal(string(sends))
+			}
+		})
+	}
+}
+
+func TestBandejaRound2EsperaEvidenciaNuevaDeAtena(t *testing.T) {
+	for _, report := range []string{"informe", "final"} {
+		for _, notice := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/%t", report, notice), func(t *testing.T) {
+				f := nuevaBandeja(t)
+				worker := agenteBandeja("w1", "w1:p2", "claude", "idle", "worker", 5)
+				consumer := agenteBandeja("w1", "w1:p1", "codex", "idle", "consumer", 5)
+				f.agents(t, worker, consumer)
+				r := delegarBandeja(t, f.delegate("a", "w1:p2"), 0)
+				var question string
+				if report == "final" {
+					question = preparaResultadoBandeja(t, f, r, "pregunta")
+				} else {
+					f.agents(t, strings.Replace(worker, "idle", "done", 1), consumer)
+				}
+				current := func() app.ItemBandeja { return itemReviewBandeja(t, r.ID) }
+				delegarBandeja(t, accionBandeja(current(), "tomar", "orquestador", "tomar", "--actor", "o", "--next", "consultar"), 0)
+				beforeReferral := leerVistaBandeja(t).Snapshot
+				delegarBandeja(t, accionBandeja(current(), "derivar", "orquestador", "derivar", "--actor", "o", "--to", "atena", "--decision", "alcance", "--ref", "evidencia"), 0)
+				referred := esperaRound2(t, beforeReferral, notice, 5)
+				writeBandeja(t, filepath.Join(f.evidence, "a.md"), "salida", 0600)
+				beforeReport := esperaRound2(t, referred.Snapshot, notice, 5).Snapshot
+
+				if report == "informe" {
+					preparaResultadoBandeja(t, f, r, "terminado")
+				} else {
+					writeBandeja(t, question+".final", fmt.Sprintf(`{"v":1,"project":%q,"id":%q,"result":"terminado"}`, r.Project, r.ID), 0600)
+				}
+				got := esperaRound2(t, beforeReport, notice, 0)
+				item := got.Items[0]
+				if got.Wait != "cambio" || item.Attention.Owner != "atena" || item.Execution.State != "terminado" ||
+					notice != (item.Notice == "entregado") {
+					t.Fatal(got)
+				}
+				delegarBandeja(t, accionBandeja(current(), "acuse-atena", "atena", "tomar", "--actor", "a", "--next", "ver"), 0)
+				esperaRound2(t, got.Snapshot, notice, 5)
+				if notice {
+					esperaRound2(t, beforeReport, true, 5)
+				}
+				sends, _ := os.ReadFile(filepath.Join(f.evidence, "sends"))
+				want := "w1:p2\n"
+				if notice {
+					want += "w1:p1\n"
+				}
+				if string(sends) != want {
+					t.Fatal(string(sends))
+				}
+			})
+		}
+	}
+}
+
+func esperaRound2(t *testing.T, snapshot string, notice bool, want int) app.VistaBandeja {
+	t.Helper()
+	args := []string{"bandeja", "ver", "--esperar", "450ms", "--desde", snapshot, "--json"}
+	if notice {
+		args = append(args, "--avisar")
+	}
+	out, stderr, code := run(t, args...)
+	if code != want {
+		t.Fatalf("exit %d, esperado %d, stdout %s, stderr %s", code, want, out, stderr)
+	}
+	var view app.VistaBandeja
+	if err := json.Unmarshal([]byte(out), &view); err != nil {
+		t.Fatal(err, out)
+	}
+	return view
 }

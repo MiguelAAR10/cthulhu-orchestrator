@@ -468,7 +468,7 @@ func (r encargoRegistrado) panelLiberado(state seguimientoBandeja) bool {
 		return false
 	}
 	defer dir.Close()
-	report, status := leerDeclaracion(dir, r.registroBandeja, state)
+	report, status, _ := leerDeclaracion(dir, r.registroBandeja, state)
 	return status == "valido" && cierreInteractivo(report.Result)
 }
 

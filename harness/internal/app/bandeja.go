@@ -116,6 +116,8 @@ type ItemBandeja struct {
 	legacyCycles                 []string
 	ordinaryPane                 bool
 	ownPane                      bool
+	completionSeq                *uint64
+	workerReports                [2]string // fingerprints of the original and final reports
 }
 
 type LogBandeja struct {
@@ -388,6 +390,13 @@ func (i *ItemBandeja) fijarRevision(project string) {
 	if i.Execution.Source == "informe" || i.Execution.Source == "fin" {
 		facts.Observation = nil
 	}
+	if i.Attention.State == "por_tomar" && i.Attention.Next == "pedir_informe" && i.Observation != nil {
+		observation := *i.Observation
+		observation.Status = "done"
+		facts.Observation = &observation
+		i.Rev = hashBandeja([]any{project, i.journalRev, i.cycle, facts, i.completionSeq})
+		return
+	}
 	if i.ordinaryPane && (i.Attention.State == "tomado" || i.Attention.Outcome == "continuar") {
 		facts.Observation = nil
 		facts.Execution = EjecucionBandeja{}
@@ -540,7 +549,8 @@ func (v *VistaBandeja) evidenciaInteractiva(item *ItemBandeja, r registroBandeja
 	}
 	defer dir.Close()
 	item.fileStamp = huellaRutas(dir, r)
-	item.declaration, item.ReportStatus = leerDeclaracion(dir, r, state)
+	var reports [2]string
+	item.declaration, item.ReportStatus, reports = leerDeclaracion(dir, r, state)
 	if item.ReportStatus == "invalido" {
 		falla("report", "informe_invalido", "el informe no se pudo validar")
 	}
@@ -562,6 +572,8 @@ func (v *VistaBandeja) evidenciaInteractiva(item *ItemBandeja, r registroBandeja
 	if item.fileStamp != huellaRutas(dir, r) {
 		falla("report", "evidencia_en_cambio", "el informe o la salida cambió durante la lectura")
 		item.fileStamp = ""
+	} else if item.ReportStatus == "valido" {
+		item.workerReports = reports
 	}
 	item.Work = append(item.Work, work)
 	return fingerprint
@@ -603,10 +615,12 @@ func (i *ItemBandeja) observarPanel(match string, a herdr.AgenteObservado, b *vi
 		i.requiere("desbloquear_panel")
 	case a.Status == "working":
 		i.Execution = EjecucionBandeja{"activo", "observacion"}
-	case a.Status == "done" || a.Status == "idle" && a.CompletionSeq != nil &&
-		(b.CompletionSeq == nil || *a.CompletionSeq > *b.CompletionSeq):
+	case a.Status == "done" && a.CompletionSeq == nil,
+		(a.Status == "done" || a.Status == "idle") && a.CompletionSeq != nil &&
+			(b.CompletionSeq == nil || *a.CompletionSeq > *b.CompletionSeq):
 		i.Execution = EjecucionBandeja{"incierto", "observacion"}
 		i.requiere("pedir_informe")
+		i.completionSeq = a.CompletionSeq
 	case a.Status == "unknown":
 		i.Execution = EjecucionBandeja{"incierto", "observacion"}
 		i.requiere("inspeccionar_panel")

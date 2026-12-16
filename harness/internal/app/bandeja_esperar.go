@@ -21,14 +21,15 @@ import (
 const plazoBandeja = 24 * time.Hour
 const intervaloBandeja = 2 * time.Second
 
-// Include the outstanding revisions in the opaque cursor. A digest alone
-// cannot tell an added revision from a removed one if the view changed before
-// the waiter took its first sample.
+// Include outstanding attention and known worker reports in the opaque
+// cursor so they can be compared even before the first sample.
 func (v VistaBandeja) snapshotAtencion(digest string) string {
 	var revisions []string
 	for _, item := range v.Items {
-		if item.necesitaOrquestador() {
-			revisions = append(revisions, item.Rev)
+		for _, rev := range item.revisionesEspera() {
+			if rev != "" {
+				revisions = append(revisions, rev)
+			}
 		}
 	}
 	if len(revisions) == 0 {
@@ -59,9 +60,34 @@ func atencionDesde(cursor string) (map[string]bool, bool) {
 }
 
 func (i ItemBandeja) necesitaOrquestador() bool {
+	if i.Attention.Owner == "atena" {
+		return i.informeWorker() != ""
+	}
 	return i.Attention.State == "por_tomar" && i.Attention.Owner == "orquestador" &&
-		i.Attention.Next != "pedir_informe" &&
 		(!i.ownPane || i.Execution.Source != "observacion" || i.ReportStatus != "")
+}
+
+func (i ItemBandeja) informeWorker() string {
+	if final := i.workerReports[1]; final != "" {
+		return final
+	}
+	return i.workerReports[0]
+}
+
+func (i ItemBandeja) revisionAviso() string {
+	if i.Attention.Owner == "atena" && i.informeWorker() != "" {
+		return i.informeWorker()
+	}
+	return i.Rev
+}
+
+func (i ItemBandeja) revisionesEspera() [3]string {
+	// Keep reports already seen under either owner when an item is referred.
+	revisions := [3]string{i.workerReports[0], i.workerReports[1]}
+	if i.Attention.Owner == "orquestador" && i.necesitaOrquestador() {
+		revisions[2] = i.Rev
+	}
+	return revisions
 }
 
 // esperarBandeja keeps one foreground command per consumer. A shell may
@@ -136,8 +162,10 @@ func esperarBandeja(ctx context.Context, q Consulta) (VistaBandeja, error) {
 			// Forget attention that has been handled so it can re-enter.
 			present := make(map[string]bool, len(initial))
 			for _, item := range view.Items {
-				if initial[item.Rev] && item.necesitaOrquestador() {
-					present[item.Rev] = true
+				for _, rev := range item.revisionesEspera() {
+					if initial[rev] {
+						present[rev] = true
+					}
 				}
 			}
 			initial = present
@@ -254,7 +282,7 @@ func (h historialBandeja) avisoActual(item *ItemBandeja) {
 		last := list[len(list)-1]
 		item.Notice, item.NoticeReason = last.State, last.Reason
 	}
-	if row := h.buscarAviso(item.ID, item.Rev); row != nil {
+	if row := h.buscarAviso(item.ID, item.revisionAviso()); row != nil {
 		item.Notice, item.NoticeReason, item.noticed = row.State, row.Reason, !row.Skipped
 	}
 }
@@ -263,7 +291,7 @@ func nuevaAtencion(view VistaBandeja, initial map[string]bool, notice bool) *Ite
 	var other *ItemBandeja
 	for i := range view.Items {
 		item := &view.Items[i]
-		if !item.necesitaOrquestador() || initial[item.Rev] || notice && item.noticed {
+		if !item.necesitaOrquestador() || initial[item.revisionAviso()] || notice && item.noticed {
 			continue
 		}
 		if resultadoInteractivo(item.Execution.State) && (item.Execution.Source == "informe" || item.Execution.Source == "fin") {
@@ -286,7 +314,7 @@ func avisarCambio(ctx context.Context, s bandejaStore, view VistaBandeja, item I
 	if _, err := os.Lstat(s.journal()); err != nil {
 		return errorAviso(view, item.ID, "diario_ilegible", "no se pudo abrir el diario para el aviso", "none")
 	}
-	notice := avisoBandeja{V: 1, Project: view.Project, ID: item.ID, Revision: item.Rev,
+	notice := avisoBandeja{V: 1, Project: view.Project, ID: item.ID, Revision: item.revisionAviso(),
 		Pane: target.Pane, Target: hashBandeja(binding), State: "entrega_incierta", Reason: "sin_confirmacion"}
 
 	// Reserve this revision before typing. A lost reply leaves the attempt
@@ -296,7 +324,7 @@ func avisarCambio(ctx context.Context, s bandejaStore, view VistaBandeja, item I
 		if err != nil {
 			return nil, err
 		}
-		if prior := history.buscarAviso(item.ID, item.Rev); prior != nil && !prior.Skipped {
+		if prior := history.buscarAviso(item.ID, notice.Revision); prior != nil && !prior.Skipped {
 			return nil, nil
 		}
 		if item.journalRev != history.revisionItem(item.ID, events) || !history.mismasRutas(item) || ctx.Err() != nil {
@@ -310,7 +338,7 @@ func avisarCambio(ctx context.Context, s bandejaStore, view VistaBandeja, item I
 			item.AgeSeconds = nil
 			item.Notice, item.NoticeReason = "sin_aviso", ""
 			item.fijarRevision(notice.Project)
-			notice.Revision = item.Rev
+			notice.Revision = item.revisionAviso()
 		}
 		event := nuevoEventoRelevo(opBandeja(item.ID), "aviso_registro", notice)
 		notice.event = hashBandeja(event)

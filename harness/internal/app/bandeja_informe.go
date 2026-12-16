@@ -44,45 +44,50 @@ func cierreInteractivo(result string) bool { return result == "terminado" || res
 
 // A final report after a question has its own file so neither publication
 // overwrites the other. A claim can pin each stage in the journal.
-func leerDeclaracion(dir *os.File, r registroBandeja, state seguimientoBandeja) (declaracionBandeja, string) {
+func leerDeclaracion(dir *os.File, r registroBandeja, state seguimientoBandeja) (declaracionBandeja, string, [2]string) {
 	current := state.declaracion()
 	primary, primaryErr := leerInforme(dir, r)
 	finalPath := r.Report + ".final"
 	continuation := r
 	continuation.Report = finalPath
 	final, finalErr := leerInforme(dir, continuation)
+	var publications [2]string
 	if primaryErr != nil && !errors.Is(primaryErr, os.ErrNotExist) ||
 		finalErr != nil && !errors.Is(finalErr, os.ErrNotExist) {
-		return current, "invalido"
+		return current, "invalido", publications
 	}
-	if state.question.Origin == "archivo" && primaryErr == nil &&
-		declaracionArchivo(primary, r.Report).huella() != state.question.huella() {
-		return current, "cambio"
+	primaryDeclaration := declaracionArchivo(primary, r.Report)
+	publications[0] = primaryDeclaration.huella()
+	if state.question.Origin == "archivo" && primaryErr == nil && publications[0] != state.question.huella() {
+		return current, "cambio", publications
 	}
 	if finalErr == nil {
 		if !cierreInteractivo(final.Result) || primary.Result != "pregunta" && state.question.Result == "" ||
 			primary.Result != "" && primary.Result != "pregunta" {
-			return current, "invalido"
+			return current, "invalido", publications
 		}
 		file := declaracionArchivo(final, finalPath)
+		publications[1] = file.huella()
 		if cierreInteractivo(current.Result) {
-			return conciliarDeclaracion(current, file, cierreInteractivo(state.frozen.Result))
+			chosen, status := conciliarDeclaracion(current, file, cierreInteractivo(state.frozen.Result))
+			return chosen, status, publications
 		}
-		return file, "valido"
+		return file, "valido", publications
 	}
 	if current.Origin == "archivo" && current.Ref == finalPath {
-		return current, "ausente"
+		return current, "ausente", publications
 	}
 	if primaryErr == nil {
 		if primary.Result == "pregunta" && cierreInteractivo(current.Result) && current.Origin == "relevo" {
-			return current, "valido"
+			return current, "valido", publications
 		}
-		return conciliarDeclaracion(current, declaracionArchivo(primary, r.Report), state.frozen.Result != "")
+		chosen, status := conciliarDeclaracion(current, primaryDeclaration, state.frozen.Result != "")
+		return chosen, status, publications
 	}
 	if current.Origin == "archivo" {
-		return current, "ausente"
+		return current, "ausente", publications
 	}
-	return current, ""
+	return current, "", publications
 }
 
 func declaracionArchivo(report informeBandeja, path string) declaracionBandeja {
