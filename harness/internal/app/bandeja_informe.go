@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -44,50 +45,45 @@ func cierreInteractivo(result string) bool { return result == "terminado" || res
 
 // A final report after a question has its own file so neither publication
 // overwrites the other. A claim can pin each stage in the journal.
-func leerDeclaracion(dir *os.File, r registroBandeja, state seguimientoBandeja) (declaracionBandeja, string, [2]string) {
+func leerDeclaracion(dir *os.File, r registroBandeja, state seguimientoBandeja) (declaracionBandeja, string) {
 	current := state.declaracion()
 	primary, primaryErr := leerInforme(dir, r)
 	finalPath := r.Report + ".final"
 	continuation := r
 	continuation.Report = finalPath
 	final, finalErr := leerInforme(dir, continuation)
-	var publications [2]string
 	if primaryErr != nil && !errors.Is(primaryErr, os.ErrNotExist) ||
 		finalErr != nil && !errors.Is(finalErr, os.ErrNotExist) {
-		return current, "invalido", publications
+		return current, "invalido"
 	}
 	primaryDeclaration := declaracionArchivo(primary, r.Report)
-	publications[0] = primaryDeclaration.huella()
-	if state.question.Origin == "archivo" && primaryErr == nil && publications[0] != state.question.huella() {
-		return current, "cambio", publications
+	if state.question.Origin == "archivo" && primaryErr == nil && primaryDeclaration.huella() != state.question.huella() {
+		return current, "cambio"
 	}
 	if finalErr == nil {
 		if !cierreInteractivo(final.Result) || primary.Result != "pregunta" && state.question.Result == "" ||
 			primary.Result != "" && primary.Result != "pregunta" {
-			return current, "invalido", publications
+			return current, "invalido"
 		}
 		file := declaracionArchivo(final, finalPath)
-		publications[1] = file.huella()
 		if cierreInteractivo(current.Result) {
-			chosen, status := conciliarDeclaracion(current, file, cierreInteractivo(state.frozen.Result))
-			return chosen, status, publications
+			return conciliarDeclaracion(current, file, cierreInteractivo(state.frozen.Result))
 		}
-		return file, "valido", publications
+		return file, "valido"
 	}
 	if current.Origin == "archivo" && current.Ref == finalPath {
-		return current, "ausente", publications
+		return current, "ausente"
 	}
 	if primaryErr == nil {
 		if primary.Result == "pregunta" && cierreInteractivo(current.Result) && current.Origin == "relevo" {
-			return current, "valido", publications
+			return current, "valido"
 		}
-		chosen, status := conciliarDeclaracion(current, primaryDeclaration, state.frozen.Result != "")
-		return chosen, status, publications
+		return conciliarDeclaracion(current, primaryDeclaration, state.frozen.Result != "")
 	}
 	if current.Origin == "archivo" {
-		return current, "ausente", publications
+		return current, "ausente"
 	}
-	return current, "", publications
+	return current, ""
 }
 
 func declaracionArchivo(report informeBandeja, path string) declaracionBandeja {
@@ -230,7 +226,7 @@ func clavesInformeValidas(raw []byte) bool {
 	return true
 }
 
-func observarTrabajo(dir *os.File, path string, expected *string) (TrabajoBandeja, string, error) {
+func observarTrabajo(ctx context.Context, dir *os.File, path string, expected *string) (TrabajoBandeja, string, error) {
 	work := TrabajoBandeja{Ref: path, Status: "present"}
 	st, err := statBandeja(dir, path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -253,7 +249,7 @@ func observarTrabajo(dir *os.File, path string, expected *string) (TrabajoBandej
 	}
 	defer f.Close()
 	h := sha256.New()
-	_, err = io.CopyN(h, f, before.Size)
+	_, err = io.CopyN(h, lectorTrabajo{ctx, f}, before.Size)
 	after, statErr := statBandeja(dir, path)
 	if err != nil || statErr != nil || !mismoArchivo(before, after) {
 		work.Status = "unreadable"
@@ -265,4 +261,16 @@ func observarTrabajo(dir *os.File, path string, expected *string) (TrabajoBandej
 		work.Status = "changed"
 	}
 	return work, digest, nil
+}
+
+type lectorTrabajo struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r lectorTrabajo) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
 }

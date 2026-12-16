@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -110,7 +111,7 @@ func (r encargoRegistrado) recibo(replay bool) Recibo {
 }
 
 func abrirBandeja(ctx context.Context) (bandejaStore, error) {
-	s, err := openRunStore()
+	s, err := openRunStoreContext(ctx)
 	if err != nil {
 		return bandejaStore{}, err
 	}
@@ -126,8 +127,8 @@ func (s bandejaStore) validarCarpetaDiario() error {
 	return errors.New("la carpeta del diario no es segura")
 }
 
-func (s bandejaStore) proyecto(create bool) (string, error) {
-	id, err := orqdir.IdentidadLocal(s.common, create)
+func (s bandejaStore) proyecto(ctx context.Context, create bool) (string, error) {
+	id, err := orqdir.IdentidadLocalContext(ctx, s.common, create)
 	if err != nil && (create || !errors.Is(err, os.ErrNotExist)) {
 		return "", err
 	}
@@ -158,7 +159,12 @@ func datosBandeja(data any) map[string]any {
 
 func decodificarBandeja(data map[string]any, dst any) bool {
 	raw, err := json.Marshal(data)
-	return err == nil && json.Unmarshal(raw, dst) == nil
+	if err != nil {
+		return false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(dst) == nil
 }
 
 func referenciaBandeja(ref string) bool {
@@ -174,7 +180,7 @@ func (r registroBandeja) valido(e diario.Evento) bool {
 		r.RequestHash == hashBandeja(Encargo{r.Key, r.Brief, r.Output, r.Pane})
 }
 
-func (s bandejaStore) plegar(project string, events []diario.Evento) (historialBandeja, error) {
+func (s bandejaStore) plegar(ctx context.Context, project string, events []diario.Evento) (historialBandeja, error) {
 	history := historialBandeja{
 		ids: make(map[string]*encargoRegistrado), keys: make(map[string]*encargoRegistrado),
 		actions: make(map[string][]*accionBandeja), actionKeys: make(map[string]*accionBandeja),
@@ -183,13 +189,16 @@ func (s bandejaStore) plegar(project string, events []diario.Evento) (historialB
 	runs := map[string]bool{}
 	var damage error
 	for _, e := range events {
+		if err := ctx.Err(); err != nil {
+			return history, errors.Join(damage, err)
+		}
 		if e.Tipo != "relevo" {
 			if e.Tipo == "lanzamiento" && e.Slice == "" && e.Paso == "inicio" && e.Op != "" {
 				runs["run/"+e.Op] = true
 			}
 			continue
 		}
-		if e.Datos["v"] != float64(1) || e.Slice != "" || dataString(e, "project") != project {
+		if e.Datos["v"] != float64(diario.VersionRelevo) || e.Slice != "" || dataString(e, "project") != project {
 			damage = errors.New("diario de relevo con proyecto o versión incompatible")
 			continue
 		}
@@ -220,7 +229,7 @@ func (s bandejaStore) plegar(project string, events []diario.Evento) (historialB
 		case "informar", "tomar", "derivar", "resolver":
 			var row accionBandeja
 			if !decodificarBandeja(e.Datos, &row) || !row.valida(e) ||
-				history.ids[row.ID] == nil && !runs[row.ID] ||
+				history.ids[row.ID] == nil && !runs[row.ID] || row.After != history.ultimaAccion(row.ID) ||
 				history.keys[row.Key] != nil || history.actionKeys[row.Key] != nil {
 				damage = errors.New("acción de relevo sin encargo o clave compatible")
 				continue
@@ -236,16 +245,16 @@ func (s bandejaStore) plegar(project string, events []diario.Evento) (historialB
 				damage = errors.New("aviso de relevo inválido")
 				continue
 			}
-			prior := history.buscarAviso(row.ID, row.Revision)
+			prior := history.buscarAviso(row.ID, row.Key)
 			if e.Paso == "aviso_registro" {
 				if prior != nil && !prior.Skipped {
-					damage = errors.New("aviso repetido para la revisión")
+					damage = errors.New("aviso repetido para la causa")
 					continue
 				}
 				row.event = hashBandeja(e)
 				history.notices[row.ID] = append(history.notices[row.ID], &row)
 				history.inicio(row.ID)
-			} else if prior == nil || prior.Prev != "" || prior.event != row.Prev || prior.Pane != row.Pane || prior.Target != row.Target {
+			} else if prior == nil || prior.Prev != "" || prior.event != row.Prev || prior.Pane != row.Pane || prior.Target != row.Target || hashBandeja(prior.Turn) != hashBandeja(row.Turn) {
 				damage = errors.New("envío de aviso sin registro compatible")
 			} else {
 				*prior = row
@@ -271,8 +280,8 @@ func (h *historialBandeja) inicio(id string) {
 	}
 }
 
-func (s bandejaStore) iniciarRelevo(h historialBandeja, id string) (string, error) {
-	project, err := s.proyecto(true)
+func (s bandejaStore) iniciarRelevo(ctx context.Context, h historialBandeja, id string) (string, error) {
+	project, err := s.proyecto(ctx, true)
 	if err != nil {
 		return "", err
 	}
@@ -353,14 +362,40 @@ func Delegar(ctx context.Context, e Encargo) (Recibo, error) {
 		}
 	}
 
+	// Only local report evidence can release an occupied pane. Sample it before
+	// taking the append lock, and reject changes to the rows or paths on reread.
+	sample := nuevaVistaBandeja()
+	events, before := sample.leerDiario(ctx, s)
+	released := map[string]ItemBandeja{}
+	if before.keys[e.Key] == nil && sample.Coverage.Journal == "ok" {
+		for _, old := range before.items {
+			if old.Pane != e.Pane || old.Output == e.Output || old.dispatch() == despachoRechazado {
+				continue
+			}
+			state := before.seguimiento(old.ID)
+			item := nuevoItem(old.ID, "interactivo")
+			item.declaration = state.declaracion()
+			item.partialObservation = true
+			if !state.resuelto() && !cierreInteractivo(item.declaration.Result) {
+				sample.evidenciaInteractiva(ctx, &item, old.registroBandeja, state)
+			}
+			item.journalRev = before.revisionItem(old.ID, events)
+			item, _ = reducirEncargo(item, state, before, s.common, sample.Project, nil, sample, events)
+			if item.Attention.State == "atendido" ||
+				cierreInteractivo(item.Execution.State) && (item.fileStamp == "" || item.ReportStatus == "valido") {
+				released[old.ID] = item
+			}
+		}
+	}
+
 	request := hashBandeja(e)
 	var row *encargoRegistrado
 	err = diario.AnotarSi(s.journal(), func(events []diario.Evento) (*diario.Evento, error) {
-		project, err := s.proyecto(false)
+		project, err := s.proyecto(ctx, false)
 		if err != nil {
 			return nil, err
 		}
-		history, err := s.plegar(project, events)
+		history, err := s.plegar(ctx, project, events)
 		if err != nil {
 			return nil, err
 		}
@@ -378,7 +413,12 @@ func Delegar(ctx context.Context, e Encargo) (Recibo, error) {
 			if old.dispatch() == despachoRechazado {
 				continue
 			}
-			if old.Output == e.Output || old.Pane == e.Pane && !old.panelLiberado(history.seguimiento(old.ID)) {
+			paneFree := old.Pane != e.Pane
+			if item, found := released[old.ID]; found {
+				paneFree = item.journalRev == history.revisionItem(old.ID, events) &&
+					(item.fileStamp == "" || history.mismasRutas(item))
+			}
+			if old.Output == e.Output || !paneFree {
 				return nil, falloBandeja(3, "journal", "encargo_abierto", "none", "ya hay un encargo abierto para ese panel o salida")
 			}
 		}
@@ -388,7 +428,7 @@ func Delegar(ctx context.Context, e Encargo) (Recibo, error) {
 			return nil, err
 		}
 		op := hex.EncodeToString(id[:])
-		registro := registroBandeja{V: 1, ID: "ext/" + op, Key: e.Key, RequestHash: request,
+		registro := registroBandeja{V: diario.VersionRelevo, ID: "ext/" + op, Key: e.Key, RequestHash: request,
 			Brief: e.Brief, Output: e.Output, Pane: e.Pane, Report: rutaInforme(e.Output, op)}
 		if err := registro.prepararRutas(); err != nil {
 			return nil, falloBandeja(4, "paths", "ruta_insegura", "none", "el brief, la carpeta de salida o el archivo de informe no son seguros")
@@ -396,7 +436,7 @@ func Delegar(ctx context.Context, e Encargo) (Recibo, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, falloBandeja(130, "dispatch", "interrumpido", "none", "delegación interrumpida")
 		}
-		registro.Project, err = s.iniciarRelevo(history, registro.ID)
+		registro.Project, err = s.iniciarRelevo(ctx, history, registro.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -421,11 +461,11 @@ func Delegar(ctx context.Context, e Encargo) (Recibo, error) {
 
 	send := row.despachar(ctx, herdr.Nuevo())
 	err = diario.AnotarSi(s.journal(), func(events []diario.Evento) (*diario.Evento, error) {
-		project, err := s.proyecto(false)
+		project, err := s.proyecto(context.WithoutCancel(ctx), false)
 		if err != nil {
 			return nil, err
 		}
-		history, err := s.plegar(project, events)
+		history, err := s.plegar(context.WithoutCancel(ctx), project, events)
 		if err != nil {
 			return nil, err
 		}
@@ -457,21 +497,6 @@ func nuevoEventoRelevo(op, paso string, data any) diario.Evento {
 		Op: op, Actor: "orquestador", Datos: datosBandeja(data)}
 }
 
-// The report settles the worker's execution, or a disposition releases the
-// pane explicitly. The output path stays reserved.
-func (r encargoRegistrado) panelLiberado(state seguimientoBandeja) bool {
-	if state.resuelto() || cierreInteractivo(state.declaracion().Result) {
-		return true
-	}
-	dir, err := abrirSalidaBandeja(r.registroBandeja)
-	if err != nil {
-		return false
-	}
-	defer dir.Close()
-	report, status, _ := leerDeclaracion(dir, r.registroBandeja, state)
-	return status == "valido" && cierreInteractivo(report.Result)
-}
-
 func (r *registroBandeja) prepararRutas() error {
 	briefDir, _, err := abrirCarpetaBandeja(filepath.Dir(r.Brief))
 	if err != nil {
@@ -500,7 +525,7 @@ func (r *registroBandeja) prepararRutas() error {
 }
 
 func (r encargoRegistrado) despachar(ctx context.Context, d *herdr.Driver) envioBandeja {
-	send := envioBandeja{V: 1, Project: r.Project, ID: r.ID, Key: r.Key,
+	send := envioBandeja{V: diario.VersionRelevo, Project: r.Project, ID: r.ID, Key: r.Key,
 		RequestHash: r.RequestHash, Prev: r.event, Dispatch: despachoRechazado}
 	workspace := d.EspacioActual()
 	if workspace == "" || !strings.HasPrefix(r.Pane, workspace+":") || r.Pane == d.PanelActual() {

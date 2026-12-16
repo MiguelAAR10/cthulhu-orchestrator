@@ -26,10 +26,8 @@ const intervaloBandeja = 2 * time.Second
 func (v VistaBandeja) snapshotAtencion(digest string) string {
 	var revisions []string
 	for _, item := range v.Items {
-		for _, rev := range item.revisionesEspera() {
-			if rev != "" {
-				revisions = append(revisions, rev)
-			}
+		if item.cause != "" {
+			revisions = append(revisions, item.cause)
 		}
 	}
 	if len(revisions) == 0 {
@@ -59,47 +57,45 @@ func atencionDesde(cursor string) (map[string]bool, bool) {
 	return initial, true
 }
 
-func (i ItemBandeja) necesitaOrquestador() bool {
-	if i.Attention.Owner == "atena" {
-		return i.informeWorker() != ""
-	}
-	return i.Attention.State == "por_tomar" && i.Attention.Owner == "orquestador" &&
-		(!i.ownPane || i.Execution.Source != "observacion" || i.ReportStatus != "")
-}
-
-func (i ItemBandeja) informeWorker() string {
-	if final := i.workerReports[1]; final != "" {
-		return final
-	}
-	return i.workerReports[0]
-}
-
-func (i ItemBandeja) revisionAviso() string {
-	if i.Attention.Owner == "atena" && i.informeWorker() != "" {
-		return i.informeWorker()
-	}
-	return i.Rev
-}
-
-func (i ItemBandeja) revisionesEspera() [3]string {
-	// Keep reports already seen under either owner when an item is referred.
-	revisions := [3]string{i.workerReports[0], i.workerReports[1]}
-	if i.Attention.Owner == "orquestador" && i.necesitaOrquestador() {
-		revisions[2] = i.Rev
-	}
-	return revisions
-}
-
 // esperarBandeja keeps one foreground command per consumer. A shell may
 // background that command without creating a second waiter.
-func esperarBandeja(ctx context.Context, q Consulta) (VistaBandeja, error) {
+func esperarBandeja(ctx context.Context, q Consulta) (result VistaBandeja, resultErr error) {
 	initial, valid := atencionDesde(q.Desde)
 	if q.Esperar <= 0 || q.Esperar > plazoBandeja || !valid {
 		return falloEspera(2, "entrada_invalida", "indica --esperar DURATION de hasta 24h y el snapshot de --desde")
 	}
+	waitCtx, cancel := context.WithTimeout(ctx, q.Esperar)
+	defer cancel()
+	defer func() {
+		if waitCtx.Err() != nil {
+			if result.V == 0 {
+				result = nuevaVistaBandeja()
+				result.Complete = false
+				result.Coverage = CoberturaBandeja{Journal: "unknown", Herdr: "unknown", Scope: "unknown", Reports: "unknown"}
+			}
+			result.Wait = "plazo_agotado"
+			failure := falloBandeja(5, "wait", result.Wait, "none", "terminó el plazo de espera")
+			if ctx.Err() != nil {
+				result.Wait = "interrumpido"
+				failure = falloBandeja(130, "wait", result.Wait, "none", "espera interrumpida")
+				result.Complete = false
+			}
+			if result.noticeCommit != "" {
+				failure.Commit = result.noticeCommit
+			}
+			result.Errors = append(result.Errors, *failure)
+			resultErr = failure
+		}
+		switch {
+		case result.Wait == "cambio" && result.perdidaEspera() == "":
+			result.Coverage.Orquestador = "activa"
+		case result.Wait == "plazo_agotado" || result.Wait == "interrumpido" || result.Wait == "sin_cobertura":
+			result.Coverage.Orquestador = "interrumpida"
+		}
+	}()
 	d := herdr.Nuevo()
 	if d.EspacioActual() == "" {
-		view, err := ConsultarBandeja(ctx, Consulta{})
+		view, err := ConsultarBandeja(waitCtx, Consulta{})
 		view.Wait = "sin_cobertura"
 		return view, err
 	}
@@ -112,10 +108,8 @@ func esperarBandeja(ctx context.Context, q Consulta) (VistaBandeja, error) {
 	}
 	defer lock.Close()
 
-	store, projectErr := abrirBandeja(ctx)
-	waitCtx, cancel := context.WithTimeout(ctx, q.Esperar)
-	defer cancel()
-	view, err := consultarBandeja(waitCtx, store, projectErr, d)
+	store, projectErr := abrirBandeja(waitCtx)
+	view, err := consultarBandeja(waitCtx, store, projectErr, d, nil)
 	initialProject := view.Project
 	var projectSealed bool
 	if projectErr == nil {
@@ -126,16 +120,8 @@ func esperarBandeja(ctx context.Context, q Consulta) (VistaBandeja, error) {
 	var binding vinculoBandeja
 	var lost string
 	for {
-		if ctx.Err() != nil {
-			view.Wait = "interrumpido"
-			view.incompleta("wait", "interrumpido", "", "espera interrumpida")
-			return view, falloBandeja(130, "wait", "interrumpido", "none", "espera interrumpida")
-		}
 		if waitCtx.Err() != nil {
-			view.Wait = "plazo_agotado"
-			failure := falloBandeja(5, "wait", "plazo_agotado", "none", "terminó el plazo de espera")
-			view.Errors = append(view.Errors, *failure)
-			return view, failure
+			return view, err
 		}
 		globalLoss := view.perdidaEspera()
 		loss := globalLoss
@@ -159,16 +145,6 @@ func esperarBandeja(ctx context.Context, q Consulta) (VistaBandeja, error) {
 		}
 		lost = loss
 		if loss == "" {
-			// Forget attention that has been handled so it can re-enter.
-			present := make(map[string]bool, len(initial))
-			for _, item := range view.Items {
-				for _, rev := range item.revisionesEspera() {
-					if initial[rev] {
-						present[rev] = true
-					}
-				}
-			}
-			initial = present
 			if item := nuevaAtencion(view, initial, q.Avisar); item != nil {
 				if !q.Avisar {
 					view.Wait = "cambio"
@@ -176,10 +152,11 @@ func esperarBandeja(ctx context.Context, q Consulta) (VistaBandeja, error) {
 				}
 				if view.consumer.ListoParaAviso() {
 					if _, reason := comprobarDestinoAviso(waitCtx, d, target, binding); reason == "" && waitCtx.Err() == nil {
-						fresh, noticeErr := avisarCambio(ctx, store, view, *item, d, target, binding)
+						fresh, noticeErr := avisarCambio(waitCtx, store, view, *item, d, target, binding)
 						if !errors.Is(noticeErr, errAvisoSinIntento) {
 							return fresh, noticeErr
 						}
+						view = fresh
 					}
 				}
 			}
@@ -189,7 +166,7 @@ func esperarBandeja(ctx context.Context, q Consulta) (VistaBandeja, error) {
 		case <-waitCtx.Done():
 			timer.Stop()
 		case <-timer.C:
-			next, nextErr := consultarBandeja(waitCtx, store, projectErr, d)
+			next, nextErr := consultarBandeja(waitCtx, store, projectErr, d, &view)
 			if waitCtx.Err() != nil {
 				continue
 			}
@@ -219,7 +196,7 @@ func falloEspera(exit int, code, message string) (VistaBandeja, error) {
 	failure := falloBandeja(exit, "wait", code, "none", message)
 	view := nuevaVistaBandeja()
 	view.Wait, view.Complete, view.Errors = "rechazado", false, []FalloBandeja{*failure}
-	view.Coverage = CoberturaBandeja{Journal: "unknown", Herdr: "unknown", Scope: "unknown", Reports: "unknown"}
+	view.Coverage = CoberturaBandeja{Journal: "unknown", Herdr: "unknown", Scope: "unknown", Reports: "unknown", Orquestador: "desconocida"}
 	return view, failure
 }
 
@@ -248,22 +225,23 @@ func tomarEspera(pane string) (*os.File, error) {
 }
 
 type avisoBandeja struct {
-	V        int    `json:"v"`
-	Project  string `json:"project"`
-	ID       string `json:"id"`
-	Revision string `json:"rev"`
-	Pane     string `json:"pane"`
-	Target   string `json:"target_hash"`
-	Prev     string `json:"prev,omitempty"`
-	State    string `json:"notice"`
-	Reason   string `json:"reason,omitempty"`
-	Skipped  bool   `json:"skipped,omitempty"`
-	event    string
+	V       int           `json:"v"`
+	Project string        `json:"project"`
+	ID      string        `json:"id"`
+	Key     string        `json:"notice_key"`
+	Pane    string        `json:"pane"`
+	Target  string        `json:"target_hash"`
+	Prev    string        `json:"prev,omitempty"`
+	State   string        `json:"notice"`
+	Reason  string        `json:"reason,omitempty"`
+	Skipped bool          `json:"skipped,omitempty"`
+	Turn    *turnoBandeja `json:"turn,omitempty"`
+	event   string
 }
 
 func (a avisoBandeja) valida(e diario.Evento) bool {
-	if !idEncargoValido(a.ID) || opBandeja(a.ID) != e.Op || !digestBandeja.MatchString(a.Revision) ||
-		!herdr.PanelValido(a.Pane) || !digestBandeja.MatchString(a.Target) {
+	if !idEncargoValido(a.ID) || opBandeja(a.ID) != e.Op || !digestBandeja.MatchString(a.Key) ||
+		!herdr.PanelValido(a.Pane) || !digestBandeja.MatchString(a.Target) || !a.Turn.valido() {
 		return false
 	}
 	if e.Paso == "aviso_registro" {
@@ -276,13 +254,12 @@ func (a avisoBandeja) valida(e diario.Evento) bool {
 				a.Reason == "ausente" || a.Reason == "identidad" || a.Reason == "consulta"))
 }
 
+func (i ItemBandeja) claveAviso() string {
+	return hashBandeja([]string{i.cause, "orquestador"})
+}
+
 func (h historialBandeja) avisoActual(item *ItemBandeja) {
-	list := h.notices[item.ID]
-	if len(list) != 0 {
-		last := list[len(list)-1]
-		item.Notice, item.NoticeReason = last.State, last.Reason
-	}
-	if row := h.buscarAviso(item.ID, item.revisionAviso()); row != nil {
+	if row := h.buscarAviso(item.ID, item.claveAviso()); row != nil {
 		item.Notice, item.NoticeReason, item.noticed = row.State, row.Reason, !row.Skipped
 	}
 }
@@ -291,7 +268,7 @@ func nuevaAtencion(view VistaBandeja, initial map[string]bool, notice bool) *Ite
 	var other *ItemBandeja
 	for i := range view.Items {
 		item := &view.Items[i]
-		if !item.necesitaOrquestador() || initial[item.revisionAviso()] || notice && item.noticed {
+		if !item.wake || initial[item.cause] || notice && item.noticed {
 			continue
 		}
 		if resultadoInteractivo(item.Execution.State) && (item.Execution.Source == "informe" || item.Execution.Source == "fin") {
@@ -314,73 +291,78 @@ func avisarCambio(ctx context.Context, s bandejaStore, view VistaBandeja, item I
 	if _, err := os.Lstat(s.journal()); err != nil {
 		return errorAviso(view, item.ID, "diario_ilegible", "no se pudo abrir el diario para el aviso", "none")
 	}
-	notice := avisoBandeja{V: 1, Project: view.Project, ID: item.ID, Revision: item.revisionAviso(),
+	notice := avisoBandeja{V: diario.VersionRelevo, Project: view.Project, ID: item.ID, Key: item.claveAviso(), Turn: item.turn,
 		Pane: target.Pane, Target: hashBandeja(binding), State: "entrega_incierta", Reason: "sin_confirmacion"}
 
-	// Reserve this revision before typing. A lost reply leaves the attempt
-	// visible and blocks another prompt for the same revision.
-	err := diario.AnotarSi(s.journal(), func(events []diario.Evento) (*diario.Evento, error) {
-		history, err := s.historiaAviso(view.Project, events)
+	// Reserve the cause for the project's orquestador before submitting.
+	err := diario.AnotarSiContext(ctx, s.journal(), func(events []diario.Evento) (*diario.Evento, error) {
+		history, err := s.historiaAviso(ctx, view.Project, events)
 		if err != nil {
 			return nil, err
 		}
-		if prior := history.buscarAviso(item.ID, notice.Revision); prior != nil && !prior.Skipped {
+		if prior := history.buscarAviso(item.ID, notice.Key); prior != nil && !prior.Skipped {
 			return nil, nil
 		}
-		if item.journalRev != history.revisionItem(item.ID, events) || !history.mismasRutas(item) || ctx.Err() != nil {
+		if !item.wake || item.journalRev != history.revisionItem(item.ID, events) || !history.mismasRutas(item) || ctx.Err() != nil {
 			return nil, nil
 		}
-		notice.Project, err = s.iniciarRelevo(history, item.ID)
+		notice.Project, err = s.iniciarRelevo(ctx, history, item.ID)
 		if err != nil {
 			return nil, err
-		}
-		if notice.Project != view.Project {
-			item.AgeSeconds = nil
-			item.Notice, item.NoticeReason = "sin_aviso", ""
-			item.fijarRevision(notice.Project)
-			notice.Revision = item.revisionAviso()
 		}
 		event := nuevoEventoRelevo(opBandeja(item.ID), "aviso_registro", notice)
 		notice.event = hashBandeja(event)
 		return &event, nil
 	})
 	if err != nil {
+		if notice.event != "" {
+			view.noticeCommit = "unknown"
+			visible := view.item(item.ID)
+			visible.Notice, visible.NoticeReason = notice.State, notice.Reason
+		}
 		return errorAviso(view, item.ID, "aviso_no_confirmado", "no se pudo confirmar el registro del aviso", "unknown")
 	}
 	if notice.event == "" {
 		return view, errAvisoSinIntento
 	}
 
+	view.Project = notice.Project
+	view.noticeCommit = "confirmed"
+	visible := view.item(item.ID)
+	visible.Notice, visible.NoticeReason = notice.State, notice.Reason
 	notice.Prev = notice.event
 	// A readiness check can fail after the reservation. Record that no
 	// submission was attempted before letting the waiter keep observing.
 	current, reason := comprobarDestinoAviso(ctx, d, target, binding)
+	if ctx.Err() != nil {
+		return view, ctx.Err()
+	}
 	if reason != "" {
 		notice.State, notice.Reason, notice.Skipped = "no_entregado", reason, true
 	} else {
 		notice.State, notice.Reason = enviarAviso(ctx, d, current, item.ID)
 	}
-	err = diario.AnotarSi(s.journal(), func(events []diario.Evento) (*diario.Evento, error) {
-		history, err := s.historiaAviso(notice.Project, events)
+	err = diario.AnotarSiContext(ctx, s.journal(), func(events []diario.Evento) (*diario.Evento, error) {
+		history, err := s.historiaAviso(ctx, notice.Project, events)
 		if err != nil {
 			return nil, err
 		}
-		prior := history.buscarAviso(item.ID, notice.Revision)
+		prior := history.buscarAviso(item.ID, notice.Key)
 		if prior == nil || prior.event != notice.Prev || prior.Prev != "" {
 			return nil, errors.New("cambió la reserva del aviso")
 		}
 		event := nuevoEventoRelevo(opBandeja(item.ID), "aviso_envio", notice)
 		return &event, nil
 	})
-	fresh, readErr := consultarBandeja(ctx, s, nil, d)
-	fresh.Wait = "cambio"
 	if err != nil {
-		return errorAviso(fresh, item.ID, "aviso_no_confirmado", "no se pudo confirmar el envío del aviso en el diario", "unknown")
+		return errorAviso(view, item.ID, "aviso_no_confirmado", "no se pudo confirmar el envío del aviso en el diario", "unknown")
 	}
+	visible.Notice, visible.NoticeReason = notice.State, notice.Reason
+	fresh, readErr := consultarBandeja(ctx, s, nil, d, &view)
 	if ctx.Err() != nil {
-		fresh.Wait = "interrumpido"
-		return fresh, falloBandeja(130, "wait", "interrumpido", "confirmed", "espera interrumpida")
+		return view, ctx.Err()
 	}
+	fresh.Wait = "cambio"
 	if notice.Skipped {
 		return fresh, errAvisoSinIntento
 	}
@@ -390,12 +372,12 @@ func avisarCambio(ctx context.Context, s bandejaStore, view VistaBandeja, item I
 	return fresh, readErr
 }
 
-func (s bandejaStore) historiaAviso(expected string, events []diario.Evento) (historialBandeja, error) {
-	project, err := s.proyecto(false)
+func (s bandejaStore) historiaAviso(ctx context.Context, expected string, events []diario.Evento) (historialBandeja, error) {
+	project, err := s.proyecto(ctx, false)
 	if err != nil || project != expected {
 		return historialBandeja{}, errors.New("cambió la identidad del proyecto")
 	}
-	return s.plegar(project, events)
+	return s.plegar(ctx, project, events)
 }
 
 func errorAviso(view VistaBandeja, id, code, message, commit string) (VistaBandeja, error) {
@@ -480,9 +462,9 @@ func motivoAviso(reason string) string {
 	}
 }
 
-func (h historialBandeja) buscarAviso(id, revision string) *avisoBandeja {
+func (h historialBandeja) buscarAviso(id, key string) *avisoBandeja {
 	for _, row := range slices.Backward(h.notices[id]) {
-		if row.Revision == revision {
+		if row.Key == key {
 			return row
 		}
 	}

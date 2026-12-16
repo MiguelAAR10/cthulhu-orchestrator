@@ -45,6 +45,10 @@ case "$1 $2" in
     fi
     exec 3< "$BANDEJA_TEST/agents"
     if [ -n "$BANDEJA_SAMPLE" ]; then printf ".\n" >> "$BANDEJA_SAMPLE"; fi
+    if [ -n "$BANDEJA_SAMPLE" ] && [ -n "$BANDEJA_HOLD_SAMPLE" ] && [ "$(wc -l < "$BANDEJA_SAMPLE")" = "$BANDEJA_HOLD_SAMPLE" ]; then
+      : > "$BANDEJA_TEST/sample-held"
+      while [ -d "$BANDEJA_TEST" ] && [ ! -f "$BANDEJA_TEST/release" ]; do sleep 0.02; done
+    fi
     if [ -n "$BANDEJA_BUSY_SAMPLE" ] && [ "$(wc -l < "$BANDEJA_SAMPLE")" = "$BANDEJA_BUSY_SAMPLE" ]; then
       sed 's/"agent_status":"done"/"agent_status":"working"/g' <&3
       exit 0
@@ -56,11 +60,12 @@ case "$1 $2" in
     [ -s .orq/diario.jsonl ] || exit 2
     printf '%s\n' "$3" >> "$BANDEJA_TEST/sends"
     printf '%s' "$4" > "$BANDEJA_TEST/prompt"
+    if [ "$3" = "w1:p1" ]; then : > "$BANDEJA_TEST/sent-to-consumer"; fi
     case "$(cat "$BANDEJA_TEST/send-mode" 2>/dev/null)" in
       blocked) echo '{"id":"cli:agent:prompt","error":{"code":"agent_blocked","message":"PRIVATE_PROVIDER_ERROR"}}' >&2; exit 1 ;;
       lost) echo PRIVATE_PROVIDER_ERROR >&2; exit 1 ;;
       changed) printf '{"id":"cli:agent:prompt","result":{"type":"agent_prompted","agent":{"pane_id":"%s","workspace_id":"w1","terminal_id":"t-replaced"}}}\n' "$3"; exit 0 ;;
-      hang) while [ ! -f "$BANDEJA_TEST/release" ]; do sleep 0.02; done ;;
+      hang) while [ -d "$BANDEJA_TEST" ] && [ ! -f "$BANDEJA_TEST/release" ]; do sleep 0.02; done ;;
     esac
     printf '{"id":"cli:agent:prompt","result":{"type":"agent_prompted","agent":{"pane_id":"%s","workspace_id":"w1","terminal_id":"t-%s"}}}\n' "$3" "$3"
     ;;
@@ -282,6 +287,9 @@ func TestBandejaRelevoProceso(t *testing.T) {
 		t.Fatal(got)
 	}
 	delegarBandeja(t, f.delegate("otra", "w1:p2"), 3)
+	conflict := append([]string(nil), args...)
+	conflict[9] = filepath.Join(f.evidence, "different.md")
+	delegarBandeja(t, conflict, 3)
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}

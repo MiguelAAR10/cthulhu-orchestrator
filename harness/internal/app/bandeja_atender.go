@@ -11,6 +11,7 @@ import (
 	"orq/internal/diario"
 	"orq/internal/gitx"
 	"orq/internal/sysinfo"
+	"orq/internal/terminal/herdr"
 )
 
 type Accion struct {
@@ -51,7 +52,11 @@ type accionBandeja struct {
 	V           int                 `json:"v"`
 	Project     string              `json:"project"`
 	RequestHash string              `json:"request_hash"`
-	Cycle       string              `json:"cycle"`
+	Cause       string              `json:"cause"`
+	After       string              `json:"after,omitempty"`
+	Turn        *turnoBandeja       `json:"turn,omitempty"`
+	ResultID    string              `json:"result_id,omitempty"`
+	WorkHash    string              `json:"work_hash,omitempty"`
 	Report      *declaracionBandeja `json:"report,omitempty"`
 	ReportHash  string              `json:"report_hash,omitempty"`
 	at          time.Time
@@ -59,10 +64,10 @@ type accionBandeja struct {
 }
 
 type seguimientoBandeja struct {
-	owner, actor, decision, ref string
-	transition                  *accionBandeja
-	relayed, frozen             declaracionBandeja
-	question                    declaracionBandeja
+	owner, decision string
+	transition      *accionBandeja
+	relayed, frozen declaracionBandeja
+	question        declaracionBandeja
 }
 
 func (a Accion) valido() bool {
@@ -113,7 +118,10 @@ func resultadoInteractivo(result string) bool {
 
 func (row accionBandeja) valida(e diario.Evento) bool {
 	if !row.Accion.valido() || e.Actor != row.By || e.Paso != row.Action || opBandeja(row.ID) != e.Op ||
-		row.RequestHash != hashBandeja(row.Accion) || !digestBandeja.MatchString(row.Cycle) {
+		row.RequestHash != hashBandeja(row.Accion) || !digestBandeja.MatchString(row.Cause) ||
+		row.After != "" && !digestBandeja.MatchString(row.After) || !row.Turn.valido() ||
+		row.ResultID != "" && !digestBandeja.MatchString(row.ResultID) ||
+		row.WorkHash != "" && (row.ResultID == "" || !digestBandeja.MatchString(row.WorkHash)) {
 		return false
 	}
 	if row.Report == nil {
@@ -145,7 +153,6 @@ func (h historialBandeja) seguimiento(id string) seguimientoBandeja {
 			}
 			continue
 		case "tomar":
-			state.actor = row.Actor
 			if row.Report != nil && (state.frozen.Result == "" || state.frozen.Result == "pregunta" && cierreInteractivo(row.Report.Result)) {
 				state.frozen = *row.Report
 				if row.Report.Result == "pregunta" {
@@ -153,11 +160,11 @@ func (h historialBandeja) seguimiento(id string) seguimientoBandeja {
 				}
 			}
 		case "derivar":
-			state.owner, state.actor, state.decision = row.To, "", row.Decision
+			state.owner, state.decision = row.To, row.Decision
 		case "resolver":
-			state.actor, state.decision = "", ""
+			state.decision = ""
 		}
-		state.ref, state.transition = row.Ref, row
+		state.transition = row
 	}
 	return state
 }
@@ -173,43 +180,165 @@ func (state seguimientoBandeja) declaracion() declaracionBandeja {
 	return state.frozen
 }
 
-func (state seguimientoBandeja) aplicar(item *ItemBandeja) {
+type turnoBandeja struct {
+	Completion *uint64 `json:"completion,string,omitempty"`
+	Weak       bool    `json:"weak,omitempty"`
+}
+
+func (t *turnoBandeja) valido() bool {
+	return t == nil || t.Weak || t.Completion != nil
+}
+
+func ultimoTurno(a, b *turnoBandeja) *turnoBandeja {
+	if b != nil && (a == nil || b.Completion != nil && (a.Completion == nil || *b.Completion >= *a.Completion)) {
+		return b
+	}
+	return a
+}
+
+// reducirEncargo projects a cause and its responsibility, or checks a proposed
+// action against a projection whose observations and history were revalidated.
+func reducirEncargo(item ItemBandeja, state seguimientoBandeja, h historialBandeja, scope, project string,
+	proposed *Accion, view VistaBandeja, events []diario.Evento) (ItemBandeja, error) {
+	if proposed != nil {
+		return item, proposed.permitida(item, state, view, h, events)
+	}
+	actions := h.actions[item.ID]
+	for _, row := range actions {
+		item.turn = ultimoTurno(item.turn, row.Turn)
+	}
+	for _, row := range h.notices[item.ID] {
+		item.turn = ultimoTurno(item.turn, row.Turn)
+	}
+	reason, fact := causaObservada(&item, scope, actions)
+	item.cause = hashBandeja([]any{scope, item.ID, reason, fact})
+	if item.Attention.State != "anterior" {
+		proyectarAtencion(&item, state, actions, reason)
+	}
+	item.Rev = hashBandeja([]any{project, item.ID, item.journalRev, item.cause, item.declaration.huella(),
+		item.ReportStatus, item.Work, item.evidenceRev})
+	return item, nil
+}
+
+func proyectarAtencion(item *ItemBandeja, state seguimientoBandeja, actions []*accionBandeja, reason string) {
 	item.Attention.Owner = state.owner
 	if state.decision != "" {
 		item.Attention.Decision = &state.decision
 	}
-	a := state.transition
-	if a == nil {
-		return
-	}
-	item.Attention.Ref = state.ref
-	if state.actor != "" {
-		item.Attention.Actor = &state.actor
-	}
-	// A referral survives a change of evidence. A take or disposition applies
-	// to the evidence its claimant saw, so a new cycle brings it back to view.
-	if a.Action == "derivar" {
-		item.requiere("atender_derivacion")
-		item.StateSince = a.at
-		return
-	}
-	if !item.mismoCiclo(a.Cycle) && !(state.resuelto() && item.evidenciaRetirada(state.frozen)) {
-		if a.Action == "tomar" || a.Action == "resolver" {
+	if a := state.transition; a != nil {
+		item.Attention.Ref = a.Ref
+		sameCause := item.cause == a.Cause
+		if item.partialObservation && item.declaration.Result == "" && item.ReportStatus == "" {
+			item.cause = a.Cause
+			sameCause = true
+		}
+		switch {
+		case a.Action == "derivar" && sameCause:
+			item.requiere("atender_derivacion")
+			item.StateSince = a.at
+		case a.Action == "tomar" && sameCause:
+			item.Attention.State, item.Attention.Next, item.Attention.Actor = "tomado", a.Next, &a.Actor
+			item.StateSince = a.at
+		case a.Action == "resolver" && (sameCause || state.resuelto() && item.evidenciaRetirada(state.frozen)):
+			item.Attention.State, item.Attention.Next = "atendido", ""
+			item.Attention.Outcome, item.Attention.Review = a.Outcome, a.Review
+			if a.Outcome == "continuar" {
+				item.Attention.State = "seguimiento"
+			}
+			item.StateSince = a.at
+		case item.Attention.State != "por_tomar":
 			item.requiere("revisar_cambio")
 		}
-		return
 	}
-	item.StateSince = a.at
-	switch a.Action {
-	case "tomar":
-		item.Attention.State, item.Attention.Next = "tomado", a.Next
-	case "resolver":
-		item.Attention.State, item.Attention.Next = "atendido", ""
-		item.Attention.Outcome, item.Attention.Review = a.Outcome, a.Review
-		if a.Outcome == "continuar" {
-			item.Attention.State = "seguimiento"
+	item.wake = item.Attention.State == "por_tomar" &&
+		(state.owner == "orquestador" && (!item.ownPane || item.Execution.Source != "observacion" || item.ReportStatus != "") ||
+			state.owner == "atena" && reason == "resultado" && item.ReportStatus == "valido") &&
+		!slices.ContainsFunc(actions, func(row *accionBandeja) bool {
+			return row.Action != "informar" && row.Cause == item.cause
+		})
+}
+
+func causaObservada(item *ItemBandeja, scope string, actions []*accionBandeja) (string, any) {
+	if item.Mode == "supervisado" {
+		return item.Attention.Next, item.evidenceRev
+	}
+	if d := item.declaration; d.Result != "" {
+		stage := "terminal"
+		if d.Result == "pregunta" {
+			stage = "pregunta"
+		}
+		item.ResultID = hashBandeja([]any{scope, item.ID, stage})
+		item.Execution = EjecucionBandeja{d.Result, "informe"}
+		item.StateSince, item.ResultRef = d.At, d.Ref
+		item.requiere("revisar_informe")
+		if d.Result != "pregunta" && len(item.Work) != 0 && !item.evidenciaDisponible() {
+			item.requiere("comprobar_salida")
 		}
 	}
+	switch item.ReportStatus {
+	case "cambio", "ausente", "invalido":
+		item.requiere("comprobar_informe")
+		item.StateSince = time.Time{}
+		return item.Attention.Next, []string{item.ReportStatus, item.fileStamp}
+	}
+	if item.ResultID != "" {
+		// Anchor the inspection to the first intact work observed for this
+		// result, so taking the inspection does not erase its cause.
+		if idx := slices.IndexFunc(actions, func(row *accionBandeja) bool {
+			return row.ResultID == item.ResultID && row.WorkHash != ""
+		}); idx >= 0 && actions[idx].WorkHash != item.huellaTrabajo() {
+			item.requiere("comprobar_salida")
+			return "comprobar_salida", []any{item.ResultID, item.Work, item.evidenceRev}
+		}
+		return "resultado", item.ResultID
+	}
+	if item.Dispatch == despachoEnviado && item.Observation != nil {
+		if retrocede(completion(item.turn), item.observedCompletion) {
+			item.requiere("comprobar_turno")
+			return item.Attention.Next, item.observedCompletion
+		}
+		seq := item.observedCompletion
+		if seq != nil && (item.dispatchCompletion == nil || *seq > *item.dispatchCompletion) &&
+			(completion(item.turn) == nil || *seq > *completion(item.turn)) {
+			weak := item.turn != nil && item.turn.Weak && item.turn.Completion == nil
+			item.turn = &turnoBandeja{Completion: seq, Weak: weak}
+		} else if seq == nil && item.turn == nil && item.Observation.Status == "done" {
+			item.turn = &turnoBandeja{Weak: true}
+		}
+		if item.turn != nil && (item.Attention.Next == "" || item.partialObservation) {
+			if item.Observation.Status != "working" {
+				item.Execution = EjecucionBandeja{"incierto", "observacion"}
+				item.StateSince = time.Time{}
+			}
+			item.requiere("pedir_informe")
+			if item.turn.Weak {
+				return "turno", nil
+			}
+			return "turno", item.turn.Completion
+		}
+	}
+	return item.Attention.Next, item.vinculoObservado()
+}
+
+func completion(turn *turnoBandeja) *uint64 {
+	if turn == nil {
+		return nil
+	}
+	return turn.Completion
+}
+
+func (item ItemBandeja) vinculoObservado() string {
+	if item.Observation == nil {
+		return ""
+	}
+	return item.Observation.Match
+}
+
+func (item ItemBandeja) huellaTrabajo() string {
+	if item.evidenceRev != "" && item.evidenciaDisponible() && len(item.Work) != 0 {
+		return hashBandeja(item.evidenceRev)
+	}
+	return ""
 }
 
 func (a accionBandeja) recibo(replay bool) Recibo {
@@ -239,16 +368,16 @@ func Atender(ctx context.Context, a Accion) (Recibo, error) {
 
 	// Sample once before the lock. Inside it, confirm the relevant journal
 	// events and stat the approved paths again before using these observations.
-	view, _ := ConsultarBandeja(ctx, Consulta{})
+	view, _ := consultarBandeja(ctx, s, nil, herdr.Nuevo(), nil)
 	item := view.item(a.ID)
 	request := hashBandeja(a)
 	var proposed bool
-	err = diario.AnotarSi(s.journal(), func(events []diario.Evento) (*diario.Evento, error) {
-		project, err := s.proyecto(false)
+	err = diario.AnotarSiContext(ctx, s.journal(), func(events []diario.Evento) (*diario.Evento, error) {
+		project, err := s.proyecto(ctx, false)
 		if err != nil {
 			return nil, err
 		}
-		history, err := s.plegar(project, events)
+		history, err := s.plegar(ctx, project, events)
 		if err != nil {
 			return nil, err
 		}
@@ -269,19 +398,23 @@ func Atender(ctx context.Context, a Accion) (Recibo, error) {
 			item.journalRev != history.revisionItem(a.ID, events) || !history.mismasRutas(*item) {
 			return nil, conflictoAccion("revision_obsoleta", "la evidencia cambió. Consulta la bandeja antes de actuar")
 		}
-		if err := a.permitida(*item, view, history, events); err != nil {
+		state := history.seguimiento(a.ID)
+		if _, err := reducirEncargo(*item, state, history, s.common, project, &a, view, events); err != nil {
 			return nil, err
 		}
 		if ctx.Err() != nil {
 			return nil, falloBandeja(130, "action", "interrumpido", "none", "acción interrumpida")
 		}
 
-		project, err = s.iniciarRelevo(history, a.ID)
+		project, err = s.iniciarRelevo(ctx, history, a.ID)
 		if err != nil {
 			return nil, err
 		}
-		row := accionBandeja{V: 1, Project: project, Accion: a, RequestHash: request, Cycle: item.cycle}
-		state := history.seguimiento(a.ID)
+		row := accionBandeja{V: diario.VersionRelevo, Project: project, Accion: a, RequestHash: request,
+			Cause: item.cause, Turn: item.turn, After: history.ultimaAccion(a.ID), ResultID: item.ResultID}
+		if cierreInteractivo(item.Execution.State) {
+			row.WorkHash = item.huellaTrabajo()
+		}
 		freeze := a.Action == "tomar" && item.declaration.Result != "" &&
 			(state.frozen.Result == "" || state.frozen.Result == "pregunta" && cierreInteractivo(item.declaration.Result))
 		recordQuestion := a.Action == "informar" && item.declaration.Result == "pregunta" && state.question.Result == ""
@@ -321,13 +454,12 @@ func conflictoAccion(code, message string) *FalloBandeja {
 	return falloBandeja(3, "action", code, "none", message)
 }
 
-func (a Accion) permitida(item ItemBandeja, view VistaBandeja, h historialBandeja, events []diario.Evento) error {
+func (a Accion) permitida(item ItemBandeja, state seguimientoBandeja, view VistaBandeja, h historialBandeja, events []diario.Evento) error {
 	if a.By != item.Attention.Owner {
 		return conflictoAccion("rol_no_autorizado", "la responsabilidad corresponde al rol indicado en la bandeja")
 	}
 	switch a.Action {
 	case "informar":
-		state := h.seguimiento(a.ID)
 		continuation := item.declaration.Result == "pregunta" && cierreInteractivo(a.Result)
 		if !continuation && (state.relayed.Result != "" || item.declaration.Result != "" && item.declaration.Result != a.Result) ||
 			item.Attention.State == "atendido" {
@@ -447,6 +579,13 @@ func (h historialBandeja) revisionItem(id string, events []diario.Evento) string
 		if "run/"+r.start.Op == id {
 			return h.revisionDatos(id, revisionRun(r))
 		}
+	}
+	return ""
+}
+
+func (h historialBandeja) ultimaAccion(id string) string {
+	if actions := h.actions[id]; len(actions) != 0 {
+		return actions[len(actions)-1].event
 	}
 	return ""
 }

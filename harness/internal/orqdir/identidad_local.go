@@ -1,6 +1,7 @@
 package orqdir
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -15,6 +16,10 @@ import (
 // IdentidadLocal is shared by Brain and the project journal across linked
 // worktrees. A reader never initializes the marker.
 func IdentidadLocal(common string, create bool) ([]byte, error) {
+	return IdentidadLocalContext(context.Background(), common, create)
+}
+
+func IdentidadLocalContext(ctx context.Context, common string, create bool) ([]byte, error) {
 	path := filepath.Join(common, "orq2-brain-id")
 	read := func() ([]byte, error) {
 		f, err := os.OpenFile(path, syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -36,7 +41,7 @@ func IdentidadLocal(common string, create bool) ([]byte, error) {
 	if !errors.Is(err, os.ErrNotExist) || !create {
 		return id, err
 	}
-	unlock, err := Candado(path)
+	unlock, err := CandadoContext(ctx, path)
 	if err != nil {
 		return nil, err
 	}

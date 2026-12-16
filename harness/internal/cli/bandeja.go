@@ -185,7 +185,7 @@ func emitirBandeja(out, stderr io.Writer, value any, exit int) int {
 func imprimirBandeja(out io.Writer, v app.VistaBandeja, earlier bool) {
 	fmt.Fprintf(out, "Bandeja · %s\n", v.AsOf.Local().Format("02/01/2006 15:04:05 MST"))
 	if v.Wait == "plazo_agotado" {
-		fmt.Fprintln(out, "Terminó el plazo de espera sin cambios.")
+		fmt.Fprintln(out, "Terminó el plazo de espera.")
 	}
 	if !v.Complete {
 		fmt.Fprintln(out, "Cobertura parcial")
@@ -249,7 +249,7 @@ func imprimirEncargo(out io.Writer, item app.ItemBandeja) {
 		ref += " · ticket " + item.Ticket + " · " + item.Role
 	}
 	details := []string{textoEstadoBandeja(item.Execution.State), edadBandeja(item.AgeSeconds)}
-	if item.Dispatch != "" && item.Dispatch != "submitted" {
+	if item.Dispatch != "" {
 		details = append(details, textoEstadoBandeja(item.Dispatch))
 	}
 	if item.Execution.Source == "informe" {
@@ -271,7 +271,7 @@ func imprimirEncargo(out io.Writer, item app.ItemBandeja) {
 	}
 	switch item.Notice {
 	case "entregado":
-		details = append(details, "aviso entregado")
+		details = append(details, "aviso enviado a Herdr · recepción sin confirmar")
 	case "no_entregado":
 		reason := map[string]string{
 			"ocupado": "consumidor ocupado", "bloqueado": "consumidor bloqueado",
@@ -319,7 +319,7 @@ func edadBandeja(seconds *int64) string {
 func textoEstadoBandeja(state string) string {
 	switch state {
 	case "submitted":
-		return "aviso enviado"
+		return "enviado a Herdr · recepción sin confirmar"
 	case "envio_incierto":
 		return "envío incierto"
 	case "no_enviado":
