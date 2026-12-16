@@ -38,7 +38,9 @@ case "$1 $2" in
       echo PRIVATE_PROVIDER_ERROR >&2
       exit 1
     fi
-    cat "$BANDEJA_TEST/agents"
+    exec 3< "$BANDEJA_TEST/agents"
+    if [ -n "$BANDEJA_SAMPLE" ]; then printf ".\n" >> "$BANDEJA_SAMPLE"; fi
+    cat <&3
     ;;
   "agent prompt")
     [ "$#" = 4 ] || exit 2
@@ -68,7 +70,11 @@ func writeBandeja(t *testing.T, path, body string, mode os.FileMode) {
 
 func (f bandejaFixture) agents(t *testing.T, rows ...string) {
 	t.Helper()
-	writeBandeja(t, filepath.Join(f.evidence, "agents"), `{"id":"cli:agent:list","result":{"type":"agent_list","agents":[`+strings.Join(rows, ",")+"]}}", 0600)
+	temp := filepath.Join(f.evidence, "agents.next")
+	writeBandeja(t, temp, `{"id":"cli:agent:list","result":{"type":"agent_list","agents":[`+strings.Join(rows, ",")+"]}}", 0600)
+	if err := os.Rename(temp, filepath.Join(f.evidence, "agents")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func agenteBandeja(workspace, pane, agent, status, session string, seq int) string {

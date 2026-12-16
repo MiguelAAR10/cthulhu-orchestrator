@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -18,7 +19,12 @@ type Encargo struct {
 	Key, Brief, Output, Pane string
 }
 
-type Consulta struct{}
+type Consulta struct {
+	Wait    bool
+	Esperar time.Duration
+	Desde   string
+	Avisar  bool
+}
 
 type Recibo struct {
 	V        int           `json:"v"`
@@ -28,6 +34,7 @@ type Recibo struct {
 	Event    string        `json:"event,omitempty"`
 	Replay   bool          `json:"replay"`
 	Dispatch string        `json:"dispatch,omitempty"`
+	Action   string        `json:"action,omitempty"`
 	Error    *FalloBandeja `json:"error,omitempty"`
 }
 
@@ -51,10 +58,13 @@ type VistaBandeja struct {
 	AsOf      time.Time         `json:"as_of"`
 	Coverage  CoberturaBandeja  `json:"coverage"`
 	Complete  bool              `json:"complete"`
+	Wait      string            `json:"wait,omitempty"`
 	Errors    []FalloBandeja    `json:"errors"`
 	Counts    ConteoBandeja     `json:"counts"`
 	Items     []ItemBandeja     `json:"items"`
 	Unmatched []PanelSinEncargo `json:"unmatched"`
+	consumer  herdr.AgenteObservado
+	boot      string
 }
 
 type CoberturaBandeja struct {
@@ -65,33 +75,44 @@ type CoberturaBandeja struct {
 }
 
 type ConteoBandeja struct {
-	Pending int `json:"pending"`
-	ToTake  int `json:"to_take"`
-	Miguel  int `json:"miguel"`
+	Pending       int `json:"pending"`
+	ToTake        int `json:"to_take"`
+	Miguel        int `json:"miguel"`
+	Earlier       int `json:"earlier"`
+	EarlierFailed int `json:"earlier_failed"`
 }
 
 type ItemBandeja struct {
-	ID           string              `json:"id"`
-	Rev          string              `json:"rev"`
-	Mode         string              `json:"mode"`
-	Dispatch     string              `json:"dispatch,omitempty"`
-	Brief        string              `json:"brief,omitempty"`
-	Report       string              `json:"report,omitempty"`
-	Task         string              `json:"task,omitempty"`
-	Ticket       string              `json:"ticket,omitempty"`
-	Role         string              `json:"role,omitempty"`
-	Intento      int                 `json:"intento,omitempty"`
-	Candidate    string              `json:"candidate,omitempty"`
-	Log          *LogBandeja         `json:"log,omitempty"`
-	Question     string              `json:"question,omitempty"`
-	Answer       string              `json:"answer,omitempty"`
-	Execution    EjecucionBandeja    `json:"execution"`
-	Observation  *ObservacionBandeja `json:"observation,omitempty"`
-	Attention    AtencionBandeja     `json:"attention"`
-	Work         []TrabajoBandeja    `json:"work"`
-	Notice       string              `json:"notice"`
-	Verification string              `json:"verification"`
-	Acceptance   string              `json:"acceptance"`
+	ID                           string              `json:"id"`
+	Rev                          string              `json:"rev"`
+	StateSince                   time.Time           `json:"state_since,omitzero"`
+	AgeSeconds                   *int64              `json:"age_seconds"`
+	Mode                         string              `json:"mode"`
+	Dispatch                     string              `json:"dispatch,omitempty"`
+	Brief                        string              `json:"brief,omitempty"`
+	Report                       string              `json:"report,omitempty"`
+	ReportStatus                 string              `json:"report_status,omitempty"`
+	ResultRef                    string              `json:"result_ref,omitempty"`
+	Task                         string              `json:"task,omitempty"`
+	Ticket                       string              `json:"ticket,omitempty"`
+	Role                         string              `json:"role,omitempty"`
+	Intento                      int                 `json:"intento,omitempty"`
+	Candidate                    string              `json:"candidate,omitempty"`
+	Log                          *LogBandeja         `json:"log,omitempty"`
+	Question                     string              `json:"question,omitempty"`
+	Answer                       string              `json:"answer,omitempty"`
+	Execution                    EjecucionBandeja    `json:"execution"`
+	Observation                  *ObservacionBandeja `json:"observation,omitempty"`
+	Attention                    AtencionBandeja     `json:"attention"`
+	Work                         []TrabajoBandeja    `json:"work"`
+	Notice                       string              `json:"notice"`
+	NoticeReason                 string              `json:"notice_reason,omitempty"`
+	noticed                      bool
+	Verification                 string `json:"verification"`
+	Acceptance                   string `json:"acceptance"`
+	journalRev, cycle, fileStamp string
+	evidenceRev                  string
+	declaration                  declaracionBandeja
 }
 
 type LogBandeja struct {
@@ -117,6 +138,9 @@ type AtencionBandeja struct {
 	Actor    *string `json:"actor"`
 	Decision *string `json:"decision"`
 	Next     string  `json:"next,omitempty"`
+	Ref      string  `json:"ref,omitempty"`
+	Outcome  string  `json:"outcome,omitempty"`
+	Review   string  `json:"review,omitempty"`
 }
 
 type TrabajoBandeja struct {
@@ -131,27 +155,38 @@ type PanelSinEncargo struct {
 	Status    string `json:"status"`
 }
 
-func ConsultarBandeja(ctx context.Context, _ Consulta) (VistaBandeja, error) {
-	v := VistaBandeja{V: 1, AsOf: time.Now().UTC(), Complete: true,
+func nuevaVistaBandeja() VistaBandeja {
+	return VistaBandeja{V: 1, AsOf: time.Now().UTC(), Complete: true,
 		Coverage: CoberturaBandeja{Journal: "ok", Herdr: "ok", Scope: "approved", Reports: "ok"},
 		Errors:   []FalloBandeja{}, Items: []ItemBandeja{}, Unmatched: []PanelSinEncargo{}}
+}
+
+func ConsultarBandeja(ctx context.Context, q Consulta) (VistaBandeja, error) {
+	if q.Wait || q.Esperar != 0 || q.Desde != "" || q.Avisar {
+		return esperarBandeja(ctx, q)
+	}
+	s, err := abrirBandeja(ctx)
+	return consultarBandeja(ctx, s, err, herdr.Nuevo())
+}
+
+func consultarBandeja(ctx context.Context, s bandejaStore, projectErr error, driver *herdr.Driver) (VistaBandeja, error) {
+	v := nuevaVistaBandeja()
 	var events []diario.Evento
 	var history historialBandeja
-	s, err := abrirBandeja(ctx)
-	if err != nil {
+	if projectErr != nil {
 		v.Coverage.Journal, v.Coverage.Scope = "unavailable", "unknown"
 		v.incompleta("project", "proyecto_ilegible", "", "no se pudo identificar el proyecto")
 	} else {
 		events, history = v.leerDiario(s)
 	}
 
-	driver := herdr.Nuevo()
 	workspace := driver.EspacioActual()
 	var agents []herdr.AgenteObservado
 	if v.Coverage.Scope == "unknown" || workspace == "" {
 		v.Coverage.Herdr, v.Coverage.Scope = "unavailable", "unknown"
 		v.incompleta("herdr", "espacio_desconocido", "", "no se pudo identificar el espacio autorizado de Herdr")
 	} else {
+		var err error
 		agents, err = driver.Agentes(ctx)
 		if err != nil {
 			v.Coverage.Herdr = "partial"
@@ -164,6 +199,7 @@ func ConsultarBandeja(ctx context.Context, _ Consulta) (VistaBandeja, error) {
 		byPane[a.Pane] = a
 	}
 	boot, _, bootErr := sysinfo.Arranque()
+	v.consumer, v.boot = byPane[driver.PanelActual()], boot
 	if bootErr != nil && len(history.items) > 0 {
 		v.Coverage.Herdr = "partial"
 		v.incompleta("herdr", "arranque_desconocido", "", "no se pudo comprobar el arranque de la máquina")
@@ -172,7 +208,12 @@ func ConsultarBandeja(ctx context.Context, _ Consulta) (VistaBandeja, error) {
 	for i := len(history.items) - 1; i >= 0; i-- {
 		r := history.items[i]
 		a := byPane[r.Pane]
-		item, match := v.interactivo(*r, a, workspace, boot, matched[r.Pane])
+		state := history.seguimiento(r.ID)
+		item, match := v.interactivo(*r, a, workspace, boot, matched[r.Pane], state)
+		item.journalRev = history.revisionDatos(r.ID, r.event, r.sendEvent)
+		state.aplicar(&item)
+		item.fijarRevision(v.Project)
+		history.avisoActual(&item)
 		v.Items = append(v.Items, item)
 		matched[r.Pane] = matched[r.Pane] || match
 	}
@@ -185,25 +226,64 @@ func ConsultarBandeja(ctx context.Context, _ Consulta) (VistaBandeja, error) {
 
 	runs := recordedRuns(events)
 	reservations := v.reservas(s.life, runs)
+	earlier := finesAnteriores(events, history)
 	for _, run := range runs {
-		v.Items = append(v.Items, supervisado(run, reservations["run-"+run.start.Op]))
+		item := supervisado(run, reservations["run-"+run.start.Op])
+		item.journalRev = history.revisionDatos(item.ID, revisionRun(run))
+		item.cycle = hashBandeja([]any{revisionRun(run), item.Execution, item.Observation})
+		if earlier[run.start.Op] {
+			item.Attention = AtencionBandeja{State: "anterior"}
+		} else {
+			history.seguimiento(item.ID).aplicar(&item)
+		}
+		item.fijarRevision(v.Project)
+		history.avisoActual(&item)
+		v.Items = append(v.Items, item)
 	}
-	slices.SortStableFunc(v.Items, func(a, b ItemBandeja) int {
-		return a.prioridad() - b.prioridad()
-	})
-	v.Counts.Pending = len(v.Items)
+	slices.SortFunc(v.Items, ordenarBandeja)
 	var revisions []string
-	for _, item := range v.Items {
+	for i := range v.Items {
+		item := &v.Items[i]
+		if !item.StateSince.IsZero() && !item.StateSince.After(v.AsOf) {
+			seconds := int64(v.AsOf.Sub(item.StateSince) / time.Second)
+			item.AgeSeconds = &seconds
+		}
+		if item.Attention.State == "anterior" {
+			v.Counts.Earlier++
+			if item.Execution.State == "fallo" {
+				v.Counts.EarlierFailed++
+			}
+			continue
+		}
+		if item.Attention.State != "atendido" {
+			v.Counts.Pending++
+			if item.Attention.Owner == "atena" && item.Attention.Decision != nil {
+				v.Counts.Miguel++
+			}
+		}
 		if item.Attention.State == "por_tomar" {
 			v.Counts.ToTake++
 		}
-		revisions = append(revisions, item.Rev)
+		// A caller can itself have a registration in this project. Its files
+		// and journal are relevant, but its own pane transitions never wake it.
+		if row := history.ids[item.ID]; row != nil && row.Pane == driver.PanelActual() {
+			revisions = append(revisions, hashBandeja([]any{item.journalRev, item.evidenceRev}))
+		} else {
+			revisions = append(revisions, item.Rev)
+		}
 	}
 	interrupted := ctx.Err() != nil
 	if interrupted {
 		v.incompleta("view", "interrumpido", "", "consulta interrumpida")
 	}
-	v.Snapshot = hashBandeja([]any{v.Project, v.Coverage, v.Errors, revisions, v.Unmatched})
+	slices.Sort(revisions)
+	var unmatchedPeers []PanelSinEncargo
+	for _, pane := range v.Unmatched {
+		if pane.Pane != driver.PanelActual() {
+			unmatchedPeers = append(unmatchedPeers, pane)
+		}
+	}
+	v.Snapshot = hashBandeja([]any{v.Project, workspace, v.Coverage, v.Errors, revisions, unmatchedPeers})
 	if interrupted {
 		return v, falloBandeja(130, "view", "interrumpido", "none", "consulta interrumpida")
 	}
@@ -211,6 +291,52 @@ func ConsultarBandeja(ctx context.Context, _ Consulta) (VistaBandeja, error) {
 		return v, falloBandeja(4, "view", "cobertura_parcial", "none", "la bandeja tiene cobertura parcial")
 	}
 	return v, nil
+}
+
+func finesAnteriores(events []diario.Evento, history historialBandeja) map[string]bool {
+	var first string
+	if len(history.items) > 0 {
+		first = history.items[0].ID
+	}
+	earlier := map[string]bool{}
+	started := map[string]bool{}
+	for _, e := range events {
+		if e.Tipo == "relevo" && e.Paso == "registro" && "ext/"+e.Op == first {
+			break
+		}
+		if e.Tipo != "lanzamiento" || e.Slice != "" || e.Op == "" {
+			continue
+		}
+		switch e.Paso {
+		case "inicio":
+			started[e.Op] = true
+		case "fin":
+			if started[e.Op] {
+				earlier[e.Op] = true
+			}
+		}
+	}
+	return earlier
+}
+
+func ordenarBandeja(a, b ItemBandeja) int {
+	if order := cmp.Compare(a.prioridad(), b.prioridad()); order != 0 {
+		return order
+	}
+	if a.StateSince.IsZero() != b.StateSince.IsZero() {
+		if a.StateSince.IsZero() {
+			return 1
+		}
+		return -1
+	}
+	order := a.StateSince.Compare(b.StateSince)
+	if a.prioridad() != 0 {
+		order = -order
+	}
+	if order != 0 {
+		return order
+	}
+	return cmp.Compare(a.ID, b.ID)
 }
 
 func (v *VistaBandeja) incompleta(source, code, id, message string) {
@@ -257,9 +383,23 @@ func nuevoItem(id, mode string) ItemBandeja {
 		Work:      []TrabajoBandeja{}, Notice: "sin_aviso", Verification: "sin_dictamen", Acceptance: "pendiente"}
 }
 
+func (i *ItemBandeja) fijarRevision(project string) {
+	facts := *i
+	facts.StateSince = time.Time{}
+	facts.Rev = ""
+	if i.Execution.Source == "informe" || i.Execution.Source == "fin" {
+		facts.Observation = nil
+	}
+	i.Rev = hashBandeja([]any{project, i.journalRev, i.cycle, facts})
+}
+
 func (i ItemBandeja) prioridad() int {
 	switch {
-	case i.Attention.State == "por_tomar":
+	case i.Attention.State == "anterior":
+		return 4
+	case i.Attention.State == "atendido":
+		return 3
+	case i.Attention.State == "por_tomar" || i.Attention.State == "tomado":
 		return 0
 	case i.Execution.State == "activo":
 		return 1
@@ -272,10 +412,14 @@ func (i *ItemBandeja) requiere(next string) {
 	i.Attention.State, i.Attention.Next = "por_tomar", next
 }
 
-func (v *VistaBandeja) interactivo(r encargoRegistrado, a herdr.AgenteObservado, workspace, boot string, newer bool) (ItemBandeja, bool) {
+func (v *VistaBandeja) interactivo(r encargoRegistrado, a herdr.AgenteObservado, workspace, boot string, newer bool, state seguimientoBandeja) (ItemBandeja, bool) {
 	item := nuevoItem(r.ID, "interactivo")
 	item.Brief, item.Report, item.Dispatch = r.Brief, r.Report, r.dispatch()
 	item.Execution = EjecucionBandeja{"registrado", "registro"}
+	item.StateSince = r.registeredAt
+	if r.send != nil {
+		item.StateSince = r.sentAt
+	}
 	switch item.Dispatch {
 	case despachoRechazado:
 		item.requiere("comprobar_destino")
@@ -305,35 +449,70 @@ func (v *VistaBandeja) interactivo(r encargoRegistrado, a herdr.AgenteObservado,
 		item.requiere("inspeccionar_panel")
 	}
 
-	report, workFingerprint := v.evidenciaInteractiva(&item, r.registroBandeja)
-	if report.Result != "" {
-		item.Execution = EjecucionBandeja{report.Result, "informe"}
+	workFingerprint := v.evidenciaInteractiva(&item, r.registroBandeja, state)
+	if item.declaration.Result != "" {
+		d := item.declaration
+		item.Execution = EjecucionBandeja{d.Result, "informe"}
+		item.StateSince, item.ResultRef = d.At, d.Ref
 		item.requiere("revisar_informe")
 		if item.Work[0].Status == "missing" || item.Work[0].Status == "changed" || item.Work[0].Status == "unreadable" {
 			item.requiere("comprobar_salida")
 		}
 	}
-	item.Rev = hashBandeja([]any{r.event, r.sendEvent, report, workFingerprint, item})
+	if item.ReportStatus == "cambio" || item.ReportStatus == "ausente" || item.ReportStatus == "invalido" {
+		item.requiere("comprobar_informe")
+		item.StateSince = time.Time{}
+	}
+	// Pane activity can change after the worker declares a result. It does
+	// not start another attention cycle for that declaration.
+	observation := item.Observation
+	if item.declaration.Result != "" {
+		observation = nil
+	}
+	item.evidenceRev = hashBandeja([]any{item.declaration.huella(), item.ReportStatus, workFingerprint, item.Work})
+	item.cycle = hashBandeja([]any{r.event, r.sendEvent, item.evidenceRev, item.Execution, observation, item.Attention.Next})
 	return item, matched
 }
 
-func (v *VistaBandeja) evidenciaInteractiva(item *ItemBandeja, r registroBandeja) (informeBandeja, string) {
+func (v *VistaBandeja) evidenciaInteractiva(item *ItemBandeja, r registroBandeja, state seguimientoBandeja) string {
+	item.declaration = state.relayed
+	if state.frozen.Result != "" {
+		item.declaration = state.frozen
+		item.ReportStatus = "ausente"
+	}
 	dir, err := abrirSalidaBandeja(r)
 	if err != nil {
 		v.Coverage.Reports = "partial"
 		v.incompleta("report", "carpeta_insegura", r.ID, "no se pudo comprobar la carpeta aprobada del informe")
 		item.Work = append(item.Work, TrabajoBandeja{r.Output, "unreadable"})
+		item.ReportStatus, item.fileStamp = "invalido", "carpeta_insegura"
 		item.requiere("comprobar_carpeta")
-		return informeBandeja{}, ""
+		return ""
 	}
 	defer dir.Close()
+	item.fileStamp = huellaRutas(dir, r)
 	report, err := leerInforme(dir, r)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	switch {
+	case err == nil:
+		file := declaracionBandeja{Result: report.Result, Digest: report.OutputSHA256, Ref: r.Report, Origin: "archivo", At: report.published}
+		item.ReportStatus = "valido"
+		switch {
+		case state.frozen.Origin == "archivo" && state.frozen.huella() != file.huella(),
+			state.relayed.Result != "" && state.relayed.Result != file.Result:
+			item.ReportStatus = "cambio"
+		case state.frozen.Result == "":
+			item.declaration = file
+		}
+	case errors.Is(err, os.ErrNotExist):
+		if state.frozen.Origin != "archivo" {
+			item.ReportStatus = ""
+		}
+	default:
 		v.Coverage.Reports = "partial"
 		v.incompleta("report", "informe_invalido", r.ID, "el informe no se pudo validar")
-		item.requiere("comprobar_informe")
+		item.ReportStatus = "invalido"
 	}
-	work, fingerprint, err := observarTrabajo(dir, r.Output, report.OutputSHA256)
+	work, fingerprint, err := observarTrabajo(dir, r.Output, item.declaration.Digest)
 	if err != nil {
 		v.Coverage.Reports = "partial"
 		v.incompleta("output", "salida_ilegible", r.ID, "la salida no se pudo comprobar")
@@ -344,12 +523,21 @@ func (v *VistaBandeja) evidenciaInteractiva(item *ItemBandeja, r registroBandeja
 		v.Coverage.Reports = "partial"
 		v.incompleta("report", "carpeta_insegura", r.ID, "la carpeta aprobada cambió durante la lectura")
 		item.Work = append(item.Work, TrabajoBandeja{r.Output, "unreadable"})
+		item.ReportStatus, item.fileStamp = "invalido", ""
 		item.requiere("comprobar_carpeta")
-		return informeBandeja{}, ""
+		if state.frozen.Result == "" {
+			item.declaration = state.relayed
+		}
+		return ""
 	}
 	current.Close()
+	if item.fileStamp != huellaRutas(dir, r) {
+		v.Coverage.Reports = "partial"
+		v.incompleta("report", "evidencia_en_cambio", r.ID, "el informe o la salida cambió durante la lectura")
+		item.fileStamp = ""
+	}
 	item.Work = append(item.Work, work)
-	return report, fingerprint
+	return fingerprint
 }
 
 func (b vinculoBandeja) comparar(a herdr.AgenteObservado, boot string) string {
@@ -374,6 +562,11 @@ func retrocede(before, after *uint64) bool {
 }
 
 func (i *ItemBandeja) observarPanel(match string, a herdr.AgenteObservado, b *vinculoBandeja) {
+	defer func() {
+		if i.Execution.Source == "observacion" {
+			i.StateSince = time.Time{}
+		}
+	}()
 	switch {
 	case match == "missing" || match == "different" || match == "unknown":
 		i.Execution = EjecucionBandeja{"incierto", "observacion"}
@@ -421,6 +614,7 @@ func (v *VistaBandeja) reservas(env vida.Entorno, runs []recordedRun) map[string
 
 func supervisado(r recordedRun, reservation vida.Registro) ItemBandeja {
 	item := nuevoItem("run/"+r.start.Op, "supervisado")
+	item.StateSince = r.start.TS
 	item.Role, item.Ticket, item.Intento = dataString(r.start, "role"), dataString(r.start, "ticket"), r.start.Intento
 	item.Task, item.Candidate = dataString(r.start, "task"), dataString(r.start, "candidate")
 	if log := dataString(r.start, "log"); referenciaBandeja(log) {
@@ -431,6 +625,7 @@ func supervisado(r recordedRun, reservation vida.Registro) ItemBandeja {
 	}
 	if r.end != nil {
 		item.Execution.Source = "fin"
+		item.StateSince = r.end.TS
 		switch r.end.Resultado {
 		case "ok":
 			item.Execution.State = "terminado"
@@ -455,13 +650,16 @@ func supervisado(r recordedRun, reservation vida.Registro) ItemBandeja {
 			reservation.Supervisor != nil && *reservation.Supervisor == sup && sysinfo.Vivo(agent) && sysinfo.Vivo(sup):
 			item.Execution = EjecucionBandeja{"activo", "reserva"}
 			item.Observation = &ObservacionBandeja{Status: "working", Match: "weak"}
+			item.StateSince = reservation.Lanzado
 			if r.cancelled {
 				item.requiere("comprobar_cancelacion")
 			}
 		default:
+			if agent.PID > 0 {
+				item.StateSince = time.Time{}
+			}
 			item.requiere("inspeccionar_ejecucion")
 		}
 	}
-	item.Rev = hashBandeja([]any{r.start, r.end, r.answer, r.cancelled, item})
 	return item
 }

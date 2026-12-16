@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -77,14 +78,20 @@ type vinculoBandeja struct {
 
 type encargoRegistrado struct {
 	registroBandeja
-	event     string
-	send      *envioBandeja
-	sendEvent string
+	event                string
+	send                 *envioBandeja
+	sendEvent            string
+	registeredAt, sentAt time.Time
 }
 
 type historialBandeja struct {
-	items []*encargoRegistrado
-	keys  map[string]*encargoRegistrado
+	first      string
+	items      []*encargoRegistrado
+	ids        map[string]*encargoRegistrado
+	keys       map[string]*encargoRegistrado
+	actions    map[string][]*accionBandeja
+	actionKeys map[string]*accionBandeja
+	notices    map[string][]*avisoBandeja
 }
 
 func (r encargoRegistrado) dispatch() string {
@@ -168,11 +175,18 @@ func (r registroBandeja) valido(e diario.Evento) bool {
 }
 
 func (s bandejaStore) plegar(project string, events []diario.Evento) (historialBandeja, error) {
-	history := historialBandeja{keys: make(map[string]*encargoRegistrado)}
-	ids := make(map[string]*encargoRegistrado)
+	history := historialBandeja{
+		ids: make(map[string]*encargoRegistrado), keys: make(map[string]*encargoRegistrado),
+		actions: make(map[string][]*accionBandeja), actionKeys: make(map[string]*accionBandeja),
+		notices: make(map[string][]*avisoBandeja),
+	}
+	runs := map[string]bool{}
 	var damage error
 	for _, e := range events {
 		if e.Tipo != "relevo" {
+			if e.Tipo == "lanzamiento" && e.Slice == "" && e.Paso == "inicio" && e.Op != "" {
+				runs["run/"+e.Op] = true
+			}
 			continue
 		}
 		if e.Datos["v"] != float64(1) || e.Slice != "" || dataString(e, "project") != project {
@@ -182,39 +196,92 @@ func (s bandejaStore) plegar(project string, events []diario.Evento) (historialB
 		switch e.Paso {
 		case "registro":
 			var r registroBandeja
-			if !decodificarBandeja(e.Datos, &r) || !r.valido(e) || ids[r.ID] != nil || history.keys[r.Key] != nil {
+			if !decodificarBandeja(e.Datos, &r) || !r.valido(e) || history.ids[r.ID] != nil || history.keys[r.Key] != nil || history.actionKeys[r.Key] != nil {
 				damage = errors.New("registro de relevo inválido o repetido")
 				continue
 			}
-			row := &encargoRegistrado{registroBandeja: r, event: hashBandeja(e)}
+			row := &encargoRegistrado{registroBandeja: r, event: hashBandeja(e), registeredAt: e.TS}
 			history.items = append(history.items, row)
-			ids[r.ID], history.keys[r.Key] = row, row
+			history.ids[r.ID], history.keys[r.Key] = row, row
+			history.inicio(r.ID)
 		case "envio":
 			var envio envioBandeja
 			if !decodificarBandeja(e.Datos, &envio) {
 				damage = errors.New("envío de relevo inválido")
 				continue
 			}
-			row := ids["ext/"+e.Op]
+			row := history.ids["ext/"+e.Op]
 			if row == nil || row.send != nil || envio.ID != row.ID || envio.RequestHash != row.RequestHash ||
 				envio.Key != row.Key || envio.Prev != row.event || !envio.valido() {
 				damage = errors.New("envío de relevo sin registro compatible")
 				continue
 			}
-			row.send, row.sendEvent = &envio, hashBandeja(e)
+			row.send, row.sendEvent, row.sentAt = &envio, hashBandeja(e), e.TS
+		case "informar", "tomar", "derivar", "resolver":
+			var row accionBandeja
+			if !decodificarBandeja(e.Datos, &row) || !row.valida(e) ||
+				history.ids[row.ID] == nil && !runs[row.ID] ||
+				history.keys[row.Key] != nil || history.actionKeys[row.Key] != nil {
+				damage = errors.New("acción de relevo sin encargo o clave compatible")
+				continue
+			}
+			row.at, row.event = e.TS, hashBandeja(e)
+			history.actions[row.ID] = append(history.actions[row.ID], &row)
+			history.actionKeys[row.Key] = &row
+			history.inicio(row.ID)
+		case "aviso_registro", "aviso_envio":
+			var row avisoBandeja
+			if !decodificarBandeja(e.Datos, &row) || !row.valida(e) ||
+				history.ids[row.ID] == nil && !runs[row.ID] {
+				damage = errors.New("aviso de relevo inválido")
+				continue
+			}
+			prior := history.buscarAviso(row.ID, row.Revision)
+			if e.Paso == "aviso_registro" {
+				if prior != nil {
+					damage = errors.New("aviso repetido para la revisión")
+					continue
+				}
+				row.event = hashBandeja(e)
+				history.notices[row.ID] = append(history.notices[row.ID], &row)
+				history.inicio(row.ID)
+			} else if prior == nil || prior.Prev != "" || prior.event != row.Prev || prior.Pane != row.Pane || prior.Target != row.Target {
+				damage = errors.New("envío de aviso sin registro compatible")
+			} else {
+				*prior = row
+			}
 		default:
 			damage = errors.New("paso de relevo desconocido")
 		}
 	}
-	// The first registration identifies this journal even if it was removed,
+	// The first relevo entry identifies this journal even if it was removed,
 	// replaced by an empty file, or copied to another checkout.
 	seal, err := s.marca()
 	switch {
-	case errors.Is(err, os.ErrNotExist) && len(history.items) == 0:
-	case err != nil || len(history.items) == 0 || seal != history.items[0].ID:
+	case errors.Is(err, os.ErrNotExist) && history.first == "":
+	case err != nil || history.first == "" || seal != history.first:
 		damage = errors.New("falta la historia original del relevo o cambió su marca de proyecto")
 	}
 	return history, damage
+}
+
+func (h *historialBandeja) inicio(id string) {
+	if h.first == "" {
+		h.first = id
+	}
+}
+
+func (s bandejaStore) iniciarRelevo(h historialBandeja, id string) (string, error) {
+	project, err := s.proyecto(true)
+	if err != nil {
+		return "", err
+	}
+	if h.first == "" {
+		if err := orqdir.EscribirMarca(s.common, marcaRelevo, []byte(id)); err != nil {
+			return "", err
+		}
+	}
+	return project, nil
 }
 
 func (e envioBandeja) valido() bool {
@@ -234,17 +301,20 @@ func (s bandejaStore) marca() (string, error) {
 		return "", err
 	}
 	defer dir.Close()
-	f, st, err := abrirArchivoBandeja(dir, marcaRelevo)
+	f, _, err := abrirArchivoBandeja(dir, marcaRelevo)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	if st.Size != 36 {
+	raw, err := io.ReadAll(io.LimitReader(f, 133))
+	if err != nil {
+		return "", err
+	}
+	id := string(raw)
+	if !idEncargoValido(id) {
 		return "", errors.New("marca de relevo inválida")
 	}
-	var id [36]byte
-	_, err = f.ReadAt(id[:], 0)
-	return string(id[:]), err
+	return id, nil
 }
 
 func falloBandeja(exit int, source, code, commit, message string) *FalloBandeja {
@@ -294,6 +364,9 @@ func Delegar(ctx context.Context, e Encargo) (Recibo, error) {
 		if err != nil {
 			return nil, err
 		}
+		if history.actionKeys[e.Key] != nil {
+			return nil, falloBandeja(3, "journal", "clave_en_conflicto", "none", "la clave ya corresponde a una acción")
+		}
 		if old := history.keys[e.Key]; old != nil {
 			if old.RequestHash != request {
 				return nil, falloBandeja(3, "journal", "clave_en_conflicto", "none", "la clave ya corresponde a otro encargo")
@@ -305,7 +378,7 @@ func Delegar(ctx context.Context, e Encargo) (Recibo, error) {
 			if old.dispatch() == despachoRechazado {
 				continue
 			}
-			if old.Output == e.Output || old.Pane == e.Pane && !old.panelLiberado() {
+			if old.Output == e.Output || old.Pane == e.Pane && !old.panelLiberado(history.seguimiento(old.ID)) {
 				return nil, falloBandeja(3, "journal", "encargo_abierto", "none", "ya hay un encargo abierto para ese panel o salida")
 			}
 		}
@@ -323,14 +396,9 @@ func Delegar(ctx context.Context, e Encargo) (Recibo, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, falloBandeja(130, "dispatch", "interrumpido", "none", "delegación interrumpida")
 		}
-		registro.Project, err = s.proyecto(true)
+		registro.Project, err = s.iniciarRelevo(history, registro.ID)
 		if err != nil {
 			return nil, err
-		}
-		if len(history.items) == 0 {
-			if err := orqdir.EscribirMarca(s.common, marcaRelevo, []byte(registro.ID)); err != nil {
-				return nil, err
-			}
 		}
 		event := nuevoEventoRelevo(op, "registro", registro)
 		row = &encargoRegistrado{registroBandeja: registro, event: hashBandeja(event)}
@@ -391,7 +459,11 @@ func nuevoEventoRelevo(op, paso string, data any) diario.Evento {
 
 // The report settles the worker's execution. Its output stays reserved while
 // the result still needs the orchestrator's attention.
-func (r encargoRegistrado) panelLiberado() bool {
+func (r encargoRegistrado) panelLiberado(state seguimientoBandeja) bool {
+	if state.frozen.Result == "terminado" || state.frozen.Result == "fallo" ||
+		state.relayed.Result == "terminado" || state.relayed.Result == "fallo" {
+		return true
+	}
 	dir, err := abrirSalidaBandeja(r.registroBandeja)
 	if err != nil {
 		return false
@@ -443,7 +515,7 @@ func (r encargoRegistrado) despachar(ctx context.Context, d *herdr.Driver) envio
 		if a.Pane != r.Pane {
 			continue
 		}
-		if a.Status != "idle" || !a.Ready {
+		if !a.ListoParaAviso() {
 			break
 		}
 		boot, _, err := sysinfo.Arranque()
@@ -460,8 +532,8 @@ func (r encargoRegistrado) despachar(ctx context.Context, d *herdr.Driver) envio
 			send.Reason = "consulta"
 			return send
 		}
-		send.Binding = &vinculoBandeja{Agent: a.Agent, Boot: boot, Terminal: hashOpcional(a.Terminal),
-			Session: a.Session, CwdHash: hashOpcional(a.Cwd), StateSeq: a.StateSeq, CompletionSeq: a.CompletionSeq}
+		binding := vincularPanel(a, boot)
+		send.Binding = &binding
 		err = d.AvisarConfirmado(ctx, a, promptBandeja(r.registroBandeja))
 		switch {
 		case err == nil:
@@ -475,6 +547,11 @@ func (r encargoRegistrado) despachar(ctx context.Context, d *herdr.Driver) envio
 	}
 	send.Reason = "panel"
 	return send
+}
+
+func vincularPanel(a herdr.AgenteObservado, boot string) vinculoBandeja {
+	return vinculoBandeja{Agent: a.Agent, Boot: boot, Terminal: hashOpcional(a.Terminal),
+		Session: a.Session, CwdHash: hashOpcional(a.Cwd), StateSeq: a.StateSeq, CompletionSeq: a.CompletionSeq}
 }
 
 func hashOpcional(s string) string {

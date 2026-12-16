@@ -135,7 +135,13 @@ Before Playwright or any browser run, `orq2 doctor --ram`: free RAM below `recur
 
 From the principal checkout in the current Herdr workspace, prepare a brief with the task, restrictions, executor and expected output. Check that a dedicated pane is yours to use and ready. Run `orq2 bandeja delegar --key KEY --brief FILE --output FILE --pane ID` once. Keep the same key to retrieve the receipt. Inspect rejected or uncertain sends before choosing another key. The prompt supplies the worker’s report path and publishing instructions.
 
-Read `orq2 bandeja ver` before dispatch or after a handoff. It shows who needs attention, who remains under observation and which panes have no assignment. Use `--json` for structured reads. Exit 4 means coverage is partial. An interactive result requires a valid report.
+Read `orq2 bandeja ver` before dispatch or after a handoff. Use `--anteriores` to list supervised runs that ended before the first delegation. Exit 4 means coverage is partial. An interactive result requires a valid report or an explicit relay with its source.
+
+After handling pending work, start `orq2 bandeja ver --esperar 2h --desde SNAPSHOT --json` with the last view's snapshot. One wait per consumer, up to 24 hours. Claude runs it in the background and collects the same command's output. From the orchestrator's own Codex pane, add `--avisar` to send a fixed notice when the waiter finds actionable work and the same pane is ready. The notice leaves the encargo pending. Exit 5 means the observation window ended. Exit 130 means it was interrupted.
+
+Use `orq2 bandeja atender ID --key KEY --rev REV --by ROLE --action ACTION` with the item's current revision. Use `informar --result RESULT --ref REPLY` for an explicit worker reply. Use `tomar --actor SESSION --next STEP` for a claim and add `--ref INSPECTION` to recover one. The claimant uses `derivar --actor SESSION --to ROLE --decision DECISION --ref EVIDENCE` to route it to Atena or back to the orchestrator. Keep the same request key if the reply is lost.
+
+The claimant uses `resolver --actor SESSION --outcome OUTCOME --ref EVIDENCE` to record a disposition. Use `revision --review ID` for a linked independent review, `devuelto` for a documented return, or `continuar` for continued inspection. Atena can record an authorized stop with `detener --preservado --sin-titulares` and evidence. Acceptance remains pending.
 
 ## Ticket layout
 Written by /cthulhu, one answer at a time; the file is the truth, not the conversation. `orq ticket check tickets/NN.md` decides whether it is complete: exit 0 complete, 1 names each missing or empty section, 2 unreadable. Copy the layout below into `tickets/NN.md`, delete the sections the ceremony does not need (one that stays must be filled), and replace every `<placeholder>`; a line that is still a placeholder counts as empty. Keep the `## ` headings exactly as they are. An answer makes no ticket.

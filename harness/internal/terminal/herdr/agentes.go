@@ -19,6 +19,11 @@ type AgenteObservado struct {
 	Ready                          bool
 }
 
+// Both statuses can describe the same settled turn. Done means unseen.
+func (a AgenteObservado) ListoParaAviso() bool {
+	return a.Ready && (a.Status == "idle" || a.Status == "done")
+}
+
 type agenteHerdr struct {
 	Workspace  string  `json:"workspace_id"`
 	Pane       string  `json:"pane_id"`

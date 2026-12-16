@@ -103,11 +103,11 @@ func abrirEstricto(path string, flags, lock int) (*os.File, error) {
 }
 
 func leerEstricto(f *os.File) ([]Evento, error) {
-	r := bufio.NewReaderSize(f, maxLinea)
+	r := bufio.NewReaderSize(f, 64*1024)
 	var out []Evento
 	var damage error
 	for num := 1; ; num++ {
-		line, err := r.ReadSlice('\n')
+		line, complete, err := siguienteLinea(r)
 		if err != nil && len(line) == 0 {
 			if errors.Is(err, io.EOF) {
 				return out, damage
@@ -115,15 +115,12 @@ func leerEstricto(f *os.File) ([]Evento, error) {
 			return out, errors.Join(damage, err)
 		}
 		var e Evento
-		if err == nil && decodificarLinea(line, &e) {
+		if complete && decodificarLinea(line, &e) {
 			out = append(out, e)
 			continue
 		}
 		if damage == nil {
 			damage = &LineaDanada{Numero: num}
-		}
-		for errors.Is(err, bufio.ErrBufferFull) {
-			_, err = r.ReadSlice('\n')
 		}
 		if errors.Is(err, io.EOF) {
 			return out, damage
@@ -132,6 +129,28 @@ func leerEstricto(f *os.File) ([]Evento, error) {
 			return out, errors.Join(damage, err)
 		}
 	}
+}
+
+// Fast path for ordinary lines. The oversized path keeps reading so
+// later intact events remain visible even after one line hits the limit.
+func siguienteLinea(r *bufio.Reader) ([]byte, bool, error) {
+	part, err := r.ReadSlice('\n')
+	if err != bufio.ErrBufferFull {
+		return part, err == nil, err
+	}
+	line := append([]byte(nil), part...)
+	for err == bufio.ErrBufferFull {
+		part, err = r.ReadSlice('\n')
+		if len(line)+len(part) <= maxLinea {
+			line = append(line, part...)
+			continue
+		}
+		for err == bufio.ErrBufferFull {
+			_, err = r.ReadSlice('\n')
+		}
+		return line, false, err
+	}
+	return line, err == nil, err
 }
 
 func decodificarLinea(line []byte, event *Evento) bool {
@@ -148,5 +167,10 @@ func esquemaConocido(e Evento) bool {
 	if e.Datos["v"] != float64(1) || e.Op == "" || e.Slice != "" {
 		return false
 	}
-	return e.Paso == "registro" || e.Paso == "envio"
+	switch e.Paso {
+	case "registro", "envio", "informar", "tomar", "derivar", "resolver", "aviso_registro", "aviso_envio":
+		return true
+	default:
+		return false
+	}
 }

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -18,6 +19,7 @@ import (
 const maxInforme = 4096
 
 type informeBandeja struct {
+	published    time.Time
 	V            int     `json:"v"`
 	Project      string  `json:"project"`
 	ID           string  `json:"id"`
@@ -125,6 +127,7 @@ func leerInforme(dir *os.File, r registroBandeja) (informeBandeja, error) {
 	}
 	switch report.Result {
 	case "terminado", "fallo", "pregunta":
+		report.published = time.Unix(before.Mtim.Sec, before.Mtim.Nsec).UTC()
 		return report, nil
 	default:
 		return informeBandeja{}, errors.New("el informe tiene un resultado inválido")
