@@ -86,12 +86,13 @@ func (a *activeRun) startInScope(target *exec.Cmd, stdin io.Reader) (*os.File, e
 	_ = gate.Close()
 	_ = a.cmd.Process.Kill()
 	_ = a.cmd.Wait()
-	if err := a.log.Truncate(0); err != nil {
+	// Other attempts share this log, so never truncate it. Keep the helper's
+	// diagnostics as history and start this run's evidence after them.
+	fi, err := a.log.Stat()
+	if err != nil {
 		return nil, err
 	}
-	if _, err := a.log.Seek(0, 0); err != nil {
-		return nil, err
-	}
+	a.logOffset = fi.Size()
 	return nil, errors.New("transient scope did not start")
 }
 
