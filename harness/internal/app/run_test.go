@@ -396,6 +396,50 @@ func TestRunAnexaLogSinMezclarEvidenciaDeIntentos(t *testing.T) {
 	}
 }
 
+func TestRunArranqueSinScopeConservaElLogAnterior(t *testing.T) {
+	s := runTestStore(t, 8)
+	s.scopeAvailable = func() bool { return true }
+	bin := t.TempDir()
+	const noise = "approval: never\nscope helper failed\n"
+	helper := "#!/bin/sh\nprintf 'approval: never\\nscope helper failed\\n' >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "systemd-run"), []byte(helper), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	const earlier = "attempt 1 evidence\n"
+	const output = "sandbox: read-only\n"
+	spec := runTestSpec(t, s, "01", "topic", "scout", 1)
+	spec.Command = []string{"printf", "%s", output}
+	if err := os.WriteFile(spec.Log, []byte(earlier), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.admit(context.Background(), spec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed := a.cmd.Wait()
+	code, err := s.finish(a, completed, nil, false)
+	a.close()
+	if err != nil || code != 0 {
+		t.Fatalf("exit %d, %v", code, err)
+	}
+
+	if got, err := os.ReadFile(spec.Log); err != nil || string(got) != earlier+noise+output {
+		t.Errorf("log after the fallback: %q, %v", got, err)
+	}
+	runs, err := s.readRuns()
+	if err != nil || len(runs) != 1 || runs[0].end == nil {
+		t.Fatalf("runs: %+v, %v", runs, err)
+	}
+	if got := runs[0].start.Datos["log_offset"]; got != float64(len(earlier+noise)) {
+		t.Errorf("log offset %v, want %d", got, len(earlier+noise))
+	}
+	if got := runs[0].end.Datos; got["sandbox_observed"] != "read-only" || got["approval_observed"] != "unknown" {
+		t.Errorf("the run included evidence from the failed helper: %v", got)
+	}
+}
+
 func TestRunRechazaLogsEnElEstadoDelProyecto(t *testing.T) {
 	s := runTestStore(t, 8)
 	journal := s.journal()
