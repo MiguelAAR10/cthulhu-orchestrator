@@ -108,7 +108,7 @@ One sequence, in this order; `SKILL.md` §9 says which steps each ceremony takes
 
 Start with the smallest check that reproduces the defect. Run required checks on the final candidate. For supervised jobs that launch a heavy suite, build or browser, add `--heavy test`, `--heavy build` or `--heavy browser` before the command separator of `orq2 run`. Reserve `--critical` for a delivery blocking other work. Keep light jobs unmarked. The slot covers the entire run across projects sharing the same state directory. After ten minutes of waiting, investigate before retrying.
 
-For critical business effects, declare the complete set of stable obligation codes separately from examples. Use only public codes (journaled locally), e.g. `{"obligaciones":["FR1","FR2"],"casos":[{"id":"C1","obligacion":"FR1","expected":[{"tipo":"emitir_certificado"}]}]}`. Here FR2 blocks delivery even if C1 passes. Every mapped case must pass. Check the list against the approved ticket before building. A legacy array checks examples only. For a critical rule, use the declaration in the ticket layout. The verifying agent chooses checks, judges whether the evidence is sufficient, and objects even with green CI when it falls short.
+For critical business effects, declare the complete set of stable obligation codes separately from examples. Use only public codes (journaled locally), e.g. `{"obligaciones":["FR1","FR2"],"casos":[{"id":"C1","obligacion":"FR1","expected":[{"tipo":"emitir_certificado"}]}]}`. Here FR2 blocks delivery even if C1 passes. Every mapped case must pass. Check the list against the approved ticket before building. A legacy array checks examples only. For a critical rule, use the declaration in the ticket layout. The verifying agent chooses checks, judges whether the evidence is sufficient, and objects even with green CI when it falls short. The agent examines declaration variants and apparent omissions even alongside a valid declaration, and raises questions about criticality or ambiguity with Miguel.
 
 For project-specific checks, add `"evidencia_esperada":{"estado":"emitido","firmado":true}` alongside `expected` in the case. Capture the corresponding `"evidencia"` object from an independent observation in the result. Use exact JSON values, including numeric representation. Missing fields stay pending, a different value fails and extra fields invalidate the record. This adds to the ordered action check. Never execute code from a contract.
 
@@ -199,7 +199,7 @@ Consequences: <what gets easier, what gets harder, how to revert>
 
 ## Acceptance criterion
 <Given real data, when an action, then an observable result>
-<For a critical rule, write exactly `Business-Evidence: FR1` on its own line in a two-digit ticket. Use the ID from the trusted business.json. Omit this line otherwise. The verifying agent judges sufficiency and objects if needed.>
+<For a critical rule, write exactly `Business-Evidence: FR1` on its own line in a two-digit ticket. Use the ID from the trusted business.json. Omit this line otherwise. The verifying agent examines variants and apparent omissions even alongside a valid declaration, judges sufficiency, and objects if needed.>
 
 ## Ceremony
 <fix|slice|project>: <why; for fix, the five fix criteria hold>

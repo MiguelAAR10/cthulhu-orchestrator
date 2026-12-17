@@ -1,9 +1,54 @@
 package ticket
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
+
+func TestBusinessEvidenceFenceClassification(t *testing.T) {
+	const heading = "## Acceptance criterion\n"
+	const declaration = "Business-Evidence: FR1"
+	for _, tc := range []struct {
+		name, body, id string
+		badLine        int
+	}{
+		{"inline code", "```make ci``` must be green.\n" + declaration + "\n```make ci``` output is attached.", "FR1", 0},
+		{"indented four spaces", "    ```\n" + declaration + "\n    ```", "FR1", 0},
+		{"tab indentation", "\t~~~\n" + declaration + "\n\t~~~", "FR1", 0},
+		{"closed backticks", "   ````go\n" + declaration + "\n   `````\t", "", 0},
+		{"closed tildes", "~~~ `info`\n" + declaration + "\n  ~~~~ ", "", 0},
+		{"short closing candidate", "````go\n```\n" + declaration + "\n````", "", 0},
+		{"different closing character", "~~~~language\n````\n" + declaration + "\n~~~~", "", 0},
+		{"overindented closing candidate", "~~~\n    ~~~\n" + declaration + "\n~~~", "", 0},
+		{"closing candidate with text", "~~~\n~~~ still open\n" + declaration + "\n~~~", "", 0},
+		{"closing candidate with non-ASCII space", "~~~\n~~~\u00a0\n" + declaration + "\n~~~", "", 0},
+		{"after confirmed close", "```txt\n- " + declaration + "\n```\n" + declaration, "FR1", 0},
+		{"short close without real close", "````\n" + declaration + "\n```", "", 3},
+		{"different character without real close", "~~~\n" + declaration + "\n```", "", 3},
+		{"opening info is outside the interior", "~~~ " + declaration + "\nexample\n~~~", "", 2},
+		{"unclosed declaration", "```txt\n" + declaration, "", 3},
+		{"unclosed malformed declaration", "~~~\n- " + declaration, "", 3},
+		{"unclosed after declaration", declaration + "\n~~~\n- " + declaration, "", 4},
+		{"unclosed without any token", "~~~txt\nAn example mentions FR1.", "", 0},
+		{"comment containing delimiters and token", "<!--\n~~~\n- " + declaration + "\n-->\n" + declaration, "FR1", 0},
+		{"comment marker inside a closed fence", "~~~\n<!--\n~~~\n" + declaration, "FR1", 0},
+		{"status excluded", "Given an example.\n## Status\n" + declaration, "", 0},
+		{"CRLF normalization", "Given an example.\r\n" + declaration + " \t\r\n", "FR1", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id, err := BusinessEvidence(heading + tc.body)
+			if tc.badLine != 0 {
+				want := fmt.Sprintf("line %d: expected exactly one Business-Evidence: <ID> under ## Acceptance criterion", tc.badLine)
+				if id != "" || err == nil || err.Error() != want {
+					t.Fatalf("got (%q, %v), want (%q, %q)", id, err, "", want)
+				}
+			} else if id != tc.id || err != nil {
+				t.Fatalf("got (%q, %v), want (%q, nil)", id, err, tc.id)
+			}
+		})
+	}
+}
 
 // todos accepts every model name: these tests are about the format, not the catalog.
 func todos(string, string) (bool, error) { return false, nil }

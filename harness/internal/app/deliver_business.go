@@ -76,7 +76,17 @@ func (d *delivery) businessGuards() []*deliveryGuard {
 		if report.Resumen["fallidos"] > 0 {
 			code = "failed"
 		}
-		return refuse(code, fmt.Sprintf("see business-report-%s.json", d.SHA[:8]))
+		reason := fmt.Sprintf("see business-report-%s.json", d.SHA[:8])
+		if d.businessID != "" {
+			var issues []string
+			for _, obligation := range report.Obligaciones {
+				if obligation.Estado != "aprobado" {
+					issues = append(issues, obligation.ID+": "+displayPath(obligation.Motivo))
+				}
+			}
+			reason = strings.Join(issues, " | ") + " (" + reason + ")"
+		}
+		return []*deliveryGuard{guard("business-"+code, reason)}
 	}
 	return nil
 }

@@ -239,38 +239,71 @@ var (
 
 // BusinessEvidence reads the literal critical obligation in the approved body.
 func BusinessEvidence(texto string) (string, error) {
-	var id, fence string
-	inAcceptance, inComment := false, false
-	for i, line := range lineas(RevisionBody(texto)) {
-		if m := cerca.FindStringSubmatchIndex(line); !inComment && m != nil {
-			start := m[2]
-			tail := strings.TrimLeft(line[start:], line[start:start+1])
-			marker := line[start : len(line)-len(tail)]
-			if fence == "" {
-				fence = marker
-			} else if strings.HasPrefix(marker, fence) && strings.TrimSpace(tail) == "" {
-				fence = ""
+	var id string
+	inAcceptance, inComment, unclosedFence := false, false, false
+	lines := lineas(RevisionBody(texto))
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		visible := line
+		if !inComment && !unclosedFence {
+			marker, info := businessFenceDelimiter(line)
+			if marker != "" && (marker[0] == '~' || !strings.ContainsRune(info, '`')) {
+				visible, _ = businessEvidenceLine(line, false)
+				if businessEvidenceToken.MatchString(visible) {
+					return "", businessEvidenceSyntax(i + 1)
+				}
+				if end := businessFenceEnd(lines, i, marker); end >= 0 {
+					i = end
+				} else {
+					unclosedFence = true
+				}
+				continue
 			}
-			continue
 		}
-		if fence != "" {
-			continue
-		}
-		var visible string
-		visible, inComment = businessEvidenceLine(line, inComment)
-		if h2.MatchString(visible) {
-			inAcceptance = line == "## Acceptance criterion"
+		if !unclosedFence {
+			visible, inComment = businessEvidenceLine(line, inComment)
+			if h2.MatchString(visible) {
+				inAcceptance = line == "## Acceptance criterion"
+			}
 		}
 		if !businessEvidenceToken.MatchString(visible) {
 			continue
 		}
 		value, _ := strings.CutPrefix(line, "Business-Evidence: ")
-		if !inAcceptance || id != "" || !businessEvidenceID.MatchString(value) || businessEvidenceToken.MatchString(value) {
-			return "", fmt.Errorf("line %d: expected exactly one Business-Evidence: <ID> under ## Acceptance criterion", i+1)
+		if unclosedFence || !inAcceptance || id != "" || !businessEvidenceID.MatchString(value) || businessEvidenceToken.MatchString(value) {
+			return "", businessEvidenceSyntax(i + 1)
 		}
 		id = value
 	}
 	return id, nil
+}
+
+func businessEvidenceSyntax(line int) error {
+	return fmt.Errorf("line %d: expected exactly one Business-Evidence: <ID> under ## Acceptance criterion", line)
+}
+
+// The declaration reader applies delimiter rules only to the already signed body.
+func businessFenceDelimiter(line string) (marker, suffix string) {
+	content := strings.TrimLeft(line, " ")
+	if len(line)-len(content) > 3 || len(content) < 3 || content[0] != '`' && content[0] != '~' {
+		return "", ""
+	}
+	suffix = strings.TrimLeft(content, content[:1])
+	length := len(content) - len(suffix)
+	if length < 3 {
+		return "", ""
+	}
+	return content[:length], suffix
+}
+
+func businessFenceEnd(lines []string, opening int, marker string) int {
+	for i := opening + 1; i < len(lines); i++ {
+		closeMarker, suffix := businessFenceDelimiter(lines[i])
+		if strings.HasPrefix(closeMarker, marker) && strings.Trim(suffix, " \t") == "" {
+			return i
+		}
+	}
+	return -1
 }
 
 // Leave a boundary where a comment occurs so that its removal cannot form a token.

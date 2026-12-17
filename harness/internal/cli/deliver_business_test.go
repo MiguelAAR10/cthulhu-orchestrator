@@ -86,6 +86,38 @@ func TestDeliverTicketBusinessEvidenceSyntax(t *testing.T) {
 	})
 }
 
+func TestDeliverBusinessEvidenceOutsideFences(t *testing.T) {
+	const declaration = "Business-Evidence: FR1"
+	for _, block := range []struct{ name, before, after string }{
+		{"inline", "```make ci``` must be green.", "```make ci``` output is attached."},
+		{"four spaces", "    ```", "    ```"},
+	} {
+		t.Run(block.name, func(t *testing.T) {
+			for _, line := range []string{declaration, "- " + declaration} {
+				t.Run(line, func(t *testing.T) {
+					var lineNumber int
+					f := deliveryWithCases(t, deliveryChange, func(raw string) string {
+						wrapped := block.before + "\n" + line + "\n" + block.after
+						raw = strings.Replace(raw, acceptanceHeading, acceptanceHeading+"\n"+wrapped, 1)
+						before, _, ok := strings.Cut(ticket.RevisionBody(raw), "\n"+line+"\n")
+						if !ok {
+							t.Fatal("literal token missing from approved body")
+						}
+						lineNumber = strings.Count(before, "\n") + 2
+						return approveBusinessTicket(raw)
+					}, "")
+					f.ready()
+					if line == declaration {
+						f.assertBusinessBlock("business-contract-missing: FR1: missing docs/deliveries/01/business.json on the trusted base")
+					} else {
+						f.assertRejectedBeforePublish(fmt.Sprintf("refused ticket-not-ready: line %d: expected exactly one Business-Evidence: <ID> under ## Acceptance criterion", lineNumber))
+					}
+				})
+			}
+		})
+	}
+}
+
 func (f *deliveryFixture) assertRejectedBeforePublish(want string) {
 	f.t.Helper()
 	f.t.Setenv("GH_NOOP", "1")
@@ -220,6 +252,10 @@ PATH="$DELIVERY_ORIGINAL_PATH" exec git "$@"
 func TestDeliverBusinessDeclarationAbsent(t *testing.T) {
 	t.Run("ready and integration", func(t *testing.T) {
 		f := deliveryWithCases(t, deliveryChange, nil, "")
+		const approvedRevision = "cc62e9364a610cd2ba5919f179223b9dc678329e815227f00edf55843fbfeecd"
+		if f.revision != approvedRevision {
+			t.Fatalf("historical approval revision = %s, want %s", f.revision, approvedRevision)
+		}
 		f.ready()
 		f.expectHistoricalBusinessNotice("ready " + f.sha)
 		var combined bytes.Buffer
@@ -264,4 +300,19 @@ func TestDeliverRejectsUncoveredObligation(t *testing.T) {
 	if err != nil || !strings.Contains(string(result), `"id": "FR2"`) || !strings.Contains(string(result), `"estado": "pendiente"`) || f.calls("pr merge ") != 0 {
 		t.Fatalf("expected pending report and no merge: %s %v", result, err)
 	}
+}
+
+func TestDeliverReportsBusinessCoverageAndCredit(t *testing.T) {
+	const cases = `{"obligaciones":["FR1","FR2"],"casos":[{"id":"C1","obligacion":"FR1","expected":[]}]}`
+	f := deliveryWithCases(t, deliveryChange, declareFR1, cases)
+	f.ready()
+	raw, err := json.Marshal(map[string]string{
+		"sha": f.sha, "revision": f.revision, "origin": "externa",
+		"cases_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(cases))), "results_json": originResults,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write(f.evidenceFile("business", ".json"), string(raw))
+	f.assertBusinessBlock("business-pending: FR1: Falta una captura supervisada. | FR2: Falta un caso para esta obligación. (see business-report-" + f.sha[:8] + ".json)")
 }
