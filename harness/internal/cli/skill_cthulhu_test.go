@@ -81,7 +81,7 @@ func TestSkillCthulhuPlantillaIgual(t *testing.T) {
 func TestSkillCthulhuBusinessEvidenceGuidance(t *testing.T) {
 	template := leerFuente(t, "../../../templates/ticket.md")
 	ceremony := leerFuente(t, "../../../skills/cthulhu/ceremonies.md")
-	const guidance = "<For a critical rule, write exactly `Business-Evidence: FR1` on its own line in a two-digit ticket. Use the ID from the trusted business.json. Omit this line otherwise. The verifying agent examines variants and apparent omissions even alongside a valid declaration, judges sufficiency, and objects if needed.>"
+	const guidance = "<For a critical rule, write exactly `Business-Evidence: FR1` on its own line in a two-digit ticket. The token is reserved for that declaration throughout the approved body. Use the ID from the trusted business.json. Omit this line otherwise. The verifying agent examines variants and apparent omissions even alongside a valid declaration, judges sufficiency, and objects if needed.>"
 	want := "## Acceptance criterion\n<Given real data, when an action, then an observable result>\n" + guidance + "\n"
 	if !strings.Contains(template, want) || !strings.Contains(ceremony, want) || !strings.Contains(ceremony, template) {
 		t.Errorf("need one line of declaration guidance under Given/When/Then in both identical layouts")
@@ -93,6 +93,10 @@ func TestSkillCthulhuBusinessEvidenceGuidance(t *testing.T) {
 	const judgment = "The agent examines declaration variants and apparent omissions even alongside a valid declaration, and raises questions about criticality or ambiguity with Miguel."
 	if !strings.Contains(ceremony, judgment) {
 		t.Error("ceremony must tell the verifying agent to examine variants and apparent omissions and raise criticality or ambiguity with Miguel")
+	}
+	const reserved = "`Business-Evidence` is reserved throughout the approved ticket body. Use it only on the literal declaration line, including when examples would otherwise quote it."
+	if !strings.Contains(ceremony, reserved) {
+		t.Error("ceremony must reserve the literal token throughout the approved body, including examples")
 	}
 }
 

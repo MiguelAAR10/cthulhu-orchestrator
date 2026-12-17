@@ -48,6 +48,10 @@ func TestDeliverTicketBusinessEvidenceSyntax(t *testing.T) {
 		{"repeat literal", acceptanceHeading, acceptanceHeading + "\n" + line + "\nBusiness-Evidence: FR2", "Business-Evidence: FR2"},
 		{"repeat in prose", acceptanceHeading, acceptanceHeading + "\n" + line + "\nSee (Business-Evidence).", "See (Business-Evidence)."},
 		{"repeat as ID", acceptanceHeading, acceptanceHeading + "\nBusiness-Evidence: Business-Evidence", "Business-Evidence: Business-Evidence"},
+		{"backtick fence example", acceptanceHeading, acceptanceHeading + "\n```text\n> " + line + "\n```", "> " + line},
+		{"tilde fence example", acceptanceHeading, acceptanceHeading + "\n~~~text\n`" + line + "`\n~~~", "`" + line + "`"},
+		{"closed comment", acceptanceHeading, acceptanceHeading + "\n<!-- " + line + " -->", "<!-- " + line + " -->"},
+		{"unclosed comment", acceptanceHeading, acceptanceHeading + "\n<!-- " + line, "<!-- " + line},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var want string
@@ -64,33 +68,30 @@ func TestDeliverTicketBusinessEvidenceSyntax(t *testing.T) {
 			f.assertRejectedBeforePublish(want)
 		})
 	}
-	for _, tc := range []struct{ name, text string }{
-		{"unrelated prose", "FR1 mentions business-evidence and Business-Evidences; ñBusiness-Evidence1 is a word."},
-		{"backtick fence", "````text\n" + line + "\n```\n~~~\n" + line + "\n`````"},
-		{"tilde fence", "~~~~~text\n" + line + "\n~~~~\n```\n" + line + "\n~~~~~"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := deliveryWithCases(t, deliveryChange, func(raw string) string {
-				return approveBusinessTicket(strings.Replace(raw, acceptanceHeading, acceptanceHeading+"\n"+tc.text, 1))
-			}, "")
-			f.ready()
-			f.call(0, "ready "+f.sha)
-		})
-	}
-	t.Run("HTML comment is rejected by existing admission", func(t *testing.T) {
+	t.Run("unrelated prose", func(t *testing.T) {
 		f := deliveryWithCases(t, deliveryChange, func(raw string) string {
-			return approveBusinessTicket(strings.Replace(raw, acceptanceHeading, acceptanceHeading+"\n<!-- "+line+" -->", 1))
+			const prose = "FR1 mentions business-evidence and Business-Evidences; ñBusiness-Evidence1 is a word."
+			return approveBusinessTicket(strings.Replace(raw, acceptanceHeading, acceptanceHeading+"\n"+prose, 1))
+		}, "")
+		f.ready()
+		f.expectHistoricalBusinessNotice("ready " + f.sha)
+	})
+	t.Run("comment without the token is rejected by existing admission", func(t *testing.T) {
+		f := deliveryWithCases(t, deliveryChange, func(raw string) string {
+			return approveBusinessTicket(strings.Replace(raw, acceptanceHeading, acceptanceHeading+"\n<!-- Historical comment -->", 1))
 		}, "")
 		f.ready()
 		f.assertRejectedBeforePublish("refused ticket-not-ready: ticket on origin/main is not approved at this revision")
 	})
 }
 
-func TestDeliverBusinessEvidenceOutsideFences(t *testing.T) {
+func TestDeliverBusinessEvidenceBetweenBlocks(t *testing.T) {
 	const declaration = "Business-Evidence: FR1"
 	for _, block := range []struct{ name, before, after string }{
 		{"inline", "```make ci``` must be green.", "```make ci``` output is attached."},
 		{"four spaces", "    ```", "    ```"},
+		{"list fences", "- ```\n  make ci\n  ```\n", "\n- ```\n  make test\n  ```"},
+		{"raw HTML", "<div>\n```", "```\n</div>"},
 	} {
 		t.Run(block.name, func(t *testing.T) {
 			for _, line := range []string{declaration, "- " + declaration} {
