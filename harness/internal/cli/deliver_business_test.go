@@ -317,3 +317,78 @@ func TestDeliverReportsBusinessCoverageAndCredit(t *testing.T) {
 	f.write(f.evidenceFile("business", ".json"), string(raw))
 	f.assertBusinessBlock("business-pending: FR1: Falta una captura supervisada. | FR2: Falta un caso para esta obligación. (see business-report-" + f.sha[:8] + ".json)")
 }
+
+// Cases 16, 24 and 25: a CR that survives the single normalization is signed,
+// so the declaration or its heading is not literal and admission must refuse it.
+func TestDeliverRejectsRetainedCR(t *testing.T) {
+	const declaration = "Business-Evidence: FR1"
+	crlf := func(raw string) string {
+		return strings.ReplaceAll(strings.Replace(raw, acceptanceHeading, acceptanceHeading+"\n"+declaration, 1), "\n", "\r\n")
+	}
+	for _, tc := range []struct{ name, before, after string }{
+		{"16 declaration CR CR LF", declaration + "\r\n", declaration + "\r\r\n"},
+		{"24 heading CR CR LF", acceptanceHeading + "\r\n", acceptanceHeading + "\r\r\n"},
+		{"25 CR space tab LF", declaration + "\r\n", declaration + "\r \t\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var want string
+			f := deliveryWithCases(t, deliveryChange, func(raw string) string {
+				raw = strings.Replace(crlf(raw), tc.before, tc.after, 1)
+				before, _, ok := strings.Cut(ticket.RevisionBody(raw), declaration)
+				if !ok {
+					t.Fatal("missing declaration")
+				}
+				want = fmt.Sprintf("refused ticket-not-ready: line %d: expected exactly one Business-Evidence: <ID> under ## Acceptance criterion", strings.Count(before, "\n")+1)
+				return approveBusinessTicket(raw)
+			}, "")
+			f.ready()
+			f.assertRejectedBeforePublish(want)
+		})
+	}
+	t.Run("15 normal CRLF control", func(t *testing.T) {
+		f := deliveryWithCases(t, deliveryChange, func(raw string) string { return approveBusinessTicket(crlf(raw)) }, "")
+		f.ready()
+		f.assertBusinessBlock("business-contract-missing: FR1: missing docs/deliveries/01/business.json on the trusted base")
+	})
+}
+
+// Case 14: capture resolves tickets/01.md or tickets/01-*.md, so a record for
+// another path can never be produced and "missing" would send the author in circles.
+func TestDeliverNamesTicketThatPreventsCapture(t *testing.T) {
+	for _, name := range []string{"tickets/01evidencia.md", "tickets/nested/01-evidencia.md"} {
+		t.Run(name, func(t *testing.T) {
+			f := deliveryWithCases(t, deliveryChange, declareFR1, originCases)
+			gitT(t, f.root, "switch", "-q", "main")
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(f.root, name)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			gitT(t, f.root, "mv", deliveryTicket, name)
+			f.rebaseCandidate()
+			for i, arg := range f.args {
+				if arg == deliveryTicket {
+					f.args[i] = name
+				}
+			}
+			f.ready()
+			f.assertBusinessBlock("business-unverified: FR1: " + name + " cannot be resolved for supervised capture")
+		})
+	}
+}
+
+// rebaseCandidate publishes the staged base change and replays the candidate on it.
+func (f *deliveryFixture) rebaseCandidate() {
+	f.t.Helper()
+	gitT(f.t, f.root, "commit", "-qm", "move ticket")
+	gitT(f.t, f.root, "push", "-q", "origin", "main")
+	f.base = gitT(f.t, f.root, "rev-parse", "HEAD")
+	gitT(f.t, f.root, "switch", "-q", deliveryBranch)
+	gitT(f.t, f.root, "rebase", "-q", "main")
+	f.sha = gitT(f.t, f.root, "rev-parse", "HEAD")
+	gitT(f.t, f.root, "switch", "-q", "main")
+	f.receipt(f.sha, "make ci", "trusted-local")
+	for i, arg := range f.args {
+		if arg == "--sha" {
+			f.args[i+1] = f.sha
+		}
+	}
+}

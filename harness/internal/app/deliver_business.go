@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"orq/internal/business"
+	"orq/internal/ticket"
 )
 
 // The approved ticket can require evidence. Replay observations against the
@@ -45,6 +46,9 @@ func (d *delivery) businessGuards() []*deliveryGuard {
 	}
 	f, err := os.OpenFile(d.artifact("business", ".json"), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
+		if !d.ticketResolvesForCapture() {
+			return refuse("unverified", displayPath(d.Ticket)+" cannot be resolved for supervised capture")
+		}
 		return refuse("missing", "expected business record for this commit")
 	}
 	defer f.Close()
@@ -89,6 +93,27 @@ func (d *delivery) businessGuards() []*deliveryGuard {
 		return []*deliveryGuard{guard("business-"+code, reason)}
 	}
 	return nil
+}
+
+// Capture looks the ticket up by number: exactly one tickets/NN.md or
+// tickets/NN-*.md, at the approved revision. Without it no record can be made.
+func (d *delivery) ticketResolvesForCapture() bool {
+	entries, err := d.authorityBytes("ls-tree", "--name-only", "-z", d.baseSHA, "--", "tickets/")
+	if err != nil {
+		return false
+	}
+	var files []string
+	for name := range strings.SplitSeq(string(entries), "\x00") {
+		file := path.Base(name)
+		if file == d.number+".md" || strings.HasPrefix(file, d.number+"-") && strings.HasSuffix(file, ".md") {
+			files = append(files, name)
+		}
+	}
+	if len(files) != 1 {
+		return false
+	}
+	raw, err := d.authorityBytes("show", d.baseSHA+":"+files[0])
+	return err == nil && ticket.Revision(string(raw)) == d.revision
 }
 
 func (d *delivery) businessGuard(code, reason string) *deliveryGuard {

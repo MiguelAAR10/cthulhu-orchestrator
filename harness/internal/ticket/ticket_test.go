@@ -41,6 +41,8 @@ func TestBusinessEvidenceLiteralBody(t *testing.T) {
 		{"token-free Markdown", "~~~txt\nAn example mentions FR1.", "", 0},
 		{"status excluded", "Given an example.\n## Status\n" + declaration, "", 0},
 		{"CRLF normalization", "Given an example.\r\n" + declaration + " \t\r\n", "FR1", 0},
+		{"retained CR on declaration", declaration + "\r\r\nGiven an example.", "", 2},
+		{"retained CR before trailing space", declaration + "\r \t\nGiven an example.", "", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id, err := BusinessEvidence(heading + tc.body)
@@ -249,5 +251,13 @@ func TestRutas(t *testing.T) {
 	got := strings.Join(Rutas(texto), " ")
 	if got != "docs/a.md internal/cli/ticket.go go.mod" {
 		t.Fatalf("rutas %q", got)
+	}
+}
+
+func TestBusinessEvidenceRetainedCRHeading(t *testing.T) {
+	id, err := BusinessEvidence("## Acceptance criterion\r\r\nBusiness-Evidence: FR1\r\n")
+	const want = "line 2: expected exactly one Business-Evidence: <ID> under ## Acceptance criterion"
+	if id != "" || err == nil || err.Error() != want {
+		t.Fatalf("got (%q, %v), want (%q, %q)", id, err, "", want)
 	}
 }

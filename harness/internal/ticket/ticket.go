@@ -238,10 +238,11 @@ var (
 )
 
 // BusinessEvidence reads the reserved token from the raw lines of the approved body.
+// RevisionBody has already normalized them; a second pass would drop a signed CR.
 func BusinessEvidence(texto string) (string, error) {
 	var id string
 	inAcceptance := false
-	for i, line := range lineas(RevisionBody(texto)) {
+	for i, line := range strings.Split(RevisionBody(texto), "\n") {
 		if h2.MatchString(line) {
 			inAcceptance = line == "## Acceptance criterion"
 		}
