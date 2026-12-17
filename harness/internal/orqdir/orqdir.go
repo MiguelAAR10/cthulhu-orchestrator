@@ -3,6 +3,7 @@
 package orqdir
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,16 +12,19 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"orq/internal/identidad"
 )
 
 // Root devuelve la raíz del checkout principal. ORQ_ROOT la fija para pruebas.
-func Root() (string, error) {
+func Root() (string, error) { return RootContext(context.Background()) }
+
+func RootContext(ctx context.Context) (string, error) {
 	if p := os.Getenv("ORQ_ROOT"); p != "" {
 		return p, nil
 	}
-	out, err := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	out, err := exec.CommandContext(ctx, "git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
 	if err != nil {
 		return "", err
 	}
@@ -123,15 +127,42 @@ func WriteAtomic(path string, data []byte) error {
 
 // Candado toma un flock exclusivo sobre path+".lock"; llama a la función devuelta para soltarlo.
 func Candado(path string) (func(), error) {
+	return CandadoContext(context.Background(), path)
+}
+
+func CandadoContext(ctx context.Context, path string) (func(), error) {
 	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	if err := FlockContext(ctx, f, syscall.LOCK_EX); err != nil {
 		f.Close()
 		return nil, err
 	}
 	return func() { syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
+}
+
+// FlockContext acquires a cooperative file lock without leaving a blocked syscall.
+func FlockContext(ctx context.Context, f *os.File, mode int) error {
+	if ctx.Done() == nil {
+		return syscall.Flock(int(f.Fd()), mode)
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := syscall.Flock(int(f.Fd()), mode|syscall.LOCK_NB)
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+			return err
+		}
+		timer := time.NewTimer(5 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 // MarcaClon is the file orq leaves in the .git directory of every worker clone.

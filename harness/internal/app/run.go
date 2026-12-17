@@ -47,7 +47,11 @@ func refused(guard, why string) error {
 }
 
 func openRunStore() (runStore, error) {
-	root, err := orqdir.Root()
+	return openRunStoreContext(context.Background())
+}
+
+func openRunStoreContext(ctx context.Context) (runStore, error) {
+	root, err := orqdir.RootContext(ctx)
 	if err != nil {
 		return runStore{}, refused("checkout", err.Error())
 	}

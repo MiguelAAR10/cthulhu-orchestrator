@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"orq/internal/terminal"
@@ -35,6 +36,15 @@ func Nuevo() *Driver { return &Driver{Ejecutar: ejecutar, Entorno: os.Getenv} }
 
 func ejecutar(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "herdr", args...)
+	// Cancel the CLI and any helpers sharing its output pipes.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+		return err
+	}
 	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
@@ -155,8 +165,12 @@ func (d *Driver) Arrancar(ctx context.Context, a terminal.Arranque) error {
 
 // Avisar entrega el texto sin esperar: quien envía sigue con su trabajo.
 func (d *Driver) Avisar(ctx context.Context, destino, texto string) error {
-	_, err := d.correr(ctx, LimiteLlamada, "agent", "prompt", destino, texto)
+	_, err := d.avisar(ctx, destino, texto)
 	return err
+}
+
+func (d *Driver) avisar(ctx context.Context, destino, texto string) ([]byte, error) {
+	return d.correr(ctx, LimiteLlamada, "agent", "prompt", destino, texto)
 }
 
 // Estado pregunta por el agente. Solo «no existe» dicho por herdr cuenta como ausente.

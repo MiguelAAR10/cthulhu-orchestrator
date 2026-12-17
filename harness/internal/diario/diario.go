@@ -49,11 +49,7 @@ func NuevaOp() string {
 
 // Anotar agrega el evento bajo candado y lo deja en disco antes de volver.
 func Anotar(path string, e Evento) error {
-	if e.TS.IsZero() {
-		e.TS = time.Now()
-	}
-	e.TS = e.TS.UTC().Truncate(time.Millisecond)
-	line, err := json.Marshal(e)
+	line, err := codificar(e)
 	if err != nil {
 		return err
 	}
@@ -80,6 +76,14 @@ func Anotar(path string, e Evento) error {
 		return err
 	}
 	return f.Sync()
+}
+
+func codificar(e Evento) ([]byte, error) {
+	if e.TS.IsZero() {
+		e.TS = time.Now()
+	}
+	e.TS = e.TS.UTC().Truncate(time.Millisecond)
+	return json.Marshal(e)
 }
 
 // Leer devuelve los eventos en orden. Una línea ilegible (escritura cortada) se salta.
