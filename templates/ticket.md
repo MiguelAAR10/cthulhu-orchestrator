@@ -41,6 +41,7 @@ Consequences: <what gets easier, what gets harder, how to revert>
 
 ## Acceptance criterion
 <Given real data, when an action, then an observable result>
+<For a critical rule, write exactly `Business-Evidence: FR1` on its own line in a two-digit ticket. The token is reserved for that declaration throughout the approved body. Use the ID from the trusted business.json. Omit this line otherwise. The verifying agent examines variants and apparent omissions even alongside a valid declaration, judges sufficiency, and objects if needed.>
 
 ## Ceremony
 <fix|slice|project>: <why; for fix, the five fix criteria hold>

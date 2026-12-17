@@ -232,6 +232,32 @@ func RevisionBody(texto string) string {
 	return strings.Join(keep, "\n")
 }
 
+var (
+	businessEvidenceToken = regexp.MustCompile(`(^|[^\p{L}\p{Nd}])Business-Evidence($|[^\p{L}\p{Nd}])`)
+	businessEvidenceID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+)
+
+// BusinessEvidence reads the reserved token from the raw lines of the approved body.
+// RevisionBody has already normalized them; a second pass would drop a signed CR.
+func BusinessEvidence(texto string) (string, error) {
+	var id string
+	inAcceptance := false
+	for i, line := range strings.Split(RevisionBody(texto), "\n") {
+		if h2.MatchString(line) {
+			inAcceptance = line == "## Acceptance criterion"
+		}
+		if !businessEvidenceToken.MatchString(line) {
+			continue
+		}
+		value, _ := strings.CutPrefix(line, "Business-Evidence: ")
+		if !inAcceptance || id != "" || !businessEvidenceID.MatchString(value) || businessEvidenceToken.MatchString(value) {
+			return "", fmt.Errorf("line %d: expected exactly one Business-Evidence: <ID> under ## Acceptance criterion", i+1)
+		}
+		id = value
+	}
+	return id, nil
+}
+
 // partirStatus splits the raw ticket (comments kept) into the lines the revision covers and the lines
 // of its approval block, headings included.
 func partirStatus(texto string) (fuera, status []string) {

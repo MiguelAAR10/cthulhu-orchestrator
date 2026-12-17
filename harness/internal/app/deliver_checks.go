@@ -16,7 +16,7 @@ func (d *delivery) integrationChecks() *DeliverResult {
 				return &refusal
 			}
 			missing = append(missing, g.name)
-			if g.name == "ci-not-green" {
+			if g.name == "ci-not-green" || d.businessID != "" && strings.HasPrefix(g.name, "business-") {
 				missing[len(missing)-1] += ": " + g.reason
 			}
 		}
@@ -24,7 +24,7 @@ func (d *delivery) integrationChecks() *DeliverResult {
 	if len(missing) == 0 {
 		return nil
 	}
-	return &DeliverResult{State: DeliverPublished, Waiting: missing}
+	return &DeliverResult{State: DeliverPublished, Waiting: missing, NoCriticalRuleDeclared: d.businessID == ""}
 }
 
 func (d *delivery) examGuards() []*deliveryGuard {

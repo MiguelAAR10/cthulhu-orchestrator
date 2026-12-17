@@ -54,6 +54,9 @@ func runDeliver(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	result := app.Deliver(context.Background(), o)
+	if result.NoCriticalRuleDeclared {
+		fmt.Fprintln(stderr, "business evidence: no critical rule declared")
+	}
 	switch result.State {
 	case app.DeliverRefused:
 		fmt.Fprintf(stderr, "refused %s: %s\n", result.Guard, result.Reason)

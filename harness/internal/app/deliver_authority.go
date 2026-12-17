@@ -147,6 +147,11 @@ func (d *delivery) checkTicket() *deliveryGuard {
 	}
 	checked := ticket.Check(string(raw), ticket.Opciones{Owner: owner})
 	d.revision = checked.Revision
+	// Keep the line-specific syntax error when another ticket check also rejects the body.
+	d.businessID, err = ticket.BusinessEvidence(string(raw))
+	if err != nil {
+		return guard("ticket-not-ready", err.Error())
+	}
 	if !checked.Listo() {
 		return guard("ticket-not-ready", "ticket on origin/"+d.Base+" is not approved at this revision")
 	}

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"orq/internal/business"
 )
 
 const originCases = `{"obligaciones":["FR1"],"casos":[{"id":"C1","obligacion":"FR1","expected":[]}]}`
@@ -71,6 +73,7 @@ func TestBusinessUntrustedRecord(t *testing.T) {
 	if f.calls("pr merge ") != 0 {
 		t.Fatal("merged untrusted results")
 	}
+	f.assertBaseIntact()
 }
 
 func TestBusinessSupervised(t *testing.T) {
@@ -86,28 +89,10 @@ IFS= read -r stock < ` + deliveryChange + `
 case "$stock" in available|missing) ;; *) exit 2 ;; esac
 printf '[{"id":"C1","estado":"completo","acciones":[{"tipo":"consulta","stock":"%s"}]}]\n' "$stock"
 `
-	f := deliveryWithObservation(t, deliveryChange, nil, cases, value+"\n", verifier)
+	f := deliveryWithObservation(t, deliveryChange, declareFR1, cases, value+"\n", verifier)
 	f.ready()
-	t.Setenv("ORQ_ROOT", f.root)
-	t.Setenv("CTHULHU_ESTADO", filepath.Join(f.dir, "life"))
-	t.Setenv("ORQ_STATE", filepath.Join(f.dir, "state"))
-	t.Setenv("ORQ_CONFIG", filepath.Join(f.dir, "config"))
-	t.Setenv("ORQ_LIMITS", filepath.Join(f.dir, "limits"))
-	f.write(os.Getenv("ORQ_LIMITS"), `{"min_free_gb":{"/":1},"state_max_age_hours":24,"scratch":{"paths":["/tmp"],"quota_gb":1,"critical_free_gb":1}}`)
-	f.write(os.Getenv("ORQ_CONFIG"), `{"recursos":{"ram_por_agente_gb":0.01,"reserva_ram_gb":0,"cpu_por_agente":0.01,"reserva_cpus":0,"carga_max":100000}}`)
-	wt := filepath.Join(f.dir, "wt")
-	gitT(t, f.root, "worktree", "add", "-q", wt, deliveryBranch)
+	wt, job, drive := prepareBusinessCapture(t, f)
 	path := f.evidenceFile("business", ".json")
-	job := map[string]any{"ticket": "01", "base": f.sha, "revision": f.revision, "task": "business", "attempt": 1, "provider": "codex", "worktree": wt, "log": filepath.Join(f.dir, "log"), "branch": deliveryBranch, "business": path, "heavy": "test", "check": []string{"/bin/bash", "-p", "docs/deliveries/01/business.sh"}}
-	drive := func(want int, msg string) {
-		t.Helper()
-		input, _ := json.Marshal([]any{job})
-		var out, errs strings.Builder
-		code := driveWorkflow(strings.NewReader(string(input)), &out, &errs)
-		if code != want || !strings.Contains(out.String()+errs.String(), msg) {
-			t.Fatalf("code %d: %s %s", code, out.String(), errs.String())
-		}
-	}
 	job["build"] = []string{"true"}
 	drive(2, "invalid job")
 	delete(job, "build")
@@ -117,12 +102,10 @@ printf '[{"id":"C1","estado":"completo","acciones":[{"tipo":"consulta","stock":"
 	drive(0, "supervised business capture")
 	drive(0, "historical")
 	if value == "missing" {
-		f.call(1, "refused business-failed:", "--merge")
-		if f.calls("pr merge ") != 0 {
-			t.Fatal("merged failed business check")
-		}
+		f.assertBusinessBlock("business-failed: FR1: Revisar caso C1. (see business-report-" + f.sha[:8] + ".json)")
 	} else {
-		f.call(0, "ready "+f.sha)
+		f.expectDelivery(0, "ready "+f.sha)
+		assertCreditedBusinessReport(t, f)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -173,8 +156,77 @@ printf '[{"id":"C1","estado":"completo","acciones":[{"tipo":"consulta","stock":"
 	f.write(journal, "")
 	replay(2)
 	t.Chdir(f.root)
-	f.call(1, "refused business-invalid:", "--merge")
-	if f.calls("pr merge ") != 0 {
-		t.Fatal("unexpected merge")
+	f.assertBusinessBlock("business-invalid: FR1: invalid business cases or record")
+}
+
+func TestBusinessSupervisedReportsFailedObligation(t *testing.T) {
+	const cases = `{"obligaciones":["FR1","FR2"],"casos":[{"id":"C1","obligacion":"FR1","expected":[]},{"id":"C2","obligacion":"FR2","expected":[{"tipo":"confirmar"}]}]}`
+	const observations = `[{"id":"C1","estado":"completo","acciones":[]},{"id":"C2","estado":"completo","acciones":[]}]`
+	const verifier = "test -f " + deliveryChange + " || exit 1\nprintf '%s\\n' '" + observations + "'\n"
+	f := deliveryWithObservation(t, deliveryChange, declareFR1, cases, "candidate\n", verifier)
+	f.ready()
+	_, _, drive := prepareBusinessCapture(t, f)
+	drive(0, "supervised business capture")
+	f.assertBusinessBlock("business-failed: FR2: Revisar caso C2. (see business-report-" + f.sha[:8] + ".json)")
+
+	raw, err := os.ReadFile(f.evidenceFile("business-report", ".json"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	var report business.Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		t.Fatal(err)
+	}
+	if !report.Credited || report.Origin != "supervisada" || len(report.Obligaciones) != 2 ||
+		report.Obligaciones[0].ID != "FR1" || report.Obligaciones[0].Estado != "aprobado" ||
+		report.Obligaciones[1].ID != "FR2" || report.Obligaciones[1].Estado != "fallido" {
+		t.Fatalf("expected accredited FR1 pass and FR2 failure: %s", raw)
+	}
+}
+
+func prepareBusinessCapture(t *testing.T, f *deliveryFixture) (string, map[string]any, func(int, string)) {
+	t.Helper()
+	t.Setenv("ORQ_ROOT", f.root)
+	t.Setenv("CTHULHU_ESTADO", filepath.Join(f.dir, "life"))
+	t.Setenv("ORQ_STATE", filepath.Join(f.dir, "state"))
+	t.Setenv("ORQ_CONFIG", filepath.Join(f.dir, "config"))
+	t.Setenv("ORQ_LIMITS", filepath.Join(f.dir, "limits"))
+	f.write(os.Getenv("ORQ_LIMITS"), `{"min_free_gb":{"/":1},"state_max_age_hours":24,"scratch":{"paths":["/tmp"],"quota_gb":1,"critical_free_gb":1}}`)
+	f.write(os.Getenv("ORQ_CONFIG"), `{"recursos":{"ram_por_agente_gb":0.01,"reserva_ram_gb":0,"cpu_por_agente":0.01,"reserva_cpus":0,"carga_max":100000}}`)
+	wt := filepath.Join(f.dir, "wt")
+	gitT(t, f.root, "worktree", "add", "-q", wt, deliveryBranch)
+	job := map[string]any{"ticket": "01", "base": f.sha, "revision": f.revision, "task": "business", "attempt": 1, "provider": "codex", "worktree": wt, "log": filepath.Join(f.dir, "log"), "branch": deliveryBranch, "business": f.evidenceFile("business", ".json"), "heavy": "test", "check": []string{"/bin/bash", "-p", "docs/deliveries/01/business.sh"}}
+	drive := func(want int, msg string) {
+		t.Helper()
+		input, _ := json.Marshal([]any{job})
+		var out, errs strings.Builder
+		code := driveWorkflow(strings.NewReader(string(input)), &out, &errs)
+		if code != want || !strings.Contains(out.String()+errs.String(), msg) {
+			t.Fatalf("code %d: %s %s", code, out.String(), errs.String())
+		}
+	}
+	return wt, job, drive
+}
+
+func assertCreditedBusinessReport(t *testing.T, f *deliveryFixture) {
+	t.Helper()
+	data, err := os.ReadFile(f.evidenceFile("business-report", ".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		SHA      string `json:"sha"`
+		Revision string `json:"revision"`
+		business.Report
+	}
+	if err := json.Unmarshal(data, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.SHA != f.sha || report.Revision != f.revision || report.Origin != "supervisada" ||
+		!report.Credited || report.Operation == "" || len(report.Obligaciones) != 1 || len(report.Casos) != 1 ||
+		report.Obligaciones[0].ID != "FR1" || report.Obligaciones[0].Estado != "aprobado" ||
+		report.Casos[0].ID != "C1" || report.Casos[0].Obligacion != "FR1" || report.Casos[0].Estado != "aprobado" {
+		t.Fatalf("unexpected accredited report: %s", data)
+	}
+	t.Logf("accredited supervised report for %s at revision %s, operation %s, FR1 and C1 approved", report.SHA, report.Revision, report.Operation)
 }
