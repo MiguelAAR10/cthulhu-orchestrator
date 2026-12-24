@@ -1,45 +1,115 @@
-# Cthulhu
+# Lenguaje de Cthulhu
 
-The vocabulary of Cthulhu, the software factory: the words every role, ticket, brief and review uses. A glossary only (see `~/.agents/skills/domain-modeling`).
+Cthulhu ayuda a una persona a dirigir la ingeniería de un producto sin perseguir agentes. Estas palabras valen en conversaciones, tarjetas, tickets, código y revisiones. Es solo un glosario. Entre paréntesis va el nombre que usan los archivos en inglés.
 
-## Language
+## Dirección
 
-### Knowledge states
-Every fact an agent acts on has one state. A fact keeps the state its newest evidence gives it; an older memory, plan or summary never raises it.
+**Responsable** (Owner).
+Persona que conserva la autoridad sobre producto, arquitectura, presupuesto y riesgo. Solo su sí autoriza a construir.
+_También_: fundador, en los textos de producto.
 
-**Proposed**:
-An idea or option not yet approved. It is a question, not an instruction.
+**Atena**.
+Interlocutora del responsable. Cuestiona premisas, recuerda decisiones y propone. No construye.
 
-**Approved**:
-A decision the Owner accepted: a ticket with its «aprobado» revision, or an accepted ADR.
-_Avoid_: agreed, decided (without a record).
+**Orquestador** (Orchestrator).
+Sesión que lleva una misión aprobada: elige los pasos y su orden, y se cierra al terminar. No amplía lo aprobado. Eleva las dudas que exceden su autoridad.
 
-**Implemented**:
-Exists in code on some branch. Says nothing about correctness or integration.
+**Constructor** (Builder).
+Quien escribe el cambio, en su propia rama y carpeta. Nunca revisa lo suyo.
 
-**Verified**:
-Has evidence of working on a named SHA: a test that failed on the parent and passes, or a receipt.
-_Avoid_: done, works (without a SHA).
+**Revisor** (Reviewer).
+Otro modelo, en una sesión nueva. Recibe el pedido, las reglas y el commit exacto, sin las conclusiones del constructor.
 
-**Integrated**:
-Part of the authorized branch (main or the release line) at a named commit.
+**Atención operativa**.
+Tiempo humano dedicado a perseguir estados, recuperar contexto, coordinar recursos o repetir instrucciones. Se mide aparte del tiempo elegido para diseñar, decidir y aprender.
 
-**Superseded**:
-Replaced by a newer approved decision. Kept for history; never acted on.
+## Negocio
 
-**Disputed**:
-Sources disagree about it (code, docs, tests, Owner). Recorded as a conflict row (`criteria/brownfield-recovery.md`) until its authority settles it.
+**Capacidad de negocio**.
+Resultado que una persona u organización puede conseguir. Una misma capacidad puede involucrar varias especialidades técnicas.
 
-**Unknown**:
-No sufficient evidence either way. Shown as `unknown (source)`, never as success.
+**Hecho de negocio**.
+Algo que ocurrió y que alguien con autoridad en ese ámbito puede acreditar. Solicitar un aviso, entregarlo y obtener respuesta son hechos distintos.
 
-### Delivery
-**Ticket**:
-The versioned contract of one deliverable, `tickets/NN.md`; its approval pins a revision.
+**Invariante**.
+Regla que se mantiene en todos los recorridos a los que aplica, incluso al cambiar de canal o al reintentar. Su alcance lo determina el negocio. En la tarjeta va como «no se puede romper».
 
-**Receipt**:
-The verification result for one exact SHA, produced by the product's verify skill.
-_Avoid_: report, proof (alone).
+**Obligación de entrega**.
+Condición concreta que hay que demostrar sobre la versión evaluada. Sin evidencia sigue pendiente. Cambiar de especialista no la quita.
 
-**Front**:
-One branch, one PR, one builder; a deliverable may span stacked fronts.
+**Intervención**.
+Cambio delimitado para mejorar una capacidad de negocio. Puede atravesar componentes y reunir varios casos de fallo.
+
+**Decisión vigente**.
+Criterio adoptado por quien tiene autoridad, aplicable al caso y sin sustitución acreditada. Una idea reciente puede cuestionarlo, no reemplazarlo.
+
+## Trabajo
+
+**Tarjeta**.
+Propuesta que el responsable lee antes de decir sí: qué, para qué, qué toca, qué no, qué regla no se rompe y cuándo termina. Su huella ata el sí a ese texto exacto.
+
+**Encargo**.
+Una tarjeta con su estado, su rama y su registro. Puede ser un arreglo pequeño o una misión.
+
+**Misión**.
+Encargo aprobado cuyos pasos elige un orquestador.
+
+**Ticket**.
+Acuerdo de cambio versionado en `tickets/NN.md`, con alcance y condiciones de aceptación. Su aprobación fija una revisión. Una capacidad puede requerir varios.
+
+**Tarea**.
+Parte del trabajo asignable a un responsable. Un **intento** es una ejecución concreta de esa tarea.
+
+**Frente** (Front).
+Una rama, un PR y un constructor. Una entrega puede reunir varios.
+
+**Relevo**.
+Traspaso que permite recuperar objetivo, restricciones, decisiones, trabajo conservado, evidencia y próximo paso.
+
+## Resultado
+
+**Evidencia**.
+Observación con fuente y alcance identificables que respalda o contradice una afirmación sobre una versión.
+
+**Recibo** (Receipt).
+Resultado de verificar un SHA exacto.
+_Evitar_: informe o prueba, a secas.
+
+**Aceptación**.
+Dictamen de que el resultado satisface las obligaciones aplicables. Una obligación crítica pendiente impide el cierre.
+
+**Despliegue**.
+Disponibilidad comprobada de una versión en un entorno.
+
+**Impacto**.
+Cambio observado en el resultado que obtiene la persona usuaria.
+
+## Estado de lo que sabemos
+
+Cada hecho tiene un solo estado, el que le da su evidencia más reciente. Una memoria, un plan o un resumen más viejo nunca lo sube.
+
+**Propuesto** (Proposed).
+Idea aún sin aprobar. Es una pregunta, no una instrucción.
+
+**Aprobado** (Approved).
+Decisión que el responsable aceptó y quedó registrada: una tarjeta con su sí, un ticket con su revisión o un ADR aceptado.
+_Evitar_: acordado o decidido, sin registro.
+
+**Implementado** (Implemented).
+Existe en código, en alguna rama. No dice si es correcto ni si está integrado.
+
+**Verificado** (Verified).
+Tiene evidencia de funcionar en un SHA concreto.
+_Evitar_: hecho o funciona, sin SHA.
+
+**Integrado** (Integrated).
+Incorporado, y comprobado, en la rama autorizada, en un commit concreto.
+
+**Sustituido** (Superseded).
+Reemplazado por una decisión aprobada más nueva. Se conserva como historia y no se actúa sobre ello.
+
+**En disputa** (Disputed).
+Las fuentes no coinciden. Se registra el conflicto (`criteria/brownfield-recovery.md`) hasta que lo resuelva quien tiene autoridad.
+
+**Desconocido** (Unknown).
+Sin evidencia suficiente en ningún sentido. Se muestra como `unknown (fuente)`, nunca como éxito.

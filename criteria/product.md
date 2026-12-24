@@ -36,7 +36,7 @@ Read by Atena before the premise message, and by the Reviewer for the Product di
 | Skill (`~/.agents/skills/…`) | For |
 |---|---|
 | `principle-attack-the-premise` | decision 3 |
-| `grill-with-docs` (calls `grilling`, `domain-modeling`) | the interview, under the cadence of `skills/cthulhu/SKILL.md` §6.4 |
+| `grill-with-docs` (calls `grilling`, `domain-modeling`) | the interview, under the cadence of `skills/cthulhu/tickets.md` §6.4 |
 | `principle-experience-first` | decision 6: fewer features, finished |
 | `principle-subtract-before-you-add` | decision 4: is the answer a removal |
 | `research` | a reference question that needs primary sources |

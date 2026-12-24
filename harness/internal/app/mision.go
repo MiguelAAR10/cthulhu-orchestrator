@@ -435,14 +435,14 @@ func (s Encargos) Relevo(id string) (RelevoMision, error) {
 	}
 	p := e.Propuesta
 	r = RelevoMision{Mision: e.ID, Revision: e.eventos, Estado: e.Resultado, Etapa: e.Etapa, Motivo: e.Motivo, Aprobacion: e.Aprobacion,
-		Decisiones: slices.Concat([]Decision{}, e.Decisiones), Hecho: slices.Concat([]string{}, e.Duraciones), Corregir: e.correccion,
+		Decisiones: append([]Decision{}, e.Decisiones...), Hecho: append([]string{}, e.Duraciones...), Corregir: e.correccion,
 		Commit: e.Commit, Comprobacion: e.Comprobacion, Veredicto: e.Veredicto, Apartado: e.Apartado, Rama: e.Rama, Carpeta: e.Carpeta, Dirigida: s.dirigida(e)}
 	r.Objetivo.Que, r.Objetivo.ParaQue, r.Objetivo.Instrucciones, r.Objetivo.Fin = p.Titulo, p.ParaQue, p.Instrucciones, p.Fin
-	r.Objetivo.Reglas, r.Objetivo.Toca, r.Objetivo.NoToca, r.Objetivo.Comando = slices.Concat([]string{}, p.Reglas), p.Toca, p.NoToca, p.Comando
+	r.Objetivo.Reglas, r.Objetivo.Toca, r.Objetivo.NoToca, r.Objetivo.Comando = append([]string{}, p.Reglas...), p.Toca, p.NoToca, p.Comando
 	if e.HuellaInforme != "" {
 		r.Informe = e.Informe
 	}
-	r.Siguiente.Opciones = slices.Concat([]string{}, e.opciones())
+	r.Siguiente.Opciones = append([]string{}, e.opciones()...)
 	r.Siguiente.Que = e.siguiente()
 	return r, nil
 }

@@ -151,6 +151,10 @@ docs/         product, architecture, ADRs, deliveries, manual, history
 
 Para un cambio acotado, `orq2 encargo proponer ARCHIVO.json` muestra la tarjeta y `orq2 encargo aprobar ID` la ejecuta en segundo plano tras tu «sí»: construye, comprueba, revisa, repara una vez si hace falta y deja `informe.md`. No hace push ni merge. Si la máquina está cargada, espera turno. Sigue el avance con `orq2 encargo ver ID` y, tras una caída o un fallo, usa `orq2 encargo continuar ID`. Modelos, plazos y slice están en la clave `encargo` de `config.json`.
 
+`cthulhu` acepta las mismas órdenes y es la entrada recomendada. La clave `ruta` de la tarjeta ajusta el esfuerzo: `"arreglo"` construye y comprueba, sin revisor. `"mision"` abre una sesión de Claude que elige los pasos con `cthulhu mision …`, siempre dentro de lo aprobado: Go comprueba en cada paso el sí, el alcance, la copia limpia y el commit exacto. `cthulhu retomar` devuelve objetivo, decisiones, lo hecho y el siguiente paso.
+
+Con `cthulhu hook instalar`, en la carpeta donde conversas con Claude Code, un «sí» tecleado como respuesta a la tarjeta la aprueba. El aviso de Claude Code no dice quién escribió, así que se confirma en la transcripción de la sesión, con una marca que Anthropic no documenta: si falta, no se aprueba y queda `cthulhu encargo aprobar ID` en la terminal. No distingue a otro programa que teclee en esa misma terminal.
+
 ### Ejecución local de un lote autorizado
 
 Desde el checkout principal, consulta `orq2 workflow next`. Entrega las órdenes de confianza por entrada estándar con `orq2 workflow drive < "$lote"`. Guarda el lote fuera del repositorio. Los comandos tienen los permisos de tu terminal. Revisa sus argumentos y evita incluir secretos, ya que el supervisor registra la orden. El ejemplo muestra la forma de una entrada.

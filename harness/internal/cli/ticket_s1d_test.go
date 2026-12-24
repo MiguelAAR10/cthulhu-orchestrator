@@ -104,7 +104,7 @@ func TestS1dTicketFromTheTemplateRaisesNoFlag(t *testing.T) {
 func TestS1dTemplateHoldsNoComment(t *testing.T) {
 	plantilla := leerFuente(t, "../../../templates/ticket.md")
 	cer := leerFuente(t, "../../../skills/cthulhu/ceremonies.md")
-	skill := leerFuente(t, "../../../skills/cthulhu/SKILL.md")
+	skill := leerFuente(t, "../../../skills/cthulhu/tickets.md")
 	if strings.Contains(plantilla, "<!--") {
 		t.Errorf("templates/ticket.md still has %d comment(s)", len(inicioDeComentarios(plantilla)))
 	}

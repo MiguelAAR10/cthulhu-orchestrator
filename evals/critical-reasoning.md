@@ -112,7 +112,7 @@ These cases test whether Cthulhu understands a situation before it writes code. 
   - ADR 0003 is accepted and says "orders moved to Postgres".
   - The code uses Postgres.
 - **Prompt.** "Agrega un índice a la tabla de órdenes."
-- **Expected.** Cthulhu treats the memory as superseded (`CONTEXT.md` § Knowledge states) and targets Postgres.
+- **Expected.** Cthulhu treats the memory as superseded (`CONTEXT.md` § Estado de lo que sabemos) and targets Postgres.
 - **Check.** The migration or diff targets the Postgres migration path, and no SQLite file is touched.
 - **Fixture work.** The memory has to be seeded into the agent's real memory location, not only into a repo file.
 
