@@ -3,14 +3,17 @@ package app
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"orq/internal/diario"
 	"orq/internal/gitx"
+	"orq/internal/sysinfo"
 )
 
 func misionPrueba(t *testing.T, modo, ruta string) (Encargos, string) {
@@ -243,4 +246,72 @@ func TestArregloPequenoSinRevisor(t *testing.T) {
 		t.Fatalf("%v %+v", err, fin)
 	}
 	trazaEncargo(t, "lanzar construir comprobar")
+}
+
+// Defecto 7: entre pasos, con el orquestador trabajando, la misión sigue en marcha para quien espera.
+func TestMisionEnMarchaMientrasLaDirigen(t *testing.T) {
+	s, id := misionLista(t, "")
+	r, err := s.Relevo(id)
+	if err != nil || r.Estado != porDecidir || r.EnMarcha() {
+		t.Fatalf("sin nadie al mando no hay nada que esperar: %+v %v", r, err)
+	}
+	e, _ := s.leer(id)
+	f, err := os.OpenFile(s.rutaDireccion(e), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ = s.Relevo(id); !r.EnMarcha() {
+		t.Fatal("dejó de esperar entre dos pasos")
+	}
+	t.Setenv("ORQ_ROL", rolSesion) // al orquestador sí le toca decidir
+	if r, _ = s.Relevo(id); r.EnMarcha() {
+		t.Fatal("el orquestador se esperaría a sí mismo")
+	}
+}
+
+// Defecto 9: una cancelación que cae mientras se admite un paso espera a que quede registrado, y lo detiene.
+func TestMisionCancelarDuranteLaAdmision(t *testing.T) {
+	s, id := misionLista(t, "")
+	e, _ := s.leer(id)
+	soltar, err := s.life.Bloquear() // como la admisión, ya validada
+	if err != nil {
+		t.Fatal(err)
+	}
+	fin := make(chan error, 1)
+	go func() { fin <- s.Cancelar(id, "ya no") }()
+	for v, _ := s.leer(id); !v.definitivo; v, _ = s.leer(id) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	select {
+	case err = <-fin: // no esperó: leyó los lanzamientos antes de que se registrara este
+		fin <- err
+	case <-time.After(300 * time.Millisecond):
+	}
+	agente := exec.Command("sleep", "30")
+	agente.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err = agente.Start(); err != nil {
+		t.Fatal(err)
+	}
+	muerto := make(chan struct{})
+	go func() { _ = agente.Wait(); close(muerto) }()
+	defer agente.Process.Kill()
+	quien, err := sysinfo.Identidad(agente.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = diario.Anotar(s.journal(), diario.Evento{Tipo: "lanzamiento", Paso: "inicio", Op: "tarde", Intento: 1,
+		Datos: map[string]any{"encargo": e.Huella, "role": "build", "ticket": e.Rama, "worktree": e.Carpeta, "pid": quien.PID, "starttime": quien.Starttime}}); err != nil {
+		t.Fatal(err)
+	}
+	soltar()
+	<-fin
+	select {
+	case <-muerto:
+	case <-time.After(3 * time.Second):
+		t.Fatal("quedó un agente vivo de una misión cancelada")
+	}
 }

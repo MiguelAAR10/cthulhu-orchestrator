@@ -257,7 +257,14 @@ func (s Encargos) Cancelar(id, motivo string) error {
 }
 
 func (s Encargos) detener(e EstadoEncargo) error {
+	// Un paso que ya se estaba admitiendo termina de registrarse con este candado. El siguiente
+	// verá la misión cerrada y no arrancará.
+	soltar, err := s.life.Bloquear()
+	if err != nil {
+		return err
+	}
 	runs, err := s.readRuns()
+	soltar()
 	if err != nil {
 		return err
 	}
@@ -425,9 +432,10 @@ type RelevoMision struct {
 	Dirigida     bool        `json:"orquestador_activo"`
 }
 
-// EnMarcha dice si queda un paso corriendo o esperando turno.
+// EnMarcha dice si queda algo que esperar: un paso o, para quien no la dirige, un orquestador que
+// está eligiendo el siguiente.
 func (r RelevoMision) EnMarcha() bool {
-	return r.Estado == "en_curso" || r.Estado == esperandoTurno || r.Estado == "aprobado"
+	return r.Estado == porDecidir && r.Dirigida && !soyOrquestador() || r.Estado == "en_curso" || r.Estado == esperandoTurno || r.Estado == "aprobado"
 }
 
 // Relevo solo lee.
