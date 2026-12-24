@@ -115,6 +115,10 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 			if formatoJSON {
 				return json.NewEncoder(out).Encode(e)
 			}
+			if e.Resultado == "propuesto" { // para volver a mostrarla y pedir el sí
+				fmt.Fprint(out, e.Tarjeta())
+				return nil
+			}
 			if cmd != "esperar" || e.Resultado == "entregado" || e.Resultado == "bloqueado" || e.Resultado == "cancelado" {
 				mostrarEncargo(out, e)
 				if cmd == "esperar" && e.Resultado != "entregado" {

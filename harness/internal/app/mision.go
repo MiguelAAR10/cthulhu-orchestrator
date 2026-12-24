@@ -123,6 +123,14 @@ func (s Encargos) dirigida(e EstadoEncargo) bool {
 	return errors.Is(syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
 }
 
+// huerfano dice si un orquestador que perdió a su motor sigue trabajando. Puede acabar la misión.
+func (s Encargos) huerfano(e EstadoEncargo) bool {
+	runs, err := s.readRuns()
+	return err == nil && slices.ContainsFunc(runs, func(r recordedRun) bool {
+		return dataString(r.start, "encargo") == e.Huella && !e.esPaso(r) && r.end == nil && sysinfo.Vivo(r.agent())
+	})
+}
+
 // sinOrquestador exige que nadie más dirija. Uno que perdió a su motor se detiene si se pide.
 func (s Encargos) sinOrquestador(e EstadoEncargo, detener bool) error {
 	if s.dirigida(e) {
@@ -436,7 +444,7 @@ func (s Encargos) Relevo(id string) (RelevoMision, error) {
 	p := e.Propuesta
 	r = RelevoMision{Mision: e.ID, Revision: e.eventos, Estado: e.Resultado, Etapa: e.Etapa, Motivo: e.Motivo, Aprobacion: e.Aprobacion,
 		Decisiones: append([]Decision{}, e.Decisiones...), Hecho: append([]string{}, e.Duraciones...), Corregir: e.correccion,
-		Commit: e.Commit, Comprobacion: e.Comprobacion, Veredicto: e.Veredicto, Apartado: e.Apartado, Rama: e.Rama, Carpeta: e.Carpeta, Dirigida: s.dirigida(e)}
+		Commit: e.Commit, Comprobacion: e.Comprobacion, Veredicto: e.Veredicto, Apartado: e.Apartado, Rama: e.Rama, Carpeta: e.Carpeta, Dirigida: s.dirigida(e) || s.huerfano(e)}
 	r.Objetivo.Que, r.Objetivo.ParaQue, r.Objetivo.Instrucciones, r.Objetivo.Fin = p.Titulo, p.ParaQue, p.Instrucciones, p.Fin
 	r.Objetivo.Reglas, r.Objetivo.Toca, r.Objetivo.NoToca, r.Objetivo.Comando = append([]string{}, p.Reglas...), p.Toca, p.NoToca, p.Comando
 	if e.HuellaInforme != "" {

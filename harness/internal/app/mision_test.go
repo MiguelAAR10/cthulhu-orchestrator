@@ -214,6 +214,9 @@ func TestMisionUnSoloOrquestador(t *testing.T) {
 	if err = s.LanzarPaso(id, "construir", "me meto", "", r.Revision); err == nil || !strings.Contains(err.Error(), "ya hay un orquestador") {
 		t.Fatalf("dos dirigiendo: %v", err)
 	}
+	if r, _ = s.Relevo(id); !r.Dirigida {
+		t.Fatal("no dice que ya la dirigen")
+	}
 	if s.Dirigir(id) == nil || s.Continuar(id) == nil {
 		t.Fatal("abrió otro orquestador")
 	}

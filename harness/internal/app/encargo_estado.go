@@ -322,7 +322,7 @@ func (s Encargos) Ver(id string) (EstadoEncargo, error) {
 			e.Resultado, e.Motivo = "bloqueado", "el ejecutor se detuvo en "+e.Etapa+". Usa "+identidad.Comando()+" encargo continuar "+e.ID
 		}
 	}
-	if e.Resultado == porDecidir && time.Since(e.ultimo) > 15*time.Second && !s.dirigida(e) {
+	if e.Resultado == porDecidir && time.Since(e.ultimo) > 15*time.Second && !s.dirigida(e) && !s.huerfano(e) {
 		e.Resultado, e.Motivo = "bloqueado", strings.TrimPrefix(e.Motivo+". ", ". ")+"Nadie dirige la misión. Usa "+identidad.Comando()+" encargo continuar "+e.ID
 	}
 	return e, nil
