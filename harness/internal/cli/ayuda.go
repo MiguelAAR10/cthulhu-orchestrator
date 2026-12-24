@@ -6,6 +6,10 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu                               abre Mission Control
   cthulhu encargo proponer ARCHIVO.json | aprobar ID | ver [ID] [--json] | esperar ID | continuar ID
 
+  cthulhu retomar [ID]                  objetivo, decisiones, hecho y siguiente paso, en JSON
+  cthulhu mision ver [ID] | esperar ID | cancelar ID [--motivo M]
+  cthulhu mision lanzar ID construir|comprobar|revisar|entregar --revision N --motivo M [--indicaciones I]
+
   cthulhu ayuda                         este texto
   Los demás comandos de orq2 también funcionan aquí. Su lista completa sale con «orq2».
 `

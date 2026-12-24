@@ -273,7 +273,7 @@ func (s runStore) capacity(spec RunSpec) error {
 	if err != nil {
 		return refused("capacity", err.Error())
 	}
-	var total, builders, readers int
+	var total, builders, readers, orquestadores int
 	var reserved float64
 	for _, rec := range regs {
 		if !strings.HasPrefix(rec.Nombre, "run-") || rec.PID <= 0 {
@@ -293,9 +293,12 @@ func (s runStore) capacity(spec RunSpec) error {
 			continue
 		}
 		total++
-		if rec.Role == "build" {
+		switch rec.Role {
+		case "build":
 			builders++
-		} else {
+		case rolOrquestador:
+			orquestadores++
+		default:
 			readers++
 		}
 		reserved += remainingRAM(rec.RAMGB, ps, agent, supervisor, rec.Scope)
@@ -310,6 +313,13 @@ func (s runStore) capacity(spec RunSpec) error {
 	}
 	if motivo != "" {
 		return sinCupo{refused("capacity", motivo)}
+	}
+	if spec.Role == rolOrquestador {
+		// No ocupa sitio de lector: si lo hiciera, dos misiones dejarían sin sitio a sus revisores.
+		if orquestadores >= 2 {
+			return sinCupo{refused("budget", "2 orchestrators are already live")}
+		}
+		return nil
 	}
 	return runBudget(spec.Role, builders, readers)
 }

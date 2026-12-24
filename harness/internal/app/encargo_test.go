@@ -46,7 +46,7 @@ func encargoPrueba(t *testing.T, modo string) (Encargos, EstadoEncargo) {
 	git("commit", "--no-gpg-sign", "-m", "base")
 	// systemd simulado registra el arranque. El test controla cuándo toma el turno.
 	write(filepath.Join(bin, "systemd-run"), `#!/bin/sh
-case "$*" in *"--user"*"--slice=cthulhu.slice"*"encargo ejecutar "*) echo lanzar >> "$TRAZA";; *) exit 5;; esac
+case "$*" in *"--user"*"--slice=cthulhu.slice"*"encargo ejecutar "*|*"--slice=cthulhu.slice"*"encargo dirigir "*) echo lanzar >> "$TRAZA";; *) exit 5;; esac
 `)
 	write(filepath.Join(bin, "claude"), `#!/bin/sh
 set -eu

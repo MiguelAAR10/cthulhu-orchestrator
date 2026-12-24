@@ -33,7 +33,15 @@ type TarjetaEncargo struct {
 	Comando       []string `json:"comando"`
 	Clase         string   `json:"clase"`
 	Revisor       string   `json:"revisor,omitempty"` // claude, salvo que se pida grok
+	Reglas        []string `json:"reglas,omitempty"`  // lo que no se puede romper, lo recibe también el revisor
+	Ruta          string   `json:"ruta,omitempty"`
 }
+
+// La ruta decide cuánto esfuerzo lleva lo aprobado. Vacía, los pasos son fijos y hay revisor.
+const (
+	rutaArreglo = "arreglo" // constructor y comprobación
+	rutaMision  = "mision"  // un orquestador IA elige los pasos, Go pone los límites
+)
 
 type propuestaEncargo struct {
 	TarjetaEncargo
@@ -46,10 +54,22 @@ func (p propuestaEncargo) Tarjeta() string {
 	if noToca == "" {
 		noToca = "nada fuera de lo anterior"
 	}
-	proveedor, revisor := p.revisor()
-	return fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n📦 Toca: %s\n🚫 No toca: %s\n✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\nConstruye claude %s · Revisa %s %s · Base %s\n",
-		p.Titulo, p.Instrucciones, p.ParaQue, strings.Join(p.Toca, " · "), noToca, p.Fin, p.Comando, p.Clase,
-		p.Config.Constructor.Modelo, proveedor, revisor.Modelo, p.Base)
+	reglas := ""
+	if len(p.Reglas) > 0 {
+		reglas = "📏 No se puede romper: " + strings.Join(p.Reglas, " · ") + "\n"
+	}
+	quien := "Construye claude " + p.Config.Constructor.Modelo
+	if p.Ruta == rutaMision {
+		quien = "Dirige claude " + p.Config.Orquestador.Modelo + " · " + quien
+	}
+	if p.Ruta == rutaArreglo {
+		quien += " · Sin revisor"
+	} else {
+		proveedor, revisor := p.revisor()
+		quien += " · Revisa " + proveedor + " " + revisor.Modelo
+	}
+	return fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Base %s\n",
+		p.Titulo, p.Instrucciones, p.ParaQue, strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, quien, p.Base)
 }
 
 func (p propuestaEncargo) revisor() (string, config.AgenteEncargo) {
@@ -91,11 +111,11 @@ var idEncargo = regexp.MustCompile(`^[0-9a-f]{12}$`)
 var modeloEncargo = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$`)
 
 func (p propuestaEncargo) validar() error {
-	for _, v := range []string{p.Titulo, p.ParaQue, p.Instrucciones, p.Fin} {
+	for _, v := range slices.Concat([]string{p.Titulo, p.ParaQue, p.Instrucciones, p.Fin}, p.Reglas) {
 		if strings.TrimSpace(v) == "" || strings.IndexFunc(v, func(r rune) bool {
 			return r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r))
 		}) >= 0 {
-			return errors.New("completa titulo, para_que, instrucciones y termina_cuando sin caracteres de control")
+			return errors.New("completa titulo, para_que, instrucciones, termina_cuando y reglas sin caracteres de control")
 		}
 	}
 	if len(p.Toca) == 0 || p.NoToca == nil {
@@ -112,11 +132,14 @@ func (p propuestaEncargo) validar() error {
 	if !slices.Contains([]string{"", "claude", "grok"}, p.Revisor) {
 		return errors.New("revisor debe ser claude o grok")
 	}
+	if !slices.Contains([]string{"", rutaArreglo, rutaMision}, p.Ruta) {
+		return errors.New("ruta debe ser arreglo o mision")
+	}
 	c := p.Config
 	if !regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.slice$`).MatchString(c.Slice) {
 		return errors.New("encargo.slice inválido")
 	}
-	for _, t := range []int{c.ConstruirS, c.ComprobarS, c.RevisarS, c.EsperaS} {
+	for _, t := range []int{c.OrquestarS, c.ConstruirS, c.ComprobarS, c.RevisarS, c.EsperaS} {
 		if t <= 0 || t > 86400 {
 			return errors.New("plazo de encargo fuera de 1..86400 segundos")
 		}
@@ -127,7 +150,7 @@ func (p propuestaEncargo) validar() error {
 	for _, a := range []struct {
 		config.AgenteEncargo
 		permitidos *regexp.Regexp
-	}{{c.Constructor, argsClaude}, {c.Revisor, argsClaude}, {c.Grok, argsGrok}} {
+	}{{c.Orquestador, argsClaude}, {c.Constructor, argsClaude}, {c.Revisor, argsClaude}, {c.Grok, argsGrok}} {
 		if a.Modelo != "" && !modeloEncargo.MatchString(a.Modelo) {
 			return fmt.Errorf("modelo inválido %q", a.Modelo)
 		}
@@ -150,6 +173,12 @@ type Encargos struct {
 }
 
 func AbrirEncargos() (Encargos, error) {
+	// El orquestador trabaja en su copia de lectura. Sus herramientas actúan sobre el proyecto.
+	if raiz := os.Getenv("CTHULHU_RAIZ"); raiz != "" && soyOrquestador() {
+		if err := os.Chdir(raiz); err != nil {
+			return Encargos{}, err
+		}
+	}
 	s, err := openRunStore()
 	if err != nil {
 		return Encargos{}, err

@@ -85,6 +85,8 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 		fmt.Fprintln(out, "Retomado. Sigue el avance con "+identidad.Comando()+" encargo ver", id)
 	case "ejecutar": // interno: lo llama la unidad de systemd
 		return s.Ejecutar(id)
+	case "dirigir": // interno: igual, para las misiones
+		return s.Dirigir(id)
 	case "ver", "esperar":
 		for {
 			e, err := s.Ver(id)
@@ -94,10 +96,10 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 			if formatoJSON {
 				return json.NewEncoder(out).Encode(e)
 			}
-			if cmd != "esperar" || e.Resultado == "entregado" || e.Resultado == "bloqueado" {
+			if cmd != "esperar" || e.Resultado == "entregado" || e.Resultado == "bloqueado" || e.Resultado == "cancelado" {
 				mostrarEncargo(out, e)
-				if cmd == "esperar" && e.Resultado == "bloqueado" {
-					return errors.New("encargo bloqueado")
+				if cmd == "esperar" && e.Resultado != "entregado" {
+					return errors.New("encargo " + e.Resultado)
 				}
 				return nil
 			}
