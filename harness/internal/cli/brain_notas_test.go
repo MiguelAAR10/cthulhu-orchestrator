@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -126,5 +128,132 @@ func TestBrainNoMezclaProyectos(t *testing.T) {
 	}
 	if out, code := brain("", "crear", "tres", filepath.Join(".", "brain")); code == 0 {
 		t.Fatal("creó las notas dentro del repositorio: " + out)
+	}
+}
+
+// Defectos 3b-2 y 3: lo que no se pueda guardar en una línea limpia, o no se vuelva a leer igual, no entra.
+func TestBrainSoloGuardaLoQueSeVuelveALeer(t *testing.T) {
+	brain := entornoBrain(t)
+	dir := repoConBrain(t, "demo")
+	for _, campo := range []string{"titulo", "decision", "motivo", "fuente", "vigente_hasta", "obligacion", "nota"} {
+		for i, malo := range []string{`a\u001b[2J`, `a\naliases: [zzz]`, `a\u009b2J`, `a\u202eb`, `a\u2028b`} {
+			var n map[string]any
+			if err := json.Unmarshal([]byte(notaValida), &n); err != nil {
+				t.Fatal(err)
+			}
+			var valor string
+			_ = json.Unmarshal([]byte(`"`+malo+`"`), &valor)
+			if campo == "vigente_hasta" {
+				valor = "2099-01-01\nz: " + valor
+			}
+			n["nota"] = fmt.Sprintf("%s-%d", strings.ReplaceAll(campo, "_", "-"), i)
+			n[campo] = valor
+			raw, _ := json.Marshal(n)
+			if out, code := brain(string(raw), "anotar"); code == 0 {
+				t.Errorf("%s aceptó %q: %s", campo, malo, out)
+			}
+		}
+	}
+	if fs, _ := os.ReadDir(filepath.Join(dir, "notes")); len(fs) != 0 {
+		t.Fatal("quedaron notas", len(fs))
+	}
+	for i, decision := range []string{">= 2 firmas en cada aviso", "|x| menor que 1", "null", "'todo' o 'nada'"} {
+		nota := fmt.Sprintf("n%d", i)
+		entrada := strings.NewReplacer(`"nota":"acuse"`, `"nota":"`+nota+`"`, `El aviso exige acuse \"firmado\"`, decision, `"entrega"`, `"regla-`+nota+`"`, "avisos", nota, "Aviso a recepción", "Tema"+nota).Replace(notaValida)
+		if out, code := brain(entrada, "anotar"); code != 0 {
+			t.Fatal(decision, out)
+		}
+		if out, code := brain("sí\n", "adoptar", nota); code != 0 {
+			t.Fatal(decision, out)
+		}
+		if out, _ := brain("", "buscar", "tema"+nota); !strings.Contains(out, "notes/"+nota+".md") || !strings.Contains(out, decision+". Motivo") || strings.Contains(out, "Solo lectura") {
+			t.Errorf("%q se adoptó y no se recupera: %s", decision, out)
+		}
+	}
+	// Tampoco llega a la terminal del responsable lo que alguien metió a mano en el archivo.
+	if out, code := brain(notaValida, "anotar"); code != 0 {
+		t.Fatal(out)
+	}
+	path := filepath.Join(dir, "notes", "acuse.md")
+	raw, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, append(raw, "\x1b[2J"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"adoptar", "acuse"}, {"ver", "acuse"}} {
+		if out, code := brain("sí\n", args...); code == 0 || strings.Contains(out, "\x1b") {
+			t.Errorf("%v: %q", args, out)
+		}
+	}
+}
+
+// Defecto 3b-4: un worktree enlazado también es el repositorio.
+func TestBrainFueraDeCualquierWorktree(t *testing.T) {
+	brain := entornoBrain(t)
+	t.Chdir(t.TempDir())
+	otro := filepath.Join(t.TempDir(), "enlazado")
+	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "base"}, {"worktree", "add", "-q", "--detach", otro}} {
+		if b, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatal(err, string(b))
+		}
+	}
+	for _, destino := range []string{filepath.Join(otro, "brain"), filepath.Join(otro, "sub", "dir", "brain"), filepath.Join("sub", "brain")} {
+		if out, code := brain("", "crear", "demo", destino); code == 0 {
+			t.Errorf("creó las notas en %s: %s", destino, out)
+		}
+	}
+	for _, dir := range []string{".", otro} {
+		if b, err := exec.Command("git", "-C", dir, "status", "--porcelain").CombinedOutput(); err != nil || len(b) != 0 {
+			t.Errorf("dejó restos: %s %v", b, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "sub")); err == nil {
+			t.Error("dejó carpetas en", dir)
+		}
+	}
+	if out, code := brain("", "crear", "demo", filepath.Join(t.TempDir(), "nueva", "brain")); code != 0 {
+		t.Fatal(out)
+	}
+}
+
+// Defecto 3b-5: dos reglas vigentes para lo mismo dejarían al proyecto sin ninguna.
+func TestBrainNoAdoptaDosVecesLaMismaObligacion(t *testing.T) {
+	brain := entornoBrain(t)
+	repoConBrain(t, "demo")
+	for _, nota := range []string{"una", "dos"} {
+		if out, code := brain(strings.Replace(notaValida, `"nota":"acuse"`, `"nota":"`+nota+`"`, 1), "anotar"); code != 0 {
+			t.Fatal(out)
+		}
+	}
+	if out, code := brain("sí\n", "adoptar", "una"); code != 0 {
+		t.Fatal(out)
+	}
+	if out, code := brain("sí\n", "adoptar", "dos"); code == 0 || !strings.Contains(out, "--reemplaza una") {
+		t.Fatal(out)
+	}
+	if out, _ := brain("", "buscar", "aviso a recepción"); !strings.Contains(out, "notes/una.md") {
+		t.Fatal(out)
+	}
+	if out, code := brain("sí\n", "adoptar", "dos", "--reemplaza", "una"); code != 0 {
+		t.Fatal(out)
+	}
+}
+
+// Defecto 3b-6: una nota ilegible se nombra y no bloquea las demás.
+func TestBrainNotaIlegibleSeNombra(t *testing.T) {
+	brain := entornoBrain(t)
+	dir := repoConBrain(t, "demo")
+	if out, code := brain(notaValida, "anotar"); code != 0 {
+		t.Fatal(out)
+	}
+	if out, code := brain("sí\n", "adoptar", "acuse"); code != 0 {
+		t.Fatal(out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes", "cortada.md"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"buscar", "aviso a recepción"}, {"ver"}} {
+		out, code := brain("", args...)
+		if code != 0 || !strings.Contains(out, "cortada") || !strings.Contains(out, "acuse") || strings.Contains(out, "Solo lectura") {
+			t.Errorf("%v: %s", args, out)
+		}
 	}
 }

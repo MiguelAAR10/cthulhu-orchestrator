@@ -46,6 +46,7 @@ type brainSelection struct {
 	Digest, Blocked string
 	project         string
 	owners          int
+	ilegibles       []string
 }
 
 // Only the reviewed, single-line context field is shareable. Never return the note body.
@@ -70,6 +71,9 @@ func (s brainSelection) Render() string {
 			b.WriteString(" · solo referencia")
 		}
 		b.WriteByte('\n')
+	}
+	if len(s.ilegibles) > 0 {
+		fmt.Fprintf(&b, "Aviso · notas ilegibles, no se tuvieron en cuenta: %s\n", strings.Join(s.ilegibles, ", "))
 	}
 	if s.Blocked != "" {
 		fmt.Fprintf(&b, "Solo lectura · %s. Revisa las fuentes antes de actuar.\n", s.Blocked)
@@ -128,7 +132,7 @@ func selectBrain(dir, project string, matches func(map[string]string) bool) (bra
 			path := "notes/" + entry.Name()
 			m := brainHeader(root, path)
 			if m == nil {
-				sel.Blocked = "ficha de Brain ilegible o ambigua"
+				sel.ilegibles = append(sel.ilegibles, slug) // se avisa, sin frenar a las demás
 				continue
 			}
 			if m["id"] != project+"-"+slug || (m["status"] != "adopted" && m["status"] != "adopt") {
@@ -173,6 +177,7 @@ func selectBrain(dir, project string, matches func(map[string]string) bool) (bra
 			sel.Blocked = "1 decisión vigente fuera de la selección"
 		}
 	}
+	slices.Sort(sel.ilegibles)
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\n", project)
 	for i := range sel.Cards {
@@ -329,8 +334,13 @@ func parseBrainHeader(f io.Reader) map[string]string {
 		if _, dup := m[key]; dup {
 			return nil
 		}
-		v := strings.TrimSpace(strings.Trim(strings.TrimSpace(value), `"'`))
-		if key == "context" && strings.HasPrefix(v, "|") || key == "context" && strings.HasPrefix(v, ">") || strings.EqualFold(v, "null") || v == "~" {
+		// Entre comillas, un «>» o un «|» inicial es texto, no un bloque YAML.
+		value = strings.TrimSpace(value)
+		v := strings.TrimSpace(strings.Trim(value, `"'`))
+		if n := len(value); n > 1 && value[0] == '"' && value[n-1] == '"' { // solo las de fuera
+			v = strings.TrimSpace(value[1 : n-1])
+		}
+		if key == "context" && (strings.HasPrefix(value, "|") || strings.HasPrefix(value, ">")) || strings.EqualFold(v, "null") || v == "~" {
 			v = ""
 		}
 		m[key] = v

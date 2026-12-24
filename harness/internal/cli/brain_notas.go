@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -123,15 +125,21 @@ func crearBrain(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Se mira la primera carpeta que ya existe, antes de crear nada.
+	real := filepath.Dir(dir)
+	for _, err := os.Stat(real); err != nil && real != filepath.Dir(real); _, err = os.Stat(real) {
+		real = filepath.Dir(real)
+	}
+	if real, err = filepath.EvalSymlinks(real); err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(filepath.Dir(common), real)
+	dentro := err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+	if suyo, err := app.GitDirDe(real); dentro || err == nil && suyo == common { // también un worktree enlazado
+		return errors.New("el Brain va fuera del repositorio, para no publicar sus notas")
+	}
 	if err = os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return err
-	}
-	real, err := filepath.EvalSymlinks(filepath.Dir(dir))
-	if err != nil {
-		return err
-	}
-	if rel, err := filepath.Rel(filepath.Dir(common), real); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
-		return errors.New("el Brain va fuera del repositorio, para no publicar sus notas")
 	}
 	// Mkdir falla si ya existe: nunca se mezcla con las notas de otro proyecto.
 	if err = os.Mkdir(dir, 0o700); err != nil {
@@ -190,6 +198,10 @@ func (b brainAbierto) leer(nota string) ([]byte, error) {
 	if m := parseBrainHeader(bytes.NewReader(raw)); m == nil || m["id"] != b.project+"-"+nota {
 		return nil, fmt.Errorf("la nota %s es ilegible o de otro proyecto", nota)
 	}
+	// Puede haberse editado a mano, y esto se enseña en la terminal del responsable.
+	if strings.ContainsFunc(string(raw), func(r rune) bool { return raro(r) && r != '\n' && r != '\t' }) {
+		return nil, fmt.Errorf("la nota %s contiene caracteres de control", nota)
+	}
 	return raw, nil
 }
 
@@ -214,43 +226,72 @@ func (b brainAbierto) anotar(in io.Reader, out io.Writer) error {
 		return fmt.Errorf("no se guardó %s: %w", n.Nota, err)
 	}
 	_, err = f.Write(texto)
-	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+	err = errors.Join(err, f.Sync(), f.Close())
+	if guardada, e := b.leer(n.Nota); err == nil && (e != nil || !bytes.Equal(guardada, texto)) {
+		err = errors.Join(errors.New("lo guardado no se vuelve a leer igual"), e)
+	}
+	if err != nil {
 		return errors.Join(err, b.root.Remove("notes/"+n.Nota+".md"))
 	}
 	fmt.Fprintf(out, "Propuesta guardada: %s. No cuenta como decisión hasta que el responsable ejecute en su terminal: %s brain adoptar %s\n", n.Nota, identidad.Comando(), n.Nota)
 	return nil
 }
 
-func (n notaBrain) texto(project, hoy string) ([]byte, error) {
-	if !brainSlug.MatchString(n.Nota) || len(n.Nota) > 80 {
-		return nil, errors.New("nota: usa un nombre en minúsculas, números y guiones")
-	}
-	contexto := strings.TrimSuffix(strings.TrimSpace(n.Decision), ".") + ". Motivo: " + strings.TrimSpace(n.Motivo)
-	for _, c := range [][2]string{{"titulo", n.Titulo}, {"decision", n.Decision}, {"motivo", n.Motivo}, {"fuente", n.Fuente}, {"decision y motivo", contexto}} {
-		if strings.TrimSpace(c[1]) == "" || len(c[1]) > 1024 || strings.ContainsFunc(c[1], func(r rune) bool { return unicode.IsControl(r) || r == '\\' || r == '\u2028' || r == '\u2029' }) {
-			return nil, fmt.Errorf("%s: escribe una sola línea, sin barras invertidas y de hasta 1024 bytes", c[0])
+// raro dice si un carácter puede romper la línea, mover la terminal o cambiar el orden de lectura.
+func raro(r rune) bool {
+	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || unicode.Is(unicode.Bidi_Control, r)
+}
+
+// validar es la única entrada de una nota: cada campo pasa por aquí.
+func (n notaBrain) validar(hoy string) error {
+	for _, c := range [][2]string{{"titulo", n.Titulo}, {"decision", n.Decision}, {"motivo", n.Motivo}, {"fuente", n.Fuente}, {"decision y motivo", n.contexto()}} {
+		if strings.TrimSpace(c[1]) == "" || len(c[1]) > 1024 || strings.ContainsFunc(c[1], func(r rune) bool { return raro(r) || r == '\\' }) {
+			return fmt.Errorf("%s: escribe una sola línea, sin barras invertidas y de hasta 1024 bytes", c[0])
 		}
+	}
+	if !brainSlug.MatchString(n.Nota) || len(n.Nota) > 80 {
+		return errors.New("nota: usa un nombre en minúsculas, números y guiones")
+	}
+	if n.Obligacion != "" && (!brainSlug.MatchString(n.Obligacion) || len(n.Obligacion) > 64) {
+		return errors.New("obligacion: usa un nombre en minúsculas, números y guiones")
+	}
+	if len(n.Etiquetas) == 0 {
+		return errors.New("faltan etiquetas")
 	}
 	for _, e := range n.Etiquetas {
 		if !brainSlug.MatchString(e) {
-			return nil, fmt.Errorf("etiqueta inválida %q", e)
+			return fmt.Errorf("etiqueta inválida %q", e)
 		}
 	}
-	if n.Obligacion != "" && (!brainSlug.MatchString(n.Obligacion) || len(n.Obligacion) > 64) {
-		return nil, errors.New("obligacion: usa un nombre en minúsculas, números y guiones")
+	if _, err := time.Parse(time.DateOnly, n.Vence); err != nil || n.Vence <= hoy {
+		return errors.New("vigente_hasta: usa una fecha futura AAAA-MM-DD")
 	}
-	v := func(s string) string { return `"` + strings.ReplaceAll(strings.TrimSpace(s), `"`, "'") + `"` }
+	return nil
+}
+
+func (n notaBrain) contexto() string {
+	return strings.TrimSuffix(strings.TrimSpace(n.Decision), ".") + ". Motivo: " + strings.TrimSpace(n.Motivo)
+}
+
+func (n notaBrain) texto(project, hoy string) ([]byte, error) {
+	if err := n.validar(hoy); err != nil {
+		return nil, err
+	}
+	leido := func(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), `"`, "'") }
+	v := func(s string) string { return `"` + leido(s) + `"` }
 	var s strings.Builder
 	fmt.Fprintf(&s, "---\nid: %s-%s\ntype: decision\ntitle: %s\nstatus: proposed\ncaptured: %s\nsource: %s\nevidence_level: relayed\nverified: null\nstale_after: %s\ntags: [%s]\n",
 		project, n.Nota, v(n.Titulo), hoy, v(n.Fuente), n.Vence, strings.Join(n.Etiquetas, ", "))
 	if n.Obligacion != "" {
 		fmt.Fprintf(&s, "obligation: %s\n", n.Obligacion)
 	}
-	fmt.Fprintf(&s, "context: %s\n---\n\n# %s\n\n**Decisión.** %s\n\n**Motivo.** %s\n", v(contexto), n.Titulo, n.Decision, n.Motivo)
+	fmt.Fprintf(&s, "context: %s\n---\n\n# %s\n\n**Decisión.** %s\n\n**Motivo.** %s\n", v(n.contexto()), n.Titulo, n.Decision, n.Motivo)
 	raw := []byte(s.String())
-	// El propio lector dice si, una vez adoptada, la aceptaría.
-	if adoptada, err := conEstado(raw, "adopted", hoy); err != nil || !currentCard(parseBrainHeader(bytes.NewReader(adoptada)), "", hoy) {
-		return nil, errors.New("faltan etiquetas o vigente_hasta no es una fecha futura AAAA-MM-DD")
+	// Se da por buena solo si, una vez adoptada, el lector la acepta y devuelve lo mismo.
+	adoptada, err := conEstado(raw, "adopted", hoy)
+	m := parseBrainHeader(bytes.NewReader(adoptada))
+	if err != nil || !currentCard(m, "", hoy) || m["title"] != leido(n.Titulo) || m["source"] != leido(n.Fuente) || m["context"] != leido(n.contexto()) {
+		return nil, errors.New("la nota no se volvería a leer igual, escríbela con otras palabras")
 	}
 	return raw, nil
 }
@@ -315,6 +356,9 @@ func (b brainAbierto) cambiar(nota, reemplaza, estado string, in io.Reader, out 
 	if err := preparar(nota, estado); err != nil {
 		return err
 	}
+	if err := b.choque(nota, reemplaza, estado, hoy); err != nil {
+		return err
+	}
 	fmt.Fprint(out, "👉 Escribe «sí» para confirmar: ")
 	linea, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil || !strings.EqualFold(strings.TrimSpace(linea), "sí") {
@@ -330,6 +374,9 @@ func (b brainAbierto) cambiar(nota, reemplaza, estado string, in io.Reader, out 
 			return fmt.Errorf("la nota %s cambió mientras respondías, no se guardó nada", c.nota)
 		}
 	}
+	if err := b.choque(nota, reemplaza, estado, hoy); err != nil {
+		return err
+	}
 	for _, c := range cambios {
 		if err := orqdir.WriteAtomic(filepath.Join(b.dir, "notes", c.nota+".md"), c.luego); err != nil {
 			return err
@@ -339,26 +386,65 @@ func (b brainAbierto) cambiar(nota, reemplaza, estado string, in io.Reader, out 
 	return nil
 }
 
-func (b brainAbierto) listar(out io.Writer) error {
-	f, err := b.root.Open("notes")
+// choque impide dos reglas vigentes para la misma obligación: el lector no presentaría ninguna.
+func (b brainAbierto) choque(nota, reemplaza, estado, hoy string) error {
+	raw, err := b.leer(nota)
 	if err != nil {
 		return err
 	}
+	regla := parseBrainHeader(bytes.NewReader(raw))["obligation"]
+	if estado != "adopted" || regla == "" {
+		return nil
+	}
+	notas, _, err := b.notas()
+	if err != nil {
+		return err
+	}
+	for otra, m := range notas {
+		if otra != nota && otra != reemplaza && m["obligation"] == regla && (m["status"] == "adopted" || m["status"] == "adopt") && m["stale_after"] > hoy {
+			return fmt.Errorf("%s ya es la decisión vigente sobre %s. Para cambiarla: %s brain adoptar %s --reemplaza %s", otra, regla, identidad.Comando(), nota, otra)
+		}
+	}
+	return nil
+}
+
+// notas da la cabecera de cada nota, y los nombres de las que no se pueden leer.
+func (b brainAbierto) notas() (map[string]map[string]string, []string, error) {
+	f, err := b.root.Open("notes")
+	if err != nil {
+		return nil, nil, err
+	}
 	defer f.Close()
 	nombres, err := f.Readdirnames(-1)
+	if err != nil {
+		return nil, nil, err
+	}
+	notas, malas := map[string]map[string]string{}, []string{}
+	for _, nombre := range nombres {
+		nota, md := strings.CutSuffix(nombre, ".md")
+		if !md {
+			continue
+		}
+		if raw, err := b.leer(nota); err == nil {
+			notas[nota] = parseBrainHeader(bytes.NewReader(raw))
+		} else {
+			malas = append(malas, nota)
+		}
+	}
+	slices.Sort(malas)
+	return notas, malas, nil
+}
+
+func (b brainAbierto) listar(out io.Writer) error {
+	notas, malas, err := b.notas()
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "Brain %s · %s\n", b.project, b.dir)
 	hoy := time.Now().Format(time.DateOnly)
 	for _, estado := range []string{"proposed", "adopted", "superseded"} {
-		for _, nombre := range nombres {
-			nota, md := strings.CutSuffix(nombre, ".md")
-			raw, err := b.leer(nota)
-			if !md || err != nil {
-				continue
-			}
-			m := parseBrainHeader(bytes.NewReader(raw))
+		for _, nota := range slices.Sorted(maps.Keys(notas)) {
+			m := notas[nota]
 			if m["status"] != estado {
 				continue
 			}
@@ -368,6 +454,9 @@ func (b brainAbierto) listar(out io.Writer) error {
 			}
 			fmt.Fprintf(out, "%s · %s · %s · %s\n", estado, nota, m["title"], vence)
 		}
+	}
+	for _, nota := range malas {
+		fmt.Fprintf(out, "ilegible · %q · revisa el archivo\n", nota)
 	}
 	return nil
 }
