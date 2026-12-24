@@ -41,6 +41,9 @@ func version() string {
 
 // uso is the usage text; under orq2 its header names orq2 and VersionOrq2.
 func uso() string {
+	if identidad.Comando() == identidad.Cthulhu {
+		return UsoCthulhu
+	}
 	if identidad.EsOrq2() {
 		u := strings.Replace(usage, "orq "+Version+" ·", "orq2 "+VersionOrq2+" ·", 1)
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)

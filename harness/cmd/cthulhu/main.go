@@ -1,4 +1,5 @@
-// cthulhu opens Mission Control, the Founder's read-only terminal app for Cthulhu.
+// cthulhu is the Owner's single entry. Alone, or with only flags, it opens Mission Control, the
+// read-only terminal app. With a command it runs the same engine as orq2.
 package main
 
 import (
@@ -14,6 +15,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"orq/internal/cli"
 	"orq/internal/missioncontrol"
 	"orq/internal/orqdir"
 	"orq/internal/panel"
@@ -150,6 +152,13 @@ func printVersion(stdout io.Writer) {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		if args[0] == "ayuda" || args[0] == "help" {
+			fmt.Fprint(stdout, cli.UsoCthulhu)
+			return 0
+		}
+		return cli.Run(args, os.Stdin, stdout, stderr)
+	}
 	fs := flag.NewFlagSet("cthulhu", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	rootFlag := fs.String("root", "", "project checkout root (defaults to current repository or directory)")

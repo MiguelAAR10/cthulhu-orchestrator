@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"orq/internal/diario"
+	"orq/internal/identidad"
 	"orq/internal/orqdir"
 	"orq/internal/sysinfo"
 )
@@ -241,7 +242,7 @@ func (s Encargos) Ver(id string) (EstadoEncargo, error) {
 			if actual, err := s.leer(id); err != nil || !actual.ultimo.Equal(e.ultimo) || actual.Resultado != e.Resultado {
 				return actual, err
 			}
-			e.Resultado, e.Motivo = "bloqueado", "el ejecutor se detuvo en "+e.Etapa+". Usa orq2 encargo continuar "+e.ID
+			e.Resultado, e.Motivo = "bloqueado", "el ejecutor se detuvo en "+e.Etapa+". Usa "+identidad.Comando()+" encargo continuar "+e.ID
 		}
 	}
 	return e, nil
@@ -369,7 +370,7 @@ func (e EstadoEncargo) sinProcesos(runs []recordedRun) error {
 			continue
 		}
 		if sysinfo.Vivo(r.agent()) {
-			return fmt.Errorf("sigue vivo el proceso %d de una ejecución anterior (%s). Espera a que termine o usa orq2 run cancel %s", r.agent().PID, r.start.Op, r.start.Op)
+			return fmt.Errorf("sigue vivo el proceso %d de una ejecución anterior (%s). Espera a que termine o usa %s run cancel %s", r.agent().PID, r.start.Op, identidad.Comando(), r.start.Op)
 		}
 		more, err := runHolders(ps, dataString(r.start, "worktree"), r.scope())
 		if err != nil {

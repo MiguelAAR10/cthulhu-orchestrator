@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"orq/internal/app"
+	"orq/internal/identidad"
 )
 
 const usoEncargo = `  orq2 encargo proponer ARCHIVO.json | aprobar ID | ver [ID] [--json] | esperar ID | continuar ID
@@ -21,7 +22,7 @@ func runEncargo(args []string, in io.Reader, out, errs io.Writer) int {
 		err = encargo(s, args, in, out)
 	}
 	if err != nil {
-		fmt.Fprintln(errs, "orq2 encargo:", err)
+		fmt.Fprintln(errs, identidad.Comando()+" encargo:", err)
 		return 1
 	}
 	return 0
@@ -76,12 +77,12 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "Aprobado. Sigue el avance con orq2 encargo ver", id)
+		fmt.Fprintln(out, "Aprobado. Sigue el avance con "+identidad.Comando()+" encargo ver", id)
 	case "continuar":
 		if err := s.Continuar(id); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "Retomado. Sigue el avance con orq2 encargo ver", id)
+		fmt.Fprintln(out, "Retomado. Sigue el avance con "+identidad.Comando()+" encargo ver", id)
 	case "ejecutar": // interno: lo llama la unidad de systemd
 		return s.Ejecutar(id)
 	case "ver", "esperar":

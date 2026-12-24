@@ -17,6 +17,8 @@ import (
 const (
 	Orq  = "orq"
 	Orq2 = "orq2"
+	// Cthulhu is the entry the Owner types: same engine, config and state as orq2.
+	Cthulhu = "cthulhu"
 )
 
 // Nombre is orq2 when ORQ_NOMBRE=orq2 or the running executable is called orq2; orq otherwise.
@@ -28,13 +30,26 @@ func Nombre() string {
 		}
 		return Orq
 	}
-	if len(os.Args) > 0 && filepath.Base(os.Args[0]) == Orq2 {
-		return Orq2
-	}
-	if e, err := os.Executable(); err == nil && filepath.Base(e) == Orq2 {
+	if llamadoComo(Orq2) || llamadoComo(Cthulhu) {
 		return Orq2
 	}
 	return Orq
+}
+
+func llamadoComo(nombre string) bool {
+	if len(os.Args) > 0 && filepath.Base(os.Args[0]) == nombre {
+		return true
+	}
+	e, err := os.Executable()
+	return err == nil && filepath.Base(e) == nombre
+}
+
+// Comando is the name a person should type to reach this same binary.
+func Comando() string {
+	if llamadoComo(Cthulhu) {
+		return Cthulhu
+	}
+	return Nombre()
 }
 
 // EsOrq2 says whether this binary is the side-by-side v2.

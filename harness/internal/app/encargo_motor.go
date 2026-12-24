@@ -18,6 +18,7 @@ import (
 	"orq/internal/config"
 	"orq/internal/diario"
 	"orq/internal/gitx"
+	"orq/internal/identidad"
 )
 
 // Ejecutar es el motor. Lo llama la unidad de systemd que lanzan Aprobar y Continuar.
@@ -422,7 +423,7 @@ func (e EstadoEncargo) informe() []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s · %s\n\n", e.Propuesta.Titulo, e.Resultado)
 	if e.Motivo != "" {
-		seguir := "Resuelve el motivo y ejecuta `orq2 encargo continuar " + e.ID + "`."
+		seguir := "Resuelve el motivo y ejecuta `" + identidad.Comando() + " encargo continuar " + e.ID + "`."
 		if e.definitivo {
 			seguir = "Revisa el trabajo conservado y propón otro encargo."
 		}
