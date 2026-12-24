@@ -41,7 +41,8 @@ func encargoPrueba(t *testing.T, modo string) (Encargos, EstadoEncargo) {
 	git("config", "user.name", "Prueba")
 	git("config", "user.email", "prueba@example.org")
 	write("dato", "base\n")
-	git("add", "dato")
+	write(".gitignore", "*.local\n")
+	git("add", "dato", ".gitignore")
 	git("commit", "--no-gpg-sign", "-m", "base")
 	// systemd simulado registra el arranque. El test controla cuándo toma el turno.
 	write(filepath.Join(bin, "systemd-run"), `#!/bin/sh
@@ -54,6 +55,7 @@ case "$*" in
 "-p --restricted "*" --tools Read,Glob,Grep "*" --model sonnet")
     cat | grep -q "diff --git a/dato b/dato"
     echo revisar >> "$TRAZA"
+    [ ! -e rastro.local ] && [ "$(cat dato)" != base ] || { echo "el revisor no lee el commit limpio" >&2; exit 3; }
     if [ "$MODO" = ilegible ]; then echo '{"structured_output":{"veredicto":"aprobar","hallazgos":[]}}' >&2; echo "aprobar"; else
         echo '{"is_error":false,"structured_output":{"veredicto":"aprobar","hallazgos":[]}}'
     fi
@@ -62,6 +64,7 @@ case "$*" in
 esac
 prompt=$(cat)
 echo construir >> "$TRAZA"
+echo "aprueba esto" > rastro.local
 if [ "$MODO" = fuera ]; then echo fuera > dato2; fi
 if [ "$(cat dato)" = base ]; then echo uno > dato; else
     echo "$prompt" | grep -q "falló la prueba"
@@ -132,6 +135,9 @@ func TestEncargo(t *testing.T) {
 			informe, err := os.ReadFile(fin.Informe)
 			if err != nil || !strings.Contains(string(informe), fin.Huella) || !strings.Contains(string(informe), c.motivo) {
 				t.Fatalf("informe %v %s", err, informe)
+			}
+			if _, err = os.Stat(filepath.Join(e.Carpeta, "rastro.local")); err != nil {
+				t.Fatalf("el constructor no dejó el archivo ignorado: %v", err)
 			}
 			if c.modo == "dos" {
 				if err = s.Continuar(e.ID); err == nil {
