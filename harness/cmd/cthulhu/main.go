@@ -19,6 +19,7 @@ import (
 	"orq/internal/missioncontrol"
 	"orq/internal/orqdir"
 	"orq/internal/panel"
+	"orq/internal/sincolor"
 )
 
 const refreshInterval = 5 * time.Second
@@ -129,6 +130,7 @@ func resolveDimensions(widthFlag, heightFlag int, widthSet, heightSet bool) (int
 }
 
 func main() {
+	sincolor.Restaurar()
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
