@@ -23,6 +23,7 @@ import (
 type RunSpec struct {
 	Resolve                                       ResolveContext
 	drive                                         *driveGuard
+	encargo                                       *ordenEncargo
 	Heavy                                         string
 	Critical                                      bool
 	Ticket, Role, Provider, Branch, Worktree, Log string
@@ -45,6 +46,9 @@ type runStore struct {
 func refused(guard, why string) error {
 	return fmt.Errorf("refused %s: %s", guard, why)
 }
+
+// sinCupo marks a refusal that waiting can resolve, unlike a rejected command or checkout.
+type sinCupo struct{ error }
 
 func openRunStore() (runStore, error) {
 	root, err := orqdir.Root()
@@ -87,7 +91,7 @@ func (s runStore) prepare(ctx context.Context, spec RunSpec) (RunSpec, error) {
 		return spec, refused("worktree", "HEAD must name a branch")
 	}
 	spec.Worktree, spec.Branch = wt, branch
-	if spec.Role == "build" || spec.drive != nil {
+	if spec.Role == "build" || spec.drive != nil || spec.encargo != nil {
 		spec.gitDir, err = runGitDir(ctx, wt)
 		if err != nil {
 			return spec, refused("worktree", err.Error())
@@ -111,19 +115,24 @@ func runGitDir(ctx context.Context, worktree string) (string, error) {
 
 // RunAgent admits and supervises one headless command.
 func RunAgent(spec RunSpec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
-	signals := make(chan os.Signal, 2)
-	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
-	defer signal.Stop(signals)
-
 	s, err := openRunStore()
 	if err != nil {
 		return 1, err
 	}
+	return s.runAgent(context.Background(), spec, stdin, stdout, stderr)
+}
+
+func (s runStore) runAgent(ctx context.Context, spec RunSpec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(signals)
+
+	var err error
 	s.limits, err = limits.Load(limits.DefaultPath())
 	if err != nil {
 		return 1, refused("capacity", err.Error())
 	}
-	spec, err = s.prepare(context.Background(), spec)
+	spec, err = s.prepare(ctx, spec)
 	if err != nil {
 		return 1, err
 	}
@@ -132,11 +141,14 @@ func RunAgent(spec RunSpec, stdin io.Reader, stdout, stderr io.Writer) (int, err
 	}
 
 	s.signals = signals
-	a, err := s.admit(context.Background(), spec, stdin)
+	a, err := s.admit(ctx, spec, stdin)
 	if err != nil {
 		return 1, err
 	}
 	defer a.close()
+	if spec.encargo != nil {
+		defer spec.encargo.arrancar(signals)()
+	}
 	fmt.Fprintf(stdout, "run %s pid %d\n", a.start.Op, a.agent.PID)
 	if a.start.Datos["log_ephemeral"] == true {
 		fmt.Fprintf(stderr, "warning: temporary log %s may be removed\n", spec.Log)

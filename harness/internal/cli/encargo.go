@@ -1,0 +1,121 @@
+package cli
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"orq/internal/app"
+)
+
+const usoEncargo = `  orq2 encargo proponer ARCHIVO.json | aprobar ID | ver [ID] [--json] | esperar ID | continuar ID
+`
+
+func runEncargo(args []string, in io.Reader, out, errs io.Writer) int {
+	s, err := app.AbrirEncargos()
+	if err == nil {
+		err = encargo(s, args, in, out)
+	}
+	if err != nil {
+		fmt.Fprintln(errs, "orq2 encargo:", err)
+		return 1
+	}
+	return 0
+}
+
+func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
+	uso := errors.New(strings.TrimSpace(usoEncargo))
+	if len(args) == 0 {
+		return uso
+	}
+	cmd, args := args[0], args[1:]
+	formatoJSON := cmd == "ver" && len(args) > 0 && args[len(args)-1] == "--json"
+	if formatoJSON {
+		args = args[:len(args)-1]
+	}
+	if cmd == "ver" && len(args) == 0 {
+		lista, err := s.Listar()
+		if err != nil {
+			return err
+		}
+		if formatoJSON {
+			return json.NewEncoder(out).Encode(lista)
+		}
+		for _, e := range lista {
+			mostrarEncargo(out, e)
+		}
+		return nil
+	}
+	if len(args) != 1 {
+		return uso
+	}
+	id := args[0]
+	switch cmd {
+	case "proponer":
+		e, err := s.Proponer(id)
+		if err != nil {
+			return err
+		}
+		fmt.Fprint(out, e.Tarjeta())
+	case "aprobar":
+		if err := soloOwner(in); err != nil {
+			return err
+		}
+		err := s.Aprobar(id, func(e app.EstadoEncargo) error {
+			fmt.Fprint(out, e.Tarjeta(), "👉 Escribe «sí» para aprobar y ejecutar: ")
+			linea, err := bufio.NewReader(in).ReadString('\n')
+			if err != nil || !strings.EqualFold(strings.TrimSpace(linea), "sí") {
+				return errors.New("sin aprobación")
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "Aprobado. Sigue el avance con orq2 encargo ver", id)
+	case "continuar":
+		if err := s.Continuar(id); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "Retomado. Sigue el avance con orq2 encargo ver", id)
+	case "ejecutar": // interno: lo llama la unidad de systemd
+		return s.Ejecutar(id)
+	case "ver", "esperar":
+		for {
+			e, err := s.Ver(id)
+			if err != nil {
+				return err
+			}
+			if formatoJSON {
+				return json.NewEncoder(out).Encode(e)
+			}
+			if cmd != "esperar" || e.Resultado == "entregado" || e.Resultado == "bloqueado" {
+				mostrarEncargo(out, e)
+				if cmd == "esperar" && e.Resultado == "bloqueado" {
+					return errors.New("encargo bloqueado")
+				}
+				return nil
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+	default:
+		return uso
+	}
+	return nil
+}
+
+func mostrarEncargo(out io.Writer, e app.EstadoEncargo) {
+	fmt.Fprintf(out, "%s · %s · %s · %s\n", e.ID, e.Propuesta.Titulo, e.Etapa, e.Resultado)
+	for _, l := range [][2]string{{"Motivo", e.Motivo}, {"Rama", e.Rama}, {"Commit", e.Commit}, {"Carpeta", e.Carpeta}, {"Log", e.Log}} {
+		if l[1] != "" {
+			fmt.Fprintf(out, "%s: %s\n", l[0], l[1])
+		}
+	}
+	if e.HuellaInforme != "" {
+		fmt.Fprintln(out, "Informe:", e.Informe)
+	}
+}

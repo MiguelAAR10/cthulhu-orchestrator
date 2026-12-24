@@ -214,6 +214,8 @@ type Config struct {
 	Alertas  Alertas            `json:"alertas"`
 	// Modelos is the catalog of subscriptions and models with a role suggestion (orq2 only; see Modelos).
 	Modelos Modelos `json:"modelos"`
+	// Encargo configures the agents and time limits of `orq2 encargo` (orq2 only).
+	Encargo Encargo `json:"encargo"`
 	// Owner is who may approve a ticket (orq2 only).
 	Owner string `json:"owner,omitempty"`
 	// Idioma is the Owner's language, es or en: what /cthulhu writes into a new ticket (orq2 only).
@@ -265,6 +267,7 @@ func Defecto() Config {
 		Recursos: Recursos{RAMPorAgenteGB: 1.5, ReservaRAMGB: 2, CPUPorAgente: 1, ReservaCPUs: 1, CargaMax: 1.5},
 		Alertas:  Alertas{SinProgresoMin: 30},
 		Modelos:  modelosDefecto(),
+		Encargo:  encargoDefecto(),
 		Owner:    OwnerDefecto,
 		Idioma:   IdiomaDefecto,
 	}
@@ -739,6 +742,7 @@ func (c Config) Lineas() []Linea {
 	if !identidad.EsOrq2() {
 		delete(m, "owner") // orq2 only: config ver under orq stays as in 1.0.0
 		delete(m, "idioma")
+		delete(m, "encargo")
 	}
 	var out []Linea
 	var andar func(m map[string]any, prefijo string)

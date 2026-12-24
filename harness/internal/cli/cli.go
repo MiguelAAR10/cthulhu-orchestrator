@@ -46,7 +46,7 @@ func uso() string {
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
 		u = strings.Replace(u, "  orq contexto ", "  orq2 contexto --route meeting|learning|research|fix|feature  guía por riesgo y Brain opcional\n  orq contexto ", 1)
 		u = strings.Replace(u, "  orq check ", "  orq2 check --business CASOS RESULTADOS [--record SHA REV] [--simulation]   compara acciones y evidencia por proyecto, emite JSON por ID\n  orq check ", 1)
-		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+"  orq version\n", 1)
+		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoEncargo+"  orq version\n", 1)
 	}
 	return usage
 }
@@ -212,6 +212,12 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 	case "producto":
 		if identidad.EsOrq2() {
 			return runProduct(args[1:], stdin, crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
+	case "encargo":
+		if identidad.EsOrq2() {
+			return runEncargo(args[1:], stdin, crudo, stderr)
 		}
 		fmt.Fprint(stderr, uso())
 		return 1
@@ -614,6 +620,8 @@ func permitidoAWorker(args []string) bool {
 		return en("", "ver") // confirmar/refutar would move project lessons over the injection threshold
 	case "halt":
 		return sub == ""
+	case "encargo":
+		return en("ver", "esperar")
 	case "slice":
 		return slices.Contains([]string{"", "estado", "recibo", "contrato"}, subcomando(args[1:]))
 	case "skills":

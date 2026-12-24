@@ -1,0 +1,228 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"orq/internal/config"
+	"orq/internal/diario"
+	"orq/internal/gitx"
+	"orq/internal/limits"
+	"orq/internal/orqdir"
+)
+
+type TarjetaEncargo struct {
+	Titulo        string   `json:"titulo"`
+	ParaQue       string   `json:"para_que"`
+	Instrucciones string   `json:"instrucciones"`
+	Toca          []string `json:"toca"`
+	NoToca        []string `json:"no_toca"`
+	Fin           string   `json:"termina_cuando"`
+	Comando       []string `json:"comando"`
+	Clase         string   `json:"clase"`
+	Revisor       string   `json:"revisor,omitempty"` // claude, salvo que se pida grok
+}
+
+type propuestaEncargo struct {
+	TarjetaEncargo
+	Base   string         `json:"base"`
+	Config config.Encargo `json:"config"`
+}
+
+func (p propuestaEncargo) Tarjeta() string {
+	noToca := strings.Join(p.NoToca, " · ")
+	if noToca == "" {
+		noToca = "nada fuera de lo anterior"
+	}
+	proveedor, revisor := p.revisor()
+	return fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n📦 Toca: %s\n🚫 No toca: %s\n✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\nConstruye claude %s · Revisa %s %s · Base %s\n",
+		p.Titulo, p.Instrucciones, p.ParaQue, strings.Join(p.Toca, " · "), noToca, p.Fin, p.Comando, p.Clase,
+		p.Config.Constructor.Modelo, proveedor, revisor.Modelo, p.Base)
+}
+
+func (p propuestaEncargo) revisor() (string, config.AgenteEncargo) {
+	if p.Revisor == "grok" {
+		return "grok", p.Config.Grok
+	}
+	return "claude", p.Config.Revisor
+}
+
+// Entrada y veredicto son objetos planos. No aceptar claves repetidas,
+// ni dos documentos seguidos, aunque el último diga «aprobar».
+func objetoEncargo(raw []byte, dest any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if !utf8.Valid(raw) || !json.Valid(raw) {
+		return errors.New("JSON inválido")
+	}
+	if t, _ := d.Token(); t != json.Delim('{') {
+		return errors.New("se esperaba un objeto JSON")
+	}
+	vistos := map[string]bool{}
+	for d.More() {
+		k, _ := d.Token()
+		name := k.(string)
+		if vistos[name] || name != strings.ToLower(name) {
+			return fmt.Errorf("clave repetida o inválida %q", name)
+		}
+		vistos[name] = true
+		var v json.RawMessage
+		if err := d.Decode(&v); err != nil {
+			return err
+		}
+	}
+	d = json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	return d.Decode(dest)
+}
+
+var idEncargo = regexp.MustCompile(`^[0-9a-f]{12}$`)
+var modeloEncargo = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$`)
+
+func (p propuestaEncargo) validar() error {
+	for _, v := range []string{p.Titulo, p.ParaQue, p.Instrucciones, p.Fin} {
+		if strings.TrimSpace(v) == "" || strings.IndexFunc(v, func(r rune) bool {
+			return r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r))
+		}) >= 0 {
+			return errors.New("completa titulo, para_que, instrucciones y termina_cuando sin caracteres de control")
+		}
+	}
+	if len(p.Toca) == 0 || p.NoToca == nil {
+		return errors.New("indica toca y no_toca como listas de rutas")
+	}
+	for _, v := range slices.Concat(p.Toca, p.NoToca) {
+		if !filepath.IsLocal(v) || filepath.Clean(v) != v || v == "." || strings.TrimSpace(v) != v || strings.IndexFunc(v, unicode.IsControl) >= 0 || strings.ContainsAny(v, "*?[]") || incluida(v, []string{".git", ".orq"}) {
+			return fmt.Errorf("ruta de alcance inválida %q", v)
+		}
+	}
+	if len(p.Comando) == 0 || strings.TrimSpace(p.Comando[0]) == "" || slices.ContainsFunc(p.Comando, func(a string) bool { return strings.ContainsRune(a, 0) }) || !slices.Contains([]string{"test", "build", "browser"}, p.Clase) {
+		return errors.New("se requiere comando (argv) y clase test, build o browser")
+	}
+	if !slices.Contains([]string{"", "claude", "grok"}, p.Revisor) {
+		return errors.New("revisor debe ser claude o grok")
+	}
+	c := p.Config
+	if !regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.slice$`).MatchString(c.Slice) {
+		return errors.New("encargo.slice inválido")
+	}
+	for _, t := range []int{c.ConstruirS, c.ComprobarS, c.RevisarS, c.EsperaS} {
+		if t <= 0 || t > 86400 {
+			return errors.New("plazo de encargo fuera de 1..86400 segundos")
+		}
+	}
+	// Solo opciones que no amplían los permisos ni sustituyen el prompt.
+	argsClaude := regexp.MustCompile(`^(--effort=(low|medium|high|xhigh|max)|--max-budget-usd=[0-9]+(\.[0-9]+)?)$`)
+	argsGrok := regexp.MustCompile(`^(--effort=(low|medium|high)|--max-turns=[1-9][0-9]*)$`)
+	for _, a := range []struct {
+		config.AgenteEncargo
+		permitidos *regexp.Regexp
+	}{{c.Constructor, argsClaude}, {c.Revisor, argsClaude}, {c.Grok, argsGrok}} {
+		if a.Modelo != "" && !modeloEncargo.MatchString(a.Modelo) {
+			return fmt.Errorf("modelo inválido %q", a.Modelo)
+		}
+		for _, arg := range a.Args {
+			if !a.permitidos.MatchString(arg) {
+				return fmt.Errorf("argumento de agente no permitido %q", arg)
+			}
+		}
+	}
+	return nil
+}
+
+func incluida(ruta string, lista []string) bool {
+	return slices.ContainsFunc(lista, func(v string) bool { return ruta == v || strings.HasPrefix(ruta, v+"/") })
+}
+
+type Encargos struct {
+	runStore
+	pausa time.Duration // entre dos intentos de conseguir turno
+}
+
+func AbrirEncargos() (Encargos, error) {
+	s, err := openRunStore()
+	if err != nil {
+		return Encargos{}, err
+	}
+	top, err := gitx.Principal(context.Background(), ".", "rev-parse", "--show-toplevel")
+	if err != nil || top != s.root {
+		return Encargos{}, errors.New("ejecuta encargo desde el checkout principal")
+	}
+	return Encargos{s, 15 * time.Second}, nil
+}
+
+// Sin límites ningún agente arranca. Mejor decirlo antes de pedir el sí.
+func limitesListos() error {
+	if _, err := limits.Load(limits.DefaultPath()); err != nil {
+		return fmt.Errorf("los límites de la máquina no están listos, crea %s con min_free_gb, state_max_age_hours y scratch (%w)", limits.DefaultPath(), err)
+	}
+	return nil
+}
+
+func (s Encargos) dir(id string) string { return filepath.Join(s.root, ".orq", "encargos", id) }
+
+func (s Encargos) Proponer(archivo string) (EstadoEncargo, error) {
+	var p propuestaEncargo
+	var e EstadoEncargo
+	if err := limitesListos(); err != nil {
+		return e, err
+	}
+	raw, err := os.ReadFile(archivo)
+	if err != nil {
+		return e, err
+	}
+	if err = objetoEncargo(raw, &p.TarjetaEncargo); err != nil {
+		return e, err
+	}
+	cfg, err := config.Cargar(s.root)
+	if err != nil {
+		return e, err
+	}
+	p.Config = cfg.Encargo
+	if err = p.validar(); err != nil {
+		return e, err
+	}
+	p.Base, err = gitx.Principal(context.Background(), s.root, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return e, err
+	}
+	if err = (Proyecto{Root: s.root}).Excluir(); err != nil {
+		return e, err
+	}
+	id := diario.NuevaOp()
+	dir := s.dir(id)
+	if err = os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
+		return e, err
+	}
+	if real, err := filepath.EvalSymlinks(filepath.Dir(dir)); err != nil || real != filepath.Dir(dir) {
+		return e, errors.New("directorio de encargos inseguro")
+	}
+	if err = os.Mkdir(dir, 0700); err != nil {
+		return e, err
+	}
+	raw, err = json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return e, err
+	}
+	if err = orqdir.WriteAtomic(filepath.Join(dir, "propuesta.json"), raw); err != nil {
+		return e, err
+	}
+	if err = diario.Anotar(diario.Ruta(dir), diario.Evento{Tipo: "encargo", Op: huellaEncargo(id, raw), Paso: "proponer"}); err != nil {
+		return e, err
+	}
+	return s.leer(id)
+}
+
+func huellaEncargo(id string, raw []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(append([]byte(id+"\n"), raw...)))
+}

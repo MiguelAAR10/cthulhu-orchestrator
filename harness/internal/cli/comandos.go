@@ -11,6 +11,7 @@ var comandos = map[string][]string{
 	"producto": nil,
 	"workflow": {"route", "business", "start", "brain", "studio", "next", "drive"},
 	"modelos":  nil,
+	"encargo":  {"proponer", "aprobar", "ver", "esperar", "continuar"}, // orq2 only
 	"ticket":   {"check", "canvas"},
 	"historia": {"abrir", "pausar", "reanudar"},
 	"config":   {"ver"},

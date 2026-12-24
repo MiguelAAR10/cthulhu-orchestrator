@@ -147,6 +147,10 @@ docs/         product, architecture, ADRs, deliveries, manual, history
 
 </div>
 
+### Un encargo de principio a fin
+
+Para un cambio acotado, `orq2 encargo proponer ARCHIVO.json` muestra la tarjeta y `orq2 encargo aprobar ID` la ejecuta en segundo plano tras tu «sí»: construye, comprueba, revisa, repara una vez si hace falta y deja `informe.md`. No hace push ni merge. Si la máquina está cargada, espera turno. Sigue el avance con `orq2 encargo ver ID` y, tras una caída o un fallo, usa `orq2 encargo continuar ID`. Modelos, plazos y slice están en la clave `encargo` de `config.json`.
+
 ### Ejecución local de un lote autorizado
 
 Desde el checkout principal, consulta `orq2 workflow next`. Entrega las órdenes de confianza por entrada estándar con `orq2 workflow drive < "$lote"`. Guarda el lote fuera del repositorio. Los comandos tienen los permisos de tu terminal. Revisa sus argumentos y evita incluir secretos, ya que el supervisor registra la orden. El ejemplo muestra la forma de una entrada.

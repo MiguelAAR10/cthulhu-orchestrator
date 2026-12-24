@@ -101,7 +101,11 @@ func (a *activeRun) startShell(target *exec.Cmd, stdin io.Reader, scope string) 
 	// if the supervisor dies before it finishes writing the admission records.
 	args := []string{"/bin/sh", "-c", `IFS= read -r start <&3 || exit 1; exec 3<&-; exec "$@"`, "orq-run"}
 	if scope != "" {
-		args = append([]string{"systemd-run", "--user", "--scope", "--quiet", "--unit", scope, "--"}, args...)
+		prefix := []string{"systemd-run", "--user", "--scope", "--quiet", "--unit", scope}
+		if o := a.spec.encargo; o != nil {
+			prefix = append(prefix, "--slice="+o.estado.Propuesta.Config.Slice)
+		}
+		args = append(append(prefix, "--"), args...)
 	}
 	if target.Env != nil && a.contextText == "" {
 		args = append(args, "/usr/bin/env", "-i")
@@ -131,6 +135,13 @@ func (a *activeRun) startShell(target *exec.Cmd, stdin io.Reader, scope string) 
 		cmd.Env = append(cmd.Env, "ORQ_BUSINESS_CONTEXT="+a.contextText)
 	}
 	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = a.spec.Worktree, stdin, a.log, a.log
+	if o := a.spec.encargo; o != nil {
+		cmd.Env = o.entorno(a.spec.Role)
+		if a.spec.Role == "review" {
+			cmd.Stdout = io.MultiWriter(o, a.log)
+			cmd.WaitDelay = runCleanupLimit
+		}
+	}
 	if d := a.spec.drive; d != nil && d.capture != nil {
 		cmd.Stdout = d.capture
 		cmd.WaitDelay = runCleanupLimit
@@ -258,7 +269,7 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 		end.Detalle = cleanupErr.Error()
 		code = max(code, 1)
 	}
-	if code == 75 && cleanupErr == nil && a.spec.Role == "build" {
+	if code == 75 && cleanupErr == nil && a.spec.Role == "build" && a.spec.encargo == nil {
 		if path, kind := runQuestion(a.spec.Worktree, a.contract, a.question); kind != "" {
 			end.Resultado = "question"
 			end.Datos["question"], end.Datos["kind"] = path, kind

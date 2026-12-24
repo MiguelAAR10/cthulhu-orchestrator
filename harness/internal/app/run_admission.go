@@ -63,7 +63,11 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (act
 			}
 		}()
 		if waitErr != nil {
-			return nil, refused("heavy", waitErr.Error())
+			err := refused("heavy", waitErr.Error())
+			if errors.Is(waitErr, context.DeadlineExceeded) {
+				err = sinCupo{err}
+			}
+			return nil, err
 		}
 	}
 	unlock, err := s.life.Bloquear()
@@ -74,7 +78,7 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (act
 
 	// Recheck after the queue wait, before taking a writer lock for a
 	// branch that might no longer be checked out.
-	if (spec.Heavy != "" || spec.drive != nil) && spec.prepared {
+	if (spec.Heavy != "" || spec.drive != nil || spec.encargo != nil) && spec.prepared {
 		now, checkErr := s.prepare(ctx, spec)
 		if checkErr != nil {
 			return nil, checkErr
@@ -92,7 +96,12 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (act
 			return nil, err
 		}
 	}
-	if spec.Role == "build" {
+	if spec.encargo != nil {
+		if err := spec.encargo.validar(ctx, s, spec, runs); err != nil {
+			return nil, err
+		}
+		a.contract = spec.encargo.estado.Huella
+	} else if spec.Role == "build" {
 		a.contract, err = s.ready(spec.Ticket)
 		if err != nil {
 			return nil, err
@@ -103,7 +112,7 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (act
 			return nil, err
 		}
 	}
-	if spec.Role == "build" || spec.drive != nil {
+	if spec.Role == "build" || spec.drive != nil || spec.encargo != nil {
 		a.branchLock, err = s.lockBranch(spec, a.start.Op)
 		if err != nil {
 			return nil, err
@@ -125,8 +134,10 @@ func (s runStore) admitLocked(ctx context.Context, a *activeRun, runs []recorded
 		}
 	}
 	if a.spec.Role == "build" {
-		if err := s.bindContext(ctx, a); err != nil {
-			return err
+		if a.spec.encargo == nil {
+			if err := s.bindContext(ctx, a); err != nil {
+				return err
+			}
 		}
 		if err := s.reconcile(ctx, a.spec, runs); err != nil {
 			return err
@@ -144,7 +155,12 @@ func (s runStore) admitLocked(ctx context.Context, a *activeRun, runs []recorded
 	if err != nil {
 		return refused("command", err.Error())
 	}
-	a.log, a.logOffset, err = s.openRunLog(a.spec.Log)
+	if a.spec.encargo != nil {
+		// Solo el motor elige estos nombres privados. Nunca anexar a un archivo de estado.
+		a.log, err = os.OpenFile(a.spec.Log, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	} else {
+		a.log, a.logOffset, err = s.openRunLog(a.spec.Log)
+	}
 	if err != nil {
 		return refused("log", err.Error())
 	}
@@ -267,7 +283,7 @@ func (s runStore) capacity(spec RunSpec) error {
 		// A supervisor may die and release its slot while the agent survives.
 		liveAgent := sysinfo.Vivo(agent)
 		if spec.Heavy != "" && rec.Heavy != "" && liveAgent {
-			return refused("heavy", "agent still alive: "+rec.Nombre)
+			return sinCupo{refused("heavy", "agent still alive: "+rec.Nombre)}
 		}
 		if !liveAgent && !sysinfo.Vivo(supervisor) {
 			continue
@@ -289,7 +305,7 @@ func (s runStore) capacity(spec RunSpec) error {
 		return refused("capacity", err.Error())
 	}
 	if motivo != "" {
-		return refused("capacity", motivo)
+		return sinCupo{refused("capacity", motivo)}
 	}
 	return runBudget(spec.Role, builders, readers)
 }
@@ -297,12 +313,12 @@ func (s runStore) capacity(spec RunSpec) error {
 func runBudget(role string, builders, readers int) error {
 	if role == "build" {
 		if builders >= 3 {
-			return refused("budget", "3 builders are already live")
+			return sinCupo{refused("budget", "3 builders are already live")}
 		}
 		return nil
 	}
 	if readers >= 2 {
-		return refused("budget", "2 readers are already live")
+		return sinCupo{refused("budget", "2 readers are already live")}
 	}
 	return nil
 }
@@ -421,6 +437,10 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 			"starttime": a.agent.Starttime, "supervisor_pid": a.supervisor.PID, "supervisor_starttime": a.supervisor.Starttime,
 			"log": spec.Log, "log_offset": a.logOffset, "sandbox": mode.sandbox, "approval": mode.approval, "cmd": spec.Command, "containment": "none",
 		},
+	}
+	if spec.encargo != nil {
+		a.start.Datos["encargo"] = spec.encargo.estado.Huella
+		a.start.Datos["candidate"] = spec.encargo.estado.head()
 	}
 	if a.contextDigest != "" {
 		a.start.Datos["context_sha256"] = a.contextDigest
