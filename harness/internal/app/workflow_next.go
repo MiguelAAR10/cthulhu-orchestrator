@@ -149,7 +149,7 @@ func (s runStore) selectWork(capacity func() error, only string) (NextReport, er
 		} else if paths[nn] != "" && nextFile(paths[nn], 1<<20) == nil {
 			if contract, err := s.ready(nn); err == nil {
 				w.Reason = nextBuildState(nn, runs)
-				if w.Reason == "ready" || w.Reason == "answered" || w.Reason == "review" {
+				if w.Reason == "ready" || w.Reason == "answered" || w.Reason == "answer" || w.Reason == "review" {
 					if reason := nextRecapState(s.root, nn); reason != "ready" {
 						w.Reason = reason
 					} else {
@@ -207,7 +207,11 @@ func nextBuildState(nn string, runs []recordedRun) string {
 		}
 		switch r.end.Resultado {
 		case "question":
-			state = "answered"
+			// Solo cuenta mientras nadie haya construido después con ella.
+			state = "answer"
+			if diario.RespuestaIntacta(*r.answer) {
+				state = "answered"
+			}
 		case "ok":
 			state = "review"
 		case "fallo":

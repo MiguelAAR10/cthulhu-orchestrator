@@ -21,7 +21,8 @@ const (
 	runTermGrace    = 120 * time.Millisecond
 	runCleanupLimit = 800 * time.Millisecond
 	runPoll         = 15 * time.Millisecond
-	runScopeLimit   = 600 * time.Millisecond
+	// Con la máquina cargada systemd tarda. Rendirse pronto dejaría al agente fuera del límite.
+	runScopeLimit = 5 * time.Second
 )
 
 func subreaper() error {
@@ -102,8 +103,8 @@ func (a *activeRun) startShell(target *exec.Cmd, stdin io.Reader, scope string) 
 	args := []string{"/bin/sh", "-c", `IFS= read -r start <&3 || exit 1; exec 3<&-; exec "$@"`, "orq-run"}
 	if scope != "" {
 		prefix := []string{"systemd-run", "--user", "--scope", "--quiet", "--unit", scope}
-		if o := a.spec.encargo; o != nil {
-			prefix = append(prefix, "--slice="+o.estado.Propuesta.Config.Slice)
+		if a.slice != "" {
+			prefix = append(prefix, "--slice="+a.slice)
 		}
 		args = append(append(prefix, "--"), args...)
 	}

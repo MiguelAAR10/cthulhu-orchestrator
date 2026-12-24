@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"orq/internal/diario"
 	"orq/internal/sysinfo"
 )
 
@@ -16,6 +17,7 @@ type studioRunEvent struct {
 	Intento                                 int
 	Datos                                   struct {
 		Ticket, Role, Kind, Candidate string
+		File, SHA256                  string
 		ContextSHA                    string `json:"context_sha256"`
 		PID                           int
 		Starttime                     uint64
@@ -58,6 +60,8 @@ func (r studioRun) Status() string {
 		return "Decisión del responsable pendiente"
 	case "answered":
 		return "Respuesta del responsable registrada"
+	case "stale":
+		return "La respuesta registrada cambió o falta"
 	case "technical":
 		return "Respuesta técnica registrada"
 	}
@@ -137,6 +141,10 @@ func (v *studioView) observe(e studioRunEvent) {
 			r.state = "unknown"
 		}
 	case e.Tipo == "lanzamiento" && e.Paso == "respuesta":
+		if (r.state == "owner" || r.state == "question") && !diario.RespuestaIntacta(diario.Evento{Datos: map[string]any{"file": d.File, "sha256": d.SHA256}}) {
+			r.state = "stale"
+			return
+		}
 		if r.state == "owner" && e.Actor == "owner" {
 			r.state = "answered"
 		}

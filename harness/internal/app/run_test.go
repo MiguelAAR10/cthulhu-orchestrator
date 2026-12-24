@@ -440,6 +440,29 @@ func TestRunArranqueSinScopeConservaElLogAnterior(t *testing.T) {
 	}
 }
 
+// Todo lanzamiento, no solo los encargos, queda bajo el límite de la VM.
+func TestRunSiempreVaEnElSlice(t *testing.T) {
+	s := runTestStore(t, 8)
+	s.scopeAvailable = func() bool { return true }
+	bin := t.TempDir()
+	traza := filepath.Join(bin, "traza")
+	if err := os.WriteFile(filepath.Join(bin, "systemd-run"), []byte("#!/bin/sh\necho \"$*\" >> "+traza+"\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	spec := runTestSpec(t, s, "01", "topic", "scout", 1)
+	spec.Command = []string{"true"}
+	a, err := s.admit(context.Background(), spec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = s.finish(a, a.cmd.Wait(), nil, false)
+	a.close()
+	if raw, err := os.ReadFile(traza); err != nil || !strings.Contains(string(raw), "--slice=cthulhu.slice") {
+		t.Fatalf("lanzó sin límite: %s %v", raw, err)
+	}
+}
+
 func TestRunRechazaLogsEnElEstadoDelProyecto(t *testing.T) {
 	s := runTestStore(t, 8)
 	journal := s.journal()

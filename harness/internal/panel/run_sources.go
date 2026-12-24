@@ -47,7 +47,7 @@ func readRuns(events []diario.Evento) map[string]*recordedRun {
 		case e.Paso == "fin" && run != nil && e.Intento == run.start.Intento && run.end == nil:
 			run.end = &e
 		case e.Paso == "respuesta" && run != nil && e.Intento == run.start.Intento:
-			run.answered = true
+			run.answered = diario.RespuestaIntacta(e)
 		}
 	}
 	return byBranch

@@ -150,6 +150,9 @@ func (s runStore) runAgent(ctx context.Context, spec RunSpec, stdin io.Reader, s
 		defer spec.encargo.arrancar(signals)()
 	}
 	fmt.Fprintf(stdout, "run %s pid %d\n", a.start.Op, a.agent.PID)
+	if a.scope == "" {
+		fmt.Fprintf(stderr, "warning: no systemd scope, this run may be outside %s\n", a.slice)
+	}
 	if a.start.Datos["log_ephemeral"] == true {
 		fmt.Fprintf(stderr, "warning: temporary log %s may be removed\n", spec.Log)
 	}

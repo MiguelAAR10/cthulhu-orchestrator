@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -229,6 +230,13 @@ func TestV1WorkstreamsAndQuestionsUseLatestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	reused := process.Starttime + 1
+	answer := filepath.Join(t.TempDir(), "answer.md")
+	if err := os.WriteFile(answer, []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	recorded := func(op, path string) string {
+		return runStep(op, "respuesta", fmt.Sprintf(`,"datos":{"file":%q,"sha256":"%x"}`, path, sha256.Sum256([]byte("ok"))))
+	}
 	tests := []struct {
 		branch, op, nn string
 		starttime      uint64
@@ -243,7 +251,8 @@ func TestV1WorkstreamsAndQuestionsUseLatestRun(t *testing.T) {
 		{"side/cancelled", "cancel", "01", reused, runEnd("cancel", "fallo", "cancelled", "", ""), "cancelled", ""},
 		{"side/done", "done", "01", reused, runEnd("done", "ok", "", "", ""), "stopped", ""},
 		{"side/stale", "stale", "04", process.Starttime, "", "", "tickets/04-edited.md#Status (revision)"},
-		{"side/answered", "answered", "01", reused, runEnd("answered", "question", "", "contract", "/fixture/answered.md") + runStep("answered", "respuesta", ""), "stopped", ""},
+		{"side/answered", "answered", "01", reused, runEnd("answered", "question", "", "contract", "/fixture/answered.md") + recorded("answered", answer), "stopped", ""},
+		{"side/lost", "lost", "01", reused, runEnd("lost", "question", "", "technical", "/fixture/lost.md") + recorded("lost", answer+".gone"), "question", ""},
 		{"side/retry", "retry", "01", reused, runEnd("retry", "fallo", "", "", ""), "stopped", ""},
 	}
 	f.front("feat/01-norecord")

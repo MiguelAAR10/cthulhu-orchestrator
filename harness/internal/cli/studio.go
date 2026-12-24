@@ -235,7 +235,7 @@ func (v *studioView) queue(q app.NextReport, err error) {
 	}
 	labels := map[string]string{
 		"policy": "Comprobar pausas y autorización de trabajo", "closed": "Cierre registrado", "delivery": "Confirmar integración antes de repetir el trabajo",
-		"question": "Responder la pregunta pendiente", "approval": "Revisar contrato y aprobación vigente",
+		"question": "Responder la pregunta pendiente", "answer": "Recuperar la respuesta registrada, su archivo cambió o falta", "approval": "Revisar contrato y aprobación vigente",
 		"review": "Revisar el resultado del constructor", "failed": "Diagnosticar el intento fallido", "active": "Trabajo en curso", "unknown": "Reconciliar la ejecución anterior", "plan": "Verificar el plan", "dependencies": "Resolver dependencias", "done": "Plan completado", "capacity": "Esperar capacidad disponible",
 	}
 	for _, w := range q.Blocked {

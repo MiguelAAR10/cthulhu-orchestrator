@@ -1,6 +1,8 @@
 package app
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"orq/internal/slice"
 	"os"
 	"os/exec"
@@ -67,7 +69,11 @@ func TestWorkflowNextJournal(t *testing.T) {
 			t.Fatal(report.Blocked)
 		}
 	}
-	note(diario.Evento{Tipo: "lanzamiento", Paso: "respuesta", Op: "01"})
+	answer := filepath.Join(t.TempDir(), "answer.md")
+	if err := os.WriteFile(answer, []byte("ok"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	note(diario.Evento{Tipo: "lanzamiento", Paso: "respuesta", Op: "01", Datos: map[string]any{"file": answer, "sha256": fmt.Sprintf("%x", sha256.Sum256([]byte("ok")))}})
 	if next := nextForTest(t, s).Next; next == nil || next.Ticket != "01" || next.Reason != "answered" {
 		t.Fatal(next)
 	}

@@ -30,7 +30,7 @@ type activeRun struct {
 	start                      diario.Evento
 	agent, supervisor          sysinfo.ProcesoID
 	question                   questionSnapshot
-	scope, contract            string
+	scope, contract, slice     string
 	cmd                        *exec.Cmd
 	log                        *os.File
 	logOffset                  int64
@@ -146,6 +146,10 @@ func (s runStore) admitLocked(ctx context.Context, a *activeRun, runs []recorded
 	cfg, err := config.Cargar(s.root)
 	if err != nil {
 		return refused("capacity", err.Error())
+	}
+	a.slice = cfg.Encargo.Slice
+	if a.spec.encargo != nil {
+		a.slice = a.spec.encargo.estado.Propuesta.Config.Slice
 	}
 	if err := s.capacity(a.spec); err != nil {
 		return err
