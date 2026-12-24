@@ -11,6 +11,9 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu mision lanzar ID construir|comprobar|revisar|entregar --revision N --motivo M [--indicaciones I]
   cthulhu hook instalar                 en la carpeta donde conversas: deja que tu «sí» del chat apruebe
 
+  cthulhu brain crear ID [DIR]          memoria de decisiones de este proyecto, fuera del repositorio
+  cthulhu brain anotar < nota.json | ver [NOTA] | buscar 'NECESIDAD' | adoptar NOTA [--reemplaza OTRA] | retirar NOTA
+
   cthulhu ayuda                         este texto
   Los demás comandos de orq2 también funcionan aquí. Su lista completa sale con «orq2».
 `

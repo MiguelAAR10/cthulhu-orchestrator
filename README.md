@@ -155,6 +155,8 @@ Para un cambio acotado, `orq2 encargo proponer ARCHIVO.json` muestra la tarjeta 
 
 Con `cthulhu hook instalar`, en la carpeta donde conversas con Claude Code, un «sí» tecleado como respuesta a la tarjeta la aprueba. El aviso de Claude Code no dice quién escribió, así que se confirma en la transcripción de la sesión, con una marca que Anthropic no documenta: si falta, no se aprueba y queda `cthulhu encargo aprobar ID` en la terminal. No distingue a otro programa que teclee en esa misma terminal.
 
+`cthulhu brain crear ID` da a cada proyecto su propia memoria de decisiones, fuera del repositorio. Una nota lleva decisión, motivo, fuente, estado y vigencia. `brain anotar` solo guarda propuestas: cuentan cuando el responsable ejecuta `brain adoptar NOTA` en su terminal.
+
 ### Ejecución local de un lote autorizado
 
 Desde el checkout principal, consulta `orq2 workflow next`. Entrega las órdenes de confianza por entrada estándar con `orq2 workflow drive < "$lote"`. Guarda el lote fuera del repositorio. Los comandos tienen los permisos de tu terminal. Revisa sus argumentos y evita incluir secretos, ya que el supervisor registra la orden. El ejemplo muestra la forma de una entrada.
