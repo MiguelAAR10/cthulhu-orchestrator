@@ -31,8 +31,19 @@ func (s Encargos) Studio() ([]MisionStudio, int, error) {
 	}
 	var out []MisionStudio
 	for _, e := range lista {
-		out = append(out, s.vista(e))
+		v := s.vista(e)
+		v.integrada(s.root)
+		out = append(out, v)
 	}
+	out, sobran := elegirStudio(out)
+	for i := range out {
+		out[i].cambios(s.root)
+	}
+	return out, sobran, nil
+}
+
+// elegirStudio ordena y recorta. Solo sobra lo que ya no espera nada de nadie.
+func elegirStudio(ms []MisionStudio) ([]MisionStudio, int) {
 	orden := func(m MisionStudio) int {
 		switch {
 		case m.TuTurno:
@@ -42,15 +53,14 @@ func (s Encargos) Studio() ([]MisionStudio, int, error) {
 		}
 		return 2
 	}
-	slices.SortStableFunc(out, func(a, b MisionStudio) int {
+	slices.SortStableFunc(ms, func(a, b MisionStudio) int {
 		return cmp.Or(orden(a)-orden(b), b.Ultimo.Compare(a.Ultimo))
 	})
-	sobran := max(0, len(out)-maxStudio)
-	out = out[:len(out)-sobran]
-	for i := range out {
-		out[i].cambios(s.root)
+	n := len(ms)
+	for n > maxStudio && orden(ms[n-1]) == 2 {
+		n--
 	}
-	return out, sobran, nil
+	return ms[:n], len(ms) - n
 }
 
 func (s Encargos) vista(e EstadoEncargo) MisionStudio {
@@ -87,8 +97,11 @@ func (s Encargos) vista(e EstadoEncargo) MisionStudio {
 	case "bloqueado":
 		v.Estado, v.Responsable, v.TuTurno = "Detenida en "+e.Etapa, "Tú", true
 		v.Bloqueo, v.Proxima = e.Motivo, e.siguiente()
+		if e.definitivo {
+			v.Estado, v.Responsable, v.TuTurno, v.Terminada = "Cerrada en "+e.Etapa, "Nadie", false, true
+		}
 	case porDecidir:
-		v.Estado, v.Responsable = "Eligiendo el siguiente paso", director
+		v.Estado, v.Responsable, v.Bloqueo = "Eligiendo el siguiente paso", director, e.Motivo
 	default:
 		v.Estado = "En " + e.Etapa
 		if e.Resultado == esperandoTurno {
@@ -107,7 +120,7 @@ func (s Encargos) vista(e EstadoEncargo) MisionStudio {
 	return v
 }
 
-// cambios resume el diff y mira si lo entregado ya está en la rama actual del proyecto.
+// cambios resume el diff.
 func (v *MisionStudio) cambios(root string) {
 	base := v.Cambios
 	v.Cambios = ""
@@ -121,9 +134,16 @@ func (v *MisionStudio) cambios(root string) {
 		stat = "No se pudo leer el cambio en Git"
 	}
 	v.Cambios = strings.TrimRight(stat, "\n")
-	if v.Terminada && v.TuTurno {
-		if _, err := gitx.Principal(ctx, root, "merge-base", "--is-ancestor", v.Commit, "HEAD"); err == nil {
-			v.TuTurno, v.Estado, v.Responsable, v.Proxima = false, "Integrada en la rama actual", "Nadie", "Ninguna"
-		}
+}
+
+// integrada mira si lo entregado ya está en la rama actual del proyecto.
+func (v *MisionStudio) integrada(root string) {
+	if v.Commit == "" || !v.Terminada || !v.TuTurno {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := gitx.Principal(ctx, root, "merge-base", "--is-ancestor", v.Commit, "HEAD"); err == nil {
+		v.TuTurno, v.Estado, v.Responsable, v.Proxima = false, "Integrada en la rama actual", "Nadie", "Ninguna"
 	}
 }
