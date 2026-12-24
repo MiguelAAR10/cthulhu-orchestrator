@@ -52,7 +52,7 @@ func recordedRuns(events []diario.Evento) []recordedRun {
 			runs[i].end = &e
 		case e.Paso == "cancel" && known && runs[i].end == nil:
 			runs[i].cancelled = true
-		case e.Paso == "respuesta" && known && runs[i].answer == nil:
+		case e.Paso == "respuesta" && known: // la última: solo se repite si la anterior se perdió
 			runs[i].answer = &e
 		}
 	}
@@ -355,7 +355,8 @@ func AnswerRun(op, by, path string) error {
 		return err
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256(raw))
-	if r.answer != nil {
+	repetida := r.answer != nil
+	if repetida && diario.RespuestaIntacta(*r.answer) {
 		if r.answer.Actor == by && r.answer.Datos["sha256"] == hash {
 			return nil
 		}
@@ -364,6 +365,9 @@ func AnswerRun(op, by, path string) error {
 	event := runEvent(r.start, "respuesta", "")
 	event.Actor = by
 	event.Datos = map[string]any{"ticket": dataString(r.start, "ticket"), "kind": kind, "file": path, "sha256": hash}
+	if repetida { // la anterior no prueba que esta se haya guardado
+		return diario.Anotar(s.journal(), event)
+	}
 	return s.noteUnlessRecorded(event)
 }
 

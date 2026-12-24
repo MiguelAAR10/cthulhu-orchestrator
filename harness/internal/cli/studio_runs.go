@@ -33,7 +33,7 @@ type studioRun struct {
 	op                                                  string
 	started                                             time.Time
 	Ticket, Role, Duration, Wait, Candidate, ContextSHA string
-	state                                               string
+	state, pregunta                                     string // pregunta: de quién era, si su respuesta se perdió
 	agent, supervisor                                   sysinfo.ProcesoID
 	Attempt                                             int
 	RSS, CPU                                            *int64
@@ -141,8 +141,11 @@ func (v *studioView) observe(e studioRunEvent) {
 			r.state = "unknown"
 		}
 	case e.Tipo == "lanzamiento" && e.Paso == "respuesta":
+		if r.state == "stale" {
+			r.state = r.pregunta
+		}
 		if (r.state == "owner" || r.state == "question") && !diario.RespuestaIntacta(diario.Evento{Datos: map[string]any{"file": d.File, "sha256": d.SHA256}}) {
-			r.state = "stale"
+			r.state, r.pregunta = "stale", r.state
 			return
 		}
 		if r.state == "owner" && e.Actor == "owner" {

@@ -188,7 +188,7 @@ func (s runStore) selectWork(capacity func() error, only string) (NextReport, er
 // Runs have no plan-task ID. A question or unresolved writer therefore
 // blocks the ticket, while an independent ticket can still advance.
 func nextBuildState(nn string, runs []recordedRun) string {
-	state := "ready"
+	state, perdida := "ready", "" // rol que preguntó y perdió su respuesta
 	for _, r := range runs {
 		if dataString(r.start, "ticket") != nn {
 			continue
@@ -196,9 +196,17 @@ func nextBuildState(nn string, runs []recordedRun) string {
 		if r.end != nil && r.end.Resultado == "question" && r.answer == nil {
 			return "question"
 		}
-		if dataString(r.start, "role") != "build" {
+		rol := dataString(r.start, "role")
+		rota := r.end != nil && r.end.Resultado == "question" && !diario.RespuestaIntacta(*r.answer)
+		if rol != "build" {
+			if rota {
+				perdida = rol
+			} else if perdida == rol {
+				perdida = ""
+			}
 			continue
 		}
+		perdida = "" // ya se construyó después con ella
 		if r.end == nil {
 			if sysinfo.Vivo(r.supervisor()) && sysinfo.Vivo(r.agent()) {
 				return "active"
@@ -207,10 +215,9 @@ func nextBuildState(nn string, runs []recordedRun) string {
 		}
 		switch r.end.Resultado {
 		case "question":
-			// Solo cuenta mientras nadie haya construido después con ella.
-			state = "answer"
-			if diario.RespuestaIntacta(*r.answer) {
-				state = "answered"
+			state = "answered"
+			if rota {
+				state = "answer"
 			}
 		case "ok":
 			state = "review"
@@ -224,6 +231,9 @@ func nextBuildState(nn string, runs []recordedRun) string {
 		default:
 			return "unknown"
 		}
+	}
+	if perdida != "" {
+		return "answer"
 	}
 	return state
 }
