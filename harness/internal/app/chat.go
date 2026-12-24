@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -12,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"orq/internal/identidad"
 	"orq/internal/orqdir"
@@ -21,8 +19,12 @@ import (
 // El sí desde el chat va en dos tiempos, porque el aviso UserPromptSubmit también salta con tareas
 // programadas, agentes en segundo plano y mensajes de otras sesiones, y no dice quién escribió.
 //
-//  1. RegistrarSi, desde el hook: un sí literal, una tarjeta mostrada completa en esa sesión.
-//  2. AprobarChat: la transcripción de Claude confirma que ese mensaje lo tecleó una persona.
+//  1. RegistrarSi, desde el hook: un sí literal que responde a un mensaje con la tarjeta.
+//  2. AprobarChat: la transcripción de Claude confirma que ese mensaje lo tecleó una persona y
+//     que después no dijo otra cosa.
+//
+// Una sola regla para los dos: lo último que se vio antes del sí es un mensaje con la tarjeta tal
+// como la imprime Go. Ante la duda no se aprueba, y basta con volver a mostrarla.
 //
 // La marca de origen de la transcripción no está documentada. Si falta o cambia, no se aprueba y
 // queda la terminal. Nada de esto detiene a un proceso del mismo usuario que falsifique archivos.
@@ -50,29 +52,59 @@ var (
 )
 
 type filaChat struct {
-	Tipo      string `json:"type"`
-	Lateral   bool   `json:"isSidechain"`
-	PromptID  string `json:"promptId"`
-	Fuente    string `json:"promptSource"`
-	Entrada   string `json:"entrypoint"`
-	RawOrigen any    `json:"origin"`
+	Tipo      string          `json:"type"`
+	Lateral   bool            `json:"isSidechain"`
+	Interna   bool            `json:"isMeta"`
+	Operacion string          `json:"operation"` // de queue-operation
+	EnCola    json.RawMessage `json:"content"`
+	PromptID  string          `json:"promptId"`
+	Fuente    string          `json:"promptSource"`
+	Entrada   string          `json:"entrypoint"`
+	RawOrigen any             `json:"origin"`
 	Mensaje   struct {
 		Contenido json.RawMessage `json:"content"`
 	} `json:"message"`
+	Adjunto struct {
+		Tipo    string          `json:"type"`
+		Mensaje json.RawMessage `json:"prompt"`
+	} `json:"attachment"`
 }
 
 func (f filaChat) humana() bool {
 	o, _ := f.RawOrigen.(map[string]any)
-	return f.Tipo == "user" && !f.Lateral && o["kind"] == "human" && f.Fuente == "typed" && f.Entrada == "cli"
+	return f.Tipo == "user" && o["kind"] == "human" && f.Fuente == "typed" && f.Entrada == "cli"
+}
+
+// entra dice si la fila trae un mensaje a la conversación, también si espera en la cola porque
+// Claude trabaja. El resultado de una herramienta no lo es.
+func (f filaChat) entra() bool {
+	switch f.Tipo {
+	case "user":
+		var partes []struct{ Type string }
+		_ = json.Unmarshal(f.Mensaje.Contenido, &partes)
+		return len(partes) == 0 || partes[0].Type != "tool_result"
+	case "attachment":
+		return f.Adjunto.Tipo == "queued_command"
+	case "queue-operation":
+		return f.Operacion == "enqueue"
+	}
+	return false
 }
 
 func (f filaChat) texto() string {
+	raw := f.Mensaje.Contenido
+	switch f.Tipo {
+	case "attachment":
+		raw = f.Adjunto.Mensaje
+	case "queue-operation":
+		raw = f.EnCola
+	}
 	var s string
-	if json.Unmarshal(f.Mensaje.Contenido, &s) == nil {
+	if json.Unmarshal(raw, &s) == nil {
 		return s
 	}
 	var partes []struct{ Type, Text string }
-	_ = json.Unmarshal(f.Mensaje.Contenido, &partes)
+	_ = json.Unmarshal(raw, &partes)
 	var b strings.Builder
 	for _, p := range partes {
 		if p.Type == "text" {
@@ -82,129 +114,91 @@ func (f filaChat) texto() string {
 	return b.String()
 }
 
+// leerChat devuelve, en orden, solo lo que cuenta como conversación.
 func leerChat(path string) ([]filaChat, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	var filas []filaChat
-	r := bufio.NewReader(bytes.NewReader(raw))
-	for {
-		linea, err := r.ReadBytes('\n')
+	for _, linea := range bytes.Split(raw, []byte("\n")) {
 		var f filaChat
-		if json.Unmarshal(linea, &f) == nil && (f.Tipo == "user" || f.Tipo == "assistant") {
+		if json.Unmarshal(linea, &f) == nil && !f.Lateral && (f.Tipo == "user" || f.Tipo == "assistant" || f.entra()) {
 			filas = append(filas, f)
 		}
-		if err != nil {
-			return filas, nil
-		}
 	}
+	return filas, nil
 }
 
-// soloLetras permite comparar la tarjeta aunque el chat le ponga citas, negritas o saltos de línea.
-func soloLetras(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("/.", r) {
-			return r
-		}
-		return -1
-	}, s)
-}
-
-type tarjetaVista struct {
-	id     string
-	estado EstadoEncargo
-	ultima bool  // se mostró en la última respuesta, la que contesta el sí
-	err    error // ya no es la que se mostró
-}
-
-// tarjetasVistas son las que esa sesión mostró completas y siguen esperando el sí.
-func tarjetasVistas(filas []filaChat, promptID string) []tarjetaVista {
-	vistas := map[string]*tarjetaVista{}
-	var orden []string
-	for _, f := range filas {
-		if f.Lateral {
-			continue
-		}
-		if f.humana() {
-			if f.PromptID == promptID {
-				break // el propio sí
-			}
-			for _, v := range vistas {
-				v.ultima = false
-			}
-			continue
-		}
-		if f.Tipo != "assistant" {
-			continue
-		}
-		texto := f.texto()
-		for _, m := range enTarjeta.FindAllStringSubmatch(texto, -1) {
-			s, err := AbrirEncargosDe(m[1])
-			if err != nil {
-				continue
-			}
-			e, err := s.leer(m[1])
-			if err == nil && (e.Etapa != "aprobar" || e.definitivo) {
-				continue
-			}
-			if err == nil && (e.Huella[:12] != m[2] || !strings.Contains(soloLetras(texto), soloLetras(e.Tarjeta()))) {
-				err = errors.New("lo que se mostró no es la tarjeta completa y vigente")
-			}
-			if vistas[m[1]] == nil {
-				orden = append(orden, m[1])
-			}
-			vistas[m[1]] = &tarjetaVista{m[1], e, true, err}
+// tarjetaRespondida da la tarjeta que aprueba ese mensaje, dicho justo después de esas filas.
+// Sin error y sin ID, el mensaje no hablaba de ninguna.
+func tarjetaRespondida(antes []filaChat, mensaje string) (EstadoEncargo, error) {
+	var nada EstadoEncargo
+	m := siLiteral.FindStringSubmatch(strings.TrimSpace(mensaje))
+	if m == nil || len(antes) == 0 || antes[len(antes)-1].Tipo != "assistant" {
+		return nada, nil
+	}
+	texto := antes[len(antes)-1].texto()
+	var ids []string
+	for _, v := range enTarjeta.FindAllStringSubmatch(texto, -1) {
+		if !slices.Contains(ids, v[1]) {
+			ids = append(ids, v[1])
 		}
 	}
-	var out []tarjetaVista
-	for _, id := range orden {
-		out = append(out, *vistas[id])
+	id := strings.ToLower(m[1])
+	switch {
+	case len(ids) == 0:
+		return nada, nil
+	case id != "" && !slices.Contains(ids, id):
+		return nada, fmt.Errorf("el último mensaje no muestra la tarjeta %s", id)
+	case id == "" && len(ids) > 1:
+		return nada, fmt.Errorf("el último mensaje muestra %d tarjetas, di cuál: «sí ID» (%s)", len(ids), strings.Join(ids, ", "))
+	case id == "":
+		id = ids[0]
 	}
-	return out
+	s, err := AbrirEncargosDe(id)
+	if err != nil {
+		return nada, err
+	}
+	e, err := s.leer(id)
+	if err != nil {
+		return nada, err
+	}
+	if e.Etapa != "aprobar" || e.definitivo {
+		return nada, fmt.Errorf("la tarjeta %s ya no espera un sí", id)
+	}
+	// En un bloque de código el chat enseña cada carácter. Fuera, un «*» o un «_» desaparece.
+	if t := e.Tarjeta(); strings.Contains(t, "```") || !strings.Contains(texto, "```\n"+t+"```") {
+		return nada, fmt.Errorf("lo que se mostró no es la tarjeta %s exacta. Cópiala tal cual en un bloque de código, con: %s encargo ver %s", id, identidad.Comando(), id)
+	}
+	return e, nil
 }
 
 // RegistrarSi devuelve el ID aprobable, o vacío si el mensaje no habla de una tarjeta. Un error
 // explica por qué un sí que parecía serlo no aprobó nada.
 func RegistrarSi(p PromptChat) (string, error) {
-	m := siLiteral.FindStringSubmatch(strings.TrimSpace(p.Mensaje))
-	if m == nil || p.Evento != "UserPromptSubmit" {
+	if p.Evento != "UserPromptSubmit" {
 		return "", nil
 	}
 	filas, err := leerChat(p.Transcripcion)
 	if err != nil {
 		return "", nil // sesión nueva: no pudo mostrar ninguna tarjeta
 	}
-	vistas := tarjetasVistas(filas, p.PromptID)
-	if len(vistas) == 0 {
-		return "", nil
+	if i := slices.IndexFunc(filas, func(f filaChat) bool { return p.PromptID != "" && f.PromptID == p.PromptID }); i >= 0 {
+		filas = filas[:i] // el propio sí, si ya se escribió
+	}
+	e, err := tarjetaRespondida(filas, p.Mensaje)
+	if err != nil || e.ID == "" {
+		return "", err
 	}
 	if p.AgentID != "" || p.PromptID == "" {
 		return "", errors.New("el mensaje no llega de la conversación principal")
 	}
-	i := 0
-	if id := strings.ToLower(m[1]); id != "" {
-		if i = slices.IndexFunc(vistas, func(v tarjetaVista) bool { return v.id == id }); i < 0 {
-			return "", fmt.Errorf("la tarjeta %s no se mostró aquí o ya no espera un sí", id)
-		}
-	} else if len(vistas) > 1 {
-		var ids []string
-		for _, v := range vistas {
-			ids = append(ids, v.id)
-		}
-		return "", fmt.Errorf("hay %d tarjetas pendientes, di cuál: «sí ID» (%s)", len(vistas), strings.Join(ids, ", "))
-	} else if !vistas[0].ultima {
-		return "", errors.New("la tarjeta no estaba en la última respuesta, muéstrala de nuevo")
-	}
-	v := vistas[i]
-	if v.err != nil {
-		return "", fmt.Errorf("la tarjeta %s cambió: %w", v.id, v.err)
-	}
-	raw, err := json.Marshal(siChat{p, v.estado.Huella, time.Now().UTC()})
+	raw, err := json.Marshal(siChat{p, e.Huella, time.Now().UTC()})
 	if err != nil {
 		return "", err
 	}
-	return v.id, orqdir.WriteAtomic(filepath.Join(v.estado.dir, "chat.json"), raw)
+	return e.ID, orqdir.WriteAtomic(filepath.Join(e.dir, "chat.json"), raw)
 }
 
 // AprobarChat no se fía del registro: vuelve a leer la conversación.
@@ -228,14 +222,21 @@ func (s Encargos) AprobarChat(id string) error {
 			if err != nil {
 				return "", err
 			}
-			for _, f := range filas {
-				if f.PromptID != si.PromptID || !f.humana() || strings.TrimSpace(f.texto()) != strings.TrimSpace(si.Mensaje) {
-					continue
+			i := slices.IndexFunc(filas, func(f filaChat) bool { return f.PromptID == si.PromptID && f.humana() && f.entra() })
+			if i >= 0 {
+				vista, err := tarjetaRespondida(filas[:i], filas[i].texto())
+				if err != nil {
+					return "", fmt.Errorf("%w. Sin aprobación", err)
 				}
-				if !slices.ContainsFunc(tarjetasVistas(filas, si.PromptID), func(v tarjetaVista) bool { return v.id == id && v.err == nil }) {
-					return "", fmt.Errorf("la conversación no muestra esa tarjeta, %w", terminal)
+				if vista.ID != id || vista.Huella != e.Huella {
+					return "", fmt.Errorf("ese mensaje no es un sí a esta tarjeta, %w", terminal)
 				}
-				return si.Mensaje, nil
+				for _, f := range filas[i+1:] {
+					if f.entra() && !f.Interna && !siLiteral.MatchString(strings.TrimSpace(f.texto())) {
+						return "", fmt.Errorf("después del sí llegó otro mensaje. Vuelve a mostrar la tarjeta, %w", terminal)
+					}
+				}
+				return filas[i].texto(), nil
 			}
 			if time.Now().After(limite) {
 				return "", fmt.Errorf("no se pudo confirmar que ese sí lo tecleó una persona, %w", terminal)

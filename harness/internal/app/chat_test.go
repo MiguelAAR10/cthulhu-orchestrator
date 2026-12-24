@@ -43,8 +43,127 @@ func (c chatPrueba) aviso(id, texto string) PromptChat {
 	return PromptChat{Transcripcion: c.path, Evento: "UserPromptSubmit", Mensaje: texto, PromptID: id}
 }
 
-func citada(e EstadoEncargo) string { // como la pinta un chat
-	return "Esto propongo:\n> " + strings.ReplaceAll(e.Tarjeta(), "\n", "\n> ") + "\n**¿Lo ejecuto?**"
+func citada(e EstadoEncargo) string { // como pide la skill: literal, en un bloque de código
+	return "Esto propongo:\n```\n" + e.Tarjeta() + "```\n👉 ¿Lo ejecuto?"
+}
+
+// Lo tecleado mientras Claude trabaja llega primero a la cola.
+func (c chatPrueba) enCola(texto string) {
+	c.fila(map[string]any{"type": "queue-operation", "operation": "enqueue", "content": texto})
+}
+
+// Defecto 1: el sí responde al último mensaje visible, no a una tarjeta que quedó atrás.
+func TestSiDelChatRespondeAlUltimoMensaje(t *testing.T) {
+	s, e := encargoPrueba(t, "")
+	for nombre, entre := range map[string]func(chatPrueba){
+		"notificación y otra pregunta": func(c chatPrueba) {
+			c.mensaje("n1", "<task-notification>listo</task-notification>", "task-notification", "system", "cli")
+			c.asistente("¿Borro los temporales? ¿Lo ejecuto?")
+		},
+		"otra pregunta sin entrada": func(c chatPrueba) { c.asistente("¿Borro los temporales?") },
+		"mensaje de otro agente":    func(c chatPrueba) { c.mensaje("n1", "hola", "peer", "system", "cli") },
+		"notificación en cola":      func(c chatPrueba) { c.enCola("<task-notification>x</task-notification>") },
+		"herramienta tras la tarjeta": func(c chatPrueba) {
+			c.fila(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "tool_use"}}}})
+		},
+	} {
+		c := nuevoChat(t)
+		c.mensaje("p0", "haz algo", "human", "typed", "cli")
+		c.asistente(citada(e))
+		entre(c)
+		if id, _ := RegistrarSi(c.aviso("p1", "sí")); id != "" {
+			t.Errorf("%s: el sí a otra cosa registró la tarjeta", nombre)
+		}
+		// Aunque el registro existiera, la conversación manda.
+		limpio := nuevoChat(t)
+		limpio.asistente(citada(e))
+		if _, err := RegistrarSi(limpio.aviso("p1", "sí")); err != nil {
+			t.Fatal(err)
+		}
+		registro := filepath.Join(e.dir, "chat.json")
+		raw, _ := os.ReadFile(registro)
+		if err := os.WriteFile(registro, []byte(strings.ReplaceAll(string(raw), limpio.path, c.path)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		c.mensaje("p1", "sí", "human", "typed", "cli")
+		if s.AprobarChat(e.ID) == nil {
+			t.Fatalf("%s: aprobó", nombre)
+		}
+	}
+	trazaEncargo(t, "")
+}
+
+// Defecto 2: carácter por carácter, y en un bloque de código para que el chat no esconda ninguno.
+func TestSiDelChatExigeLaTarjetaLiteral(t *testing.T) {
+	_, e := encargoPrueba(t, "")
+	raw, err := os.ReadFile("entrada.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile("literal.json", []byte(strings.Replace(string(raw), "Actualiza dato", "saldo >= 0 · cobro <= 5% · borrar solo *-tmp y a_b con -rf", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := AbrirEncargos()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, err = s.Proponer("literal.json"); err != nil {
+		t.Fatal(err)
+	}
+	for _, cambio := range [][2]string{{"saldo >=", "saldo <="}, {"<= 5%", ">= -5"}, {"*-tmp", "tmp"}, {"a_b", "ab"}, {"-rf", "rf"}, {"```\nEncargo", "Encargo"}} {
+		c := nuevoChat(t)
+		falsa := strings.Replace(citada(e), cambio[0], cambio[1], 1)
+		if falsa == citada(e) {
+			t.Fatal("el caso no cambia nada", cambio)
+		}
+		c.asistente(falsa)
+		if id, err := RegistrarSi(c.aviso("p1", "sí")); id != "" || err == nil {
+			t.Errorf("aprobable con %q en vez de %q", cambio[1], cambio[0])
+		}
+	}
+	c := nuevoChat(t)
+	c.asistente(citada(e))
+	if id, err := RegistrarSi(c.aviso("p1", "sí")); id != e.ID || err != nil {
+		t.Fatalf("la literal no vale: %q %v", id, err)
+	}
+}
+
+// Defectos 3 y 6: lo que diga después lo anula, y un registro que apunta a un «no» no sirve.
+func TestSiDelChatSeAnula(t *testing.T) {
+	s, e := encargoPrueba(t, "")
+	for nombre, despues := range map[string]func(chatPrueba){
+		"no":         func(c chatPrueba) { c.mensaje("p2", "no, espera, no lo hagas", "human", "typed", "cli") },
+		"no en cola": func(c chatPrueba) { c.enCola("no, espera") },
+		"interrumpir": func(c chatPrueba) {
+			c.fila(map[string]any{"type": "user", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "[Request interrupted by user]"}}}})
+		},
+	} {
+		c := nuevoChat(t)
+		c.asistente(citada(e))
+		if id, err := RegistrarSi(c.aviso("p1", "sí")); err != nil || id == "" {
+			t.Fatal(id, err)
+		}
+		c.mensaje("p1", "sí", "human", "typed", "cli")
+		despues(c)
+		if s.AprobarChat(e.ID) == nil {
+			t.Fatalf("%s: aprobó después de retractarse", nombre)
+		}
+	}
+	c := nuevoChat(t)
+	c.asistente(citada(e))
+	if _, err := RegistrarSi(c.aviso("p1", "sí")); err != nil {
+		t.Fatal(err)
+	}
+	registro := filepath.Join(e.dir, "chat.json")
+	raw, _ := os.ReadFile(registro)
+	if err := os.WriteFile(registro, []byte(strings.Replace(string(raw), `"sí"`, `"no, no lo hagas"`, 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c.mensaje("p1", "no, no lo hagas", "human", "typed", "cli")
+	if s.AprobarChat(e.ID) == nil {
+		t.Fatal("un «no» aprobó")
+	}
+	trazaEncargo(t, "")
 }
 
 func TestSiDelChatApruebaLaTarjetaMostrada(t *testing.T) {
@@ -126,9 +245,9 @@ func TestSiDelChatSinTarjetaClaraNoAprueba(t *testing.T) {
 	}
 	c.mensaje("p2", "espera, otra cosa", "human", "typed", "cli")
 	c.asistente("Dime.")
-	nada("tarjeta de antes", c, "sí", true)
+	nada("tarjeta de antes", c, "sí", false)
 
-	c.asistente(citada(otro))
+	c.asistente(citada(e) + "\n" + citada(otro))
 	nada("dos pendientes", c, "sí", true)
 	nada("ID ajeno", c, "sí 000000000000", true)
 	if id, err := RegistrarSi(c.aviso("p9", "sí "+e.ID)); err != nil || id != e.ID {
