@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	"orq/internal/app"
+	"orq/internal/identidad"
 	"orq/internal/orqdir"
 	"orq/internal/state"
 )
@@ -86,7 +87,7 @@ func configureBrain(args []string, out io.Writer) error {
 	if err := orqdir.WriteAtomic(path, raw); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Brain %s vinculado a este repositorio y sus worktrees. Para retirarlo usa orq2 workflow brain off.\n", args[1])
+	fmt.Fprintf(out, "Brain %s vinculado a este repositorio y sus worktrees. Para retirarlo usa %s workflow brain off.\n", args[1], identidad.Comando())
 	return nil
 }
 
