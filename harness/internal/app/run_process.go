@@ -21,8 +21,8 @@ const (
 	runTermGrace    = 120 * time.Millisecond
 	runCleanupLimit = 800 * time.Millisecond
 	runPoll         = 15 * time.Millisecond
-	// Con la máquina cargada systemd tarda. Rendirse pronto dejaría al agente fuera del límite.
-	runScopeLimit = 5 * time.Second
+	// Con la máquina cargada systemd tarda. Al agotarse, el agente no se lanza.
+	runScopeLimit = 15 * time.Second
 )
 
 func subreaper() error {
@@ -54,26 +54,16 @@ func (s runStore) command(ctx context.Context, spec RunSpec) (*exec.Cmd, error) 
 
 func scopeName(op string) string { return "orq-run-" + op + ".scope" }
 
-func systemdScopeAvailable() bool {
-	ctx, cancel := context.WithTimeout(context.Background(), runScopeLimit)
-	defer cancel()
-	return exec.CommandContext(ctx, "systemd-run", "--user", "--scope", "--quiet", "--", "/usr/bin/true").Run() == nil
-}
-
-func (a *activeRun) startHeld(target *exec.Cmd, stdin io.Reader, scope bool) (*os.File, error) {
-	if scope {
-		if gate, err := a.startInScope(target, stdin); err == nil {
-			return gate, nil
-		}
-		// Other attempts share this log, so never truncate it. Keep the helper's
-		// diagnostics as history and start this run's evidence after them.
-		fi, err := a.log.Stat()
-		if err != nil {
-			return nil, err
-		}
-		a.logOffset = fi.Size()
+// startInSlice no tiene plan B: sin el límite de la VM no se lanza nada.
+func (a *activeRun) startInSlice(target *exec.Cmd, stdin io.Reader) (*os.File, error) {
+	gate, err := a.startInScope(target, stdin)
+	if err == nil {
+		return gate, nil
 	}
-	return a.startShell(target, stdin, "")
+	// Lo que dijo systemd-run queda en el log de este intento.
+	detalle := make([]byte, 300)
+	n, _ := a.log.ReadAt(detalle, a.logOffset)
+	return nil, fmt.Errorf("no se lanzó: systemd no pudo ponerlo en %s (%w) %s", a.slice, err, strings.TrimSpace(string(detalle[:n])))
 }
 
 func (a *activeRun) startInScope(target *exec.Cmd, stdin io.Reader) (*os.File, error) {

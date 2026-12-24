@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"orq/internal/agente"
 	"orq/internal/app"
 	"orq/internal/sandbox"
 )
@@ -51,6 +52,9 @@ func runBuilder(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 func runBuilderCommand(clon, tickets string, exam app.BuilderExamOptions, argv []string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+	if err := agente.BajoLimite(); err != nil {
+		return 1, err
+	}
 	spec, boxed, err := sandbox.Builder(clon, tickets, argv)
 	if err != nil {
 		return 1, err

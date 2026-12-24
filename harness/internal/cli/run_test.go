@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,6 +23,9 @@ func TestRunBoxUsaLaCajaDelBuilder(t *testing.T) {
 	t.Setenv("ORQ_NOMBRE", "orq2")
 	if err := sandbox.Disponible(); err != nil {
 		t.Skipf("requires host bwrap: %v", err)
+	}
+	if err := exec.Command("systemd-run", "--user", "--scope", "--quiet", "true").Run(); err != nil {
+		t.Skipf("requires systemd --user, runs never start outside its slice: %v", err)
 	}
 	root := t.TempDir()
 	t.Chdir(root)

@@ -248,6 +248,19 @@ func TestArregloPequenoSinRevisor(t *testing.T) {
 	trazaEncargo(t, "lanzar construir comprobar")
 }
 
+// Defecto 4: sin límite de la VM no hay agente, y la misión dice por qué.
+func TestMisionSinScopeNoLanza(t *testing.T) {
+	s, id := misionLista(t, "")
+	s.sinSlice = false // el systemd-run de prueba rechaza --scope
+	r := pasoMision(t, s, id, "construir")
+	if r.Commit != "" || !strings.Contains(r.Motivo, "cthulhu.slice") {
+		t.Fatalf("corrió sin límite: commit %q motivo %q", r.Commit, r.Motivo)
+	}
+	if raw, _ := os.ReadFile(os.Getenv("TRAZA")); strings.Contains(string(raw), "construir") {
+		t.Fatal("el constructor llegó a arrancar")
+	}
+}
+
 // Defecto 7: entre pasos, con el orquestador trabajando, la misión sigue en marcha para quien espera.
 func TestMisionEnMarchaMientrasLaDirigen(t *testing.T) {
 	s, id := misionLista(t, "")

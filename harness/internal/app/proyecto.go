@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"orq/internal/agente"
 	"orq/internal/canal"
 	"orq/internal/config"
 	"orq/internal/diario"
@@ -68,6 +69,9 @@ func (d driverNombrado) Avisar(ctx context.Context, destino, texto string) error
 }
 
 func (d driverNombrado) Arrancar(ctx context.Context, a terminal.Arranque) error {
+	if err := agente.BajoLimite(); err != nil {
+		return err
+	}
 	args := make([]string, len(a.Args))
 	for i, s := range a.Args {
 		args[i] = identidad.Texto(s)

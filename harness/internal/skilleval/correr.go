@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"orq/internal/agente"
 )
 
 // Caso es la nota de un caso: la media de sus corridas.
@@ -90,6 +92,9 @@ var noDisponible = regexp.MustCompile(`(?i)early access|not available|unavailabl
 // Correr evalúa el plugin con `claude plugin eval`, con tope de gasto maxUSD, y lee su resultado.
 // Salida 1 (un caso bajo el umbral) es una nota; salida 2 (tope de costo) es una nota parcial.
 func Correr(ctx context.Context, plugin, jsonPath string, maxUSD float64) (Resultado, error) {
+	if err := agente.BajoLimite(); err != nil {
+		return Resultado{}, err
+	}
 	cmd := exec.CommandContext(ctx, "claude", "plugin", "eval", plugin, "--json", jsonPath,
 		"--ablation", "none", "--max-cost-usd", strconv.FormatFloat(maxUSD, 'f', -1, 64), "--trust-plugin")
 	var errb bytes.Buffer

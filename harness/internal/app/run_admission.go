@@ -428,7 +428,12 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 	if err != nil {
 		return err
 	}
-	gate, err := a.startHeld(target, stdin, s.scopeAvailable())
+	var gate *os.File
+	if s.sinSlice {
+		gate, err = a.startShell(target, stdin, "")
+	} else {
+		gate, err = a.startInSlice(target, stdin)
+	}
 	if err != nil {
 		return refused("command", err.Error())
 	}

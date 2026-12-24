@@ -27,10 +27,10 @@ func runTestStore(t *testing.T, gb float64) runStore {
 		t.Fatal(err)
 	}
 	return runStore{
-		root:           root,
-		life:           vida.Entorno{Raiz: t.TempDir(), Ahora: time.Now},
-		machine:        func() (sysinfo.Maquina, error) { return sysinfo.Maquina{MemDisponibleGB: gb, CPUs: 16}, nil },
-		scopeAvailable: func() bool { return false },
+		root:     root,
+		life:     vida.Entorno{Raiz: t.TempDir(), Ahora: time.Now},
+		machine:  func() (sysinfo.Maquina, error) { return sysinfo.Maquina{MemDisponibleGB: gb, CPUs: 16}, nil },
+		sinSlice: true,
 	}
 }
 
@@ -269,7 +269,7 @@ func TestRunSupervivienteDelSupervisorMuertoBloqueaHastaCancelar(t *testing.T) {
 			machine: func() (sysinfo.Maquina, error) {
 				return sysinfo.Maquina{MemDisponibleGB: 8, CPUs: 16}, nil
 			},
-			scopeAvailable: func() bool { return false },
+			sinSlice: true,
 		}
 		spec := RunSpec{Ticket: "01", Attempt: 1, Role: "build", Provider: "codex", Branch: "topic",
 			Worktree: root, Log: filepath.Join(s.life.Raiz, "first.log"),
@@ -396,70 +396,34 @@ func TestRunAnexaLogSinMezclarEvidenciaDeIntentos(t *testing.T) {
 	}
 }
 
-func TestRunArranqueSinScopeConservaElLogAnterior(t *testing.T) {
-	s := runTestStore(t, 8)
-	s.scopeAvailable = func() bool { return true }
-	bin := t.TempDir()
-	const noise = "approval: never\nscope helper failed\n"
-	helper := "#!/bin/sh\nprintf 'approval: never\\nscope helper failed\\n' >&2\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(bin, "systemd-run"), []byte(helper), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	const earlier = "attempt 1 evidence\n"
-	const output = "sandbox: read-only\n"
-	spec := runTestSpec(t, s, "01", "topic", "scout", 1)
-	spec.Command = []string{"printf", "%s", output}
-	if err := os.WriteFile(spec.Log, []byte(earlier), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	a, err := s.admit(context.Background(), spec, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	completed := a.cmd.Wait()
-	code, err := s.finish(a, completed, nil, false)
-	a.close()
-	if err != nil || code != 0 {
-		t.Fatalf("exit %d, %v", code, err)
-	}
-
-	if got, err := os.ReadFile(spec.Log); err != nil || string(got) != earlier+noise+output {
-		t.Errorf("log after the fallback: %q, %v", got, err)
-	}
-	runs, err := s.readRuns()
-	if err != nil || len(runs) != 1 || runs[0].end == nil {
-		t.Fatalf("runs: %+v, %v", runs, err)
-	}
-	if got := runs[0].start.Datos["log_offset"]; got != float64(len(earlier+noise)) {
-		t.Errorf("log offset %v, want %d", got, len(earlier+noise))
-	}
-	if got := runs[0].end.Datos; got["sandbox_observed"] != "read-only" || got["approval_observed"] != "unknown" {
-		t.Errorf("the run included evidence from the failed helper: %v", got)
-	}
-}
-
-// Todo lanzamiento, no solo los encargos, queda bajo el límite de la VM.
+// Defecto 4: ningún lanzamiento, no solo los encargos, corre fuera del límite de la VM.
 func TestRunSiempreVaEnElSlice(t *testing.T) {
 	s := runTestStore(t, 8)
-	s.scopeAvailable = func() bool { return true }
+	s.sinSlice = false
 	bin := t.TempDir()
-	traza := filepath.Join(bin, "traza")
-	if err := os.WriteFile(filepath.Join(bin, "systemd-run"), []byte("#!/bin/sh\necho \"$*\" >> "+traza+"\nexit 1\n"), 0o755); err != nil {
+	traza, corrio := filepath.Join(bin, "traza"), filepath.Join(bin, "corrio")
+	if err := os.WriteFile(filepath.Join(bin, "systemd-run"), []byte("#!/bin/sh\necho \"$*\" >> "+traza+"\necho sin bus >&2\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	spec := runTestSpec(t, s, "01", "topic", "scout", 1)
-	spec.Command = []string{"true"}
+	spec.Command = []string{"touch", corrio}
 	a, err := s.admit(context.Background(), spec, nil)
-	if err != nil {
-		t.Fatal(err)
+	if err == nil {
+		_, _ = s.finish(a, a.cmd.Wait(), nil, false)
+		a.close()
+		t.Fatal("lanzó sin límite")
 	}
-	_, _ = s.finish(a, a.cmd.Wait(), nil, false)
-	a.close()
+	for _, dice := range []string{"cthulhu.slice", "sin bus"} {
+		if !strings.Contains(err.Error(), dice) {
+			t.Errorf("no explica %q: %v", dice, err)
+		}
+	}
 	if raw, err := os.ReadFile(traza); err != nil || !strings.Contains(string(raw), "--slice=cthulhu.slice") {
-		t.Fatalf("lanzó sin límite: %s %v", raw, err)
+		t.Errorf("no pidió el slice: %s %v", raw, err)
+	}
+	if _, err := os.Stat(corrio); err == nil {
+		t.Error("el agente corrió")
 	}
 }
 
