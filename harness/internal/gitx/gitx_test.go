@@ -54,3 +54,15 @@ func TestEsAncestro(t *testing.T) {
 		}
 	}
 }
+
+// Con la CPU frenada por el slice, la salida de Git puede llegar después de que Git termine.
+func TestSalidaQueLlegaTardeNoSePierde(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\n(sleep 0.4; echo refs/heads/x) &\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	if s, err := Principal(context.Background(), bin, "symbolic-ref", "HEAD"); err != nil || s != "refs/heads/x" {
+		t.Fatalf("%q %v", s, err)
+	}
+}

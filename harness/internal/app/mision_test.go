@@ -57,9 +57,12 @@ func pasoMision(t *testing.T, s Encargos, id, paso string) RelevoMision {
 	if err = s.LanzarPaso(id, paso, "toca "+paso, "", r.Revision); err != nil {
 		t.Fatalf("%s: %v", paso, err)
 	}
-	_ = s.Ejecutar(id)
+	fallo := s.Ejecutar(id)
 	if r, err = s.Relevo(id); err != nil {
 		t.Fatal(err)
+	}
+	if fallo != nil || r.Motivo != "" {
+		t.Logf("%s: %v · %s", paso, fallo, r.Motivo)
 	}
 	return r
 }

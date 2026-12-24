@@ -36,7 +36,8 @@ func comando(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd.Env = append(env, "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=/dev/null")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 100 * time.Millisecond
+	// En un slice con la CPU frenada, 100 ms no siempre alcanzan para leer lo que Git ya escribió.
+	cmd.WaitDelay = 2 * time.Second
 	return cmd
 }
 
@@ -62,6 +63,9 @@ func Salida(ctx context.Context, dir string, args ...string) (string, error) {
 		return s, sinRespuesta(args)
 	}
 	if err != nil {
+		if s == "" {
+			return s, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		}
 		return s, fmt.Errorf("git %s: %s", strings.Join(args, " "), s)
 	}
 	return s, nil

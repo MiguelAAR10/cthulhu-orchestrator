@@ -100,11 +100,17 @@ func (e EstadoEncargo) head() string {
 
 func (e EstadoEncargo) verificar(ctx context.Context, dir string, limpio bool) error {
 	ref, err := gitx.Principal(ctx, dir, "symbolic-ref", "HEAD")
-	if err != nil || ref != "refs/heads/"+e.Rama {
+	if err != nil {
+		return fmt.Errorf("no se pudo leer la rama del encargo: %w", err)
+	}
+	if ref != "refs/heads/"+e.Rama {
 		return errors.New("cambió la rama del encargo")
 	}
 	head, err := gitx.Principal(ctx, dir, "rev-parse", "HEAD")
-	if err != nil || head != e.head() {
+	if err != nil {
+		return fmt.Errorf("no se pudo leer el commit del encargo: %w", err)
+	}
+	if head != e.head() {
 		return fmt.Errorf("se esperaba el commit %s, se encontró %s", e.head(), head)
 	}
 	if limpio {

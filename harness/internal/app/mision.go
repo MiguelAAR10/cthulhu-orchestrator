@@ -81,7 +81,9 @@ func (e *EstadoEncargo) tropiezo(v diario.Evento) error {
 // carpeta al último commit confirmado. No borra nada: la referencia conserva todo ese trabajo.
 func (e EstadoEncargo) apartar(ctx context.Context) (string, error) {
 	git := func(args ...string) (string, error) { return gitx.Principal(ctx, e.Carpeta, args...) }
-	if ref, err := git("symbolic-ref", "HEAD"); err != nil || ref != "refs/heads/"+e.Rama {
+	if ref, err := git("symbolic-ref", "HEAD"); err != nil {
+		return "", fmt.Errorf("no se pudo leer la rama del encargo: %w", err)
+	} else if ref != "refs/heads/"+e.Rama {
 		return "", errors.New("cambió la rama del encargo")
 	}
 	if e.verificar(ctx, e.Carpeta, true) == nil {
