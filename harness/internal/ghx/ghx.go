@@ -25,7 +25,7 @@ func Salida(ctx context.Context, dir string, limite time.Duration, args ...strin
 	cmd.Dir = dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 100 * time.Millisecond
+	cmd.WaitDelay = 2 * time.Second // igual que gitx: la CPU del slice puede ir frenada
 	output, err := cmd.Output()
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("gh: sin respuesta en %s (%w)", limite, ErrSinRespuesta)

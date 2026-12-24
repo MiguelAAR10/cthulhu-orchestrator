@@ -326,7 +326,7 @@ func stopRunTree(root sysinfo.ProcesoID, scope string, first syscall.Signal) err
 			}
 			known[id] = struct{}{}
 		}
-		if elapsed >= runCleanupLimit {
+		if elapsed >= runCleanupLimit && !empty { // vacío, falta solo la segunda lectura que lo confirma
 			return fmt.Errorf("could not stop %d owned processes", len(owned))
 		}
 		time.Sleep(runPoll)
