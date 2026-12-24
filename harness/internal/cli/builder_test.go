@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -199,5 +200,13 @@ func escribirT(t *testing.T, p string, b []byte) {
 	}
 	if err := os.WriteFile(p, b, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// necesitaSystemd salta la prueba donde no hay systemd de usuario: sin su slice no se lanza ningún agente.
+func necesitaSystemd(t *testing.T) {
+	t.Helper()
+	if err := exec.Command("systemd-run", "--user", "--scope", "--quiet", "true").Run(); err != nil {
+		t.Skipf("requires systemd --user: %v", err)
 	}
 }

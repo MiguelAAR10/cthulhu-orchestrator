@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,9 +23,7 @@ func TestRunBoxUsaLaCajaDelBuilder(t *testing.T) {
 	if err := sandbox.Disponible(); err != nil {
 		t.Skipf("requires host bwrap: %v", err)
 	}
-	if err := exec.Command("systemd-run", "--user", "--scope", "--quiet", "true").Run(); err != nil {
-		t.Skipf("requires systemd --user, runs never start outside its slice: %v", err)
-	}
+	necesitaSystemd(t)
 	root := t.TempDir()
 	t.Chdir(root)
 	t.Setenv("CTHULHU_ESTADO", t.TempDir())
