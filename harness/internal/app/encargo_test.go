@@ -22,6 +22,7 @@ func encargoPrueba(t *testing.T, modo string) (Encargos, EstadoEncargo) {
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("ORQ_CONFIG", filepath.Join(bin, "config.json"))
 	t.Setenv("ORQ_LIMITS", filepath.Join(bin, "limits.json"))
+	t.Setenv("ORQ_STATE", t.TempDir())
 	t.Setenv("MODO", modo)
 	t.Setenv("TRAZA", filepath.Join(bin, "traza"))
 	write := func(path, body string) {

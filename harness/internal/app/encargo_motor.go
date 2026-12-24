@@ -125,7 +125,6 @@ type ordenEncargo struct {
 	agotado atomic.Bool
 	corrio  bool
 	rol     string
-	raiz    string
 	salida  []byte
 }
 
@@ -152,7 +151,7 @@ func (o *ordenEncargo) entorno(rol string) []string {
 		return strings.HasPrefix(v, "ORQ_NOMBRE=") || strings.HasPrefix(v, "ORQ_ROL=")
 	})
 	if rol == rolOrquestador {
-		return append(env, "ORQ_ROL="+rolSesion, "ORQ_NOMBRE=orq2", "CTHULHU_RAIZ="+o.raiz, "BASH_DEFAULT_TIMEOUT_MS=600000", "BASH_MAX_TIMEOUT_MS=600000")
+		return append(env, "ORQ_ROL="+rolSesion, "ORQ_NOMBRE=orq2", "BASH_DEFAULT_TIMEOUT_MS=600000", "BASH_MAX_TIMEOUT_MS=600000")
 	}
 	if rol != "exam" {
 		env = append(env, "ORQ_ROL=worker-encargo")

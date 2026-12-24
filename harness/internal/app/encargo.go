@@ -21,6 +21,7 @@ import (
 	"orq/internal/gitx"
 	"orq/internal/limits"
 	"orq/internal/orqdir"
+	"orq/internal/state"
 )
 
 type TarjetaEncargo struct {
@@ -172,13 +173,22 @@ type Encargos struct {
 	pausa time.Duration // entre dos intentos de conseguir turno
 }
 
-func AbrirEncargos() (Encargos, error) {
-	// El orquestador trabaja en su copia de lectura. Sus herramientas actúan sobre el proyecto.
-	if raiz := os.Getenv("CTHULHU_RAIZ"); raiz != "" && soyOrquestador() {
-		if err := os.Chdir(raiz); err != nil {
-			return Encargos{}, err
+// AbrirEncargosDe encuentra el proyecto por el ID. Quien conversa puede estar en otra carpeta y
+// el orquestador trabaja en su copia de lectura.
+func AbrirEncargosDe(id string) (Encargos, error) {
+	if idEncargo.MatchString(id) {
+		if raiz, err := os.ReadFile(rutaRegistro(id)); err == nil {
+			if err = os.Chdir(string(raiz)); err != nil {
+				return Encargos{}, err
+			}
 		}
 	}
+	return AbrirEncargos()
+}
+
+func rutaRegistro(id string) string { return filepath.Join(state.Dir(), "encargos", id) }
+
+func AbrirEncargos() (Encargos, error) {
 	s, err := openRunStore()
 	if err != nil {
 		return Encargos{}, err
@@ -247,6 +257,12 @@ func (s Encargos) Proponer(archivo string) (EstadoEncargo, error) {
 		return e, err
 	}
 	if err = diario.Anotar(diario.Ruta(dir), diario.Evento{Tipo: "encargo", Op: huellaEncargo(id, raw), Paso: "proponer"}); err != nil {
+		return e, err
+	}
+	if err = os.MkdirAll(filepath.Dir(rutaRegistro(id)), 0700); err != nil {
+		return e, err
+	}
+	if err = orqdir.WriteAtomic(rutaRegistro(id), []byte(s.root)); err != nil {
 		return e, err
 	}
 	return s.leer(id)

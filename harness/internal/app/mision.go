@@ -333,7 +333,7 @@ func (s Encargos) Dirigir(id string) error {
 	if err = os.WriteFile(prompt, []byte(e.promptOrquestador(bin)), 0600); err != nil {
 		return err
 	}
-	o := &ordenEncargo{estado: &e, plazo: time.Duration(e.Propuesta.Config.OrquestarS) * time.Second, rol: rolOrquestador, raiz: s.root}
+	o := &ordenEncargo{estado: &e, plazo: time.Duration(e.Propuesta.Config.OrquestarS) * time.Second, rol: rolOrquestador}
 	code, err := s.conTurno(RunSpec{Ticket: e.Rama + "/orquestador", Attempt: n, Role: rolOrquestador, Provider: "claude",
 		Worktree: base, Log: base + ".log", Command: comandoOrquestador(bin, e.Propuesta.Config.Orquestador), encargo: o}, prompt)
 	fin, readErr := s.leer(id)

@@ -105,6 +105,17 @@ var enCaja = sandbox.Dentro
 
 // soloOwner refuses anything that is not the Owner at a terminal.
 func soloOwner(stdin io.Reader) error {
+	if err := noEsResponsable(); err != nil {
+		return err
+	}
+	if !esTerminal(stdin) {
+		return errors.New("es del Owner, desde su terminal: la entrada no es una terminal")
+	}
+	return nil
+}
+
+// noEsResponsable gives the reason this process cannot carry the Owner's word, or nil.
+func noEsResponsable() error {
 	if rol := os.Getenv("ORQ_ROL"); rol != "" {
 		return fmt.Errorf("es del Owner; este panel es de %s. Córrelo en la terminal del Owner, fuera de los paneles de agentes", rol)
 	}
@@ -113,9 +124,6 @@ func soloOwner(stdin io.Reader) error {
 	}
 	if cwd, err := os.Getwd(); err != nil || gate.IsWorker(cwd) {
 		return errors.New("es del Owner; esta carpeta es de un worker. Córrelo desde la terminal del Owner")
-	}
-	if !esTerminal(stdin) {
-		return errors.New("es del Owner, desde su terminal: la entrada no es una terminal")
 	}
 	return nil
 }

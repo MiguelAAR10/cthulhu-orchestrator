@@ -22,8 +22,12 @@ const usoMision = `  orq2 mision ver [ID] | esperar ID | retomar [ID] | cancelar
 const esperaMision = 9 * time.Minute
 
 func runMision(args []string, out io.Writer) int {
-	s, err := app.AbrirEncargos()
+	id := ""
+	if len(args) > 1 {
+		id = args[1]
+	}
 	var v any
+	s, err := app.AbrirEncargosDe(id)
 	if err == nil {
 		v, err = mision(s, args)
 	}

@@ -13,11 +13,30 @@ import (
 	"orq/internal/identidad"
 )
 
-const usoEncargo = `  orq2 encargo proponer ARCHIVO.json | aprobar ID | ver [ID] [--json] | esperar ID | continuar ID
+const usoEncargo = `  orq2 encargo proponer ARCHIVO.json | aprobar ID [--chat] | ver [ID] [--json] | esperar ID | continuar ID
 `
 
 func runEncargo(args []string, in io.Reader, out, errs io.Writer) int {
-	s, err := app.AbrirEncargos()
+	// Quién aprueba se decide desde donde está, antes de pasar a la carpeta del proyecto.
+	chat := len(args) == 3 && args[0] == "aprobar" && args[2] == "--chat"
+	if chat {
+		args = args[:2]
+		if err := noEsResponsable(); err != nil {
+			fmt.Fprintln(errs, identidad.Comando()+" encargo:", err)
+			return 1
+		}
+	}
+	id := ""
+	if len(args) > 1 && args[0] != "proponer" {
+		id = args[1]
+	}
+	s, err := app.AbrirEncargosDe(id)
+	if err == nil && chat {
+		if err = s.AprobarChat(id); err == nil {
+			fmt.Fprintln(out, "Aprobado con el sí del chat. Sigue el avance con "+identidad.Comando()+" encargo ver", id)
+			return 0
+		}
+	}
 	if err == nil {
 		err = encargo(s, args, in, out)
 	}

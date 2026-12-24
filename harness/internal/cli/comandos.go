@@ -13,6 +13,7 @@ var comandos = map[string][]string{
 	"modelos":  nil,
 	"encargo":  {"proponer", "aprobar", "ver", "esperar", "continuar"},           // orq2 only
 	"mision":   {"lanzar", "comprobar", "ver", "esperar", "retomar", "cancelar"}, // orq2 only
+	"hook":     {"prompt", "instalar"},                                           // orq2 only
 	"retomar":  nil,                                                              // orq2 only
 	"ticket":   {"check", "canvas"},
 	"historia": {"abrir", "pausar", "reanudar"},
