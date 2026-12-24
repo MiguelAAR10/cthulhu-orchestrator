@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="10">
+<title>{{if .Esperan}}({{.Esperan}}) {{end}}Studio · {{.Nombre}}</title>
+{{template "estilo"}}
+<style>
+.mision{margin:1rem 0;padding:1rem 1.2rem;background:var(--paper-2);border-top:3px solid #859260}
+.mision.turno{border-color:#ac4c08;background:#fff9e3}
+.mision.fin{border-color:var(--line)}
+.mision h2{font-size:1.5rem;margin:.2em 0}
+.mision dl{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:.35rem 1rem;margin:.8rem 0 0}
+.mision dt{color:#535849;font-weight:600}
+.mision dd{margin:0}
+.mision dd ul,.mision dd li{margin:0;padding:0;border:0}
+.mision pre{margin:0;overflow-x:auto;font-size:.85rem}
+.proxima{font-weight:700}
+@media(max-width:36rem){.mision dl{grid-template-columns:minmax(0,1fr);gap:.1rem}.mision dd{margin-bottom:.6rem}}
+</style>
+<nav class="top" aria-label="Studio"><strong class="brand">Cthulhu Studio</strong><a href="/" aria-current="page">Misiones</a><a href="/producto">Producto</a></nav>
+<main>
+<h1>{{.Nombre}}</h1>
+<p>{{if .Esperan}}<strong>{{.Esperan}} {{if eq .Esperan 1}}espera{{else}}esperan{{end}} tu decisión.</strong>{{else}}Nada espera tu decisión.{{end}} Leído a las {{.Hora}}, se actualiza cada 10 segundos. Esta página solo lee: tu sí se da en el chat o en la terminal.</p>
+{{if .Error}}<p class="warning inventory">No se pudieron leer los encargos: {{.Error}}</p>
+{{else if not .Misiones}}<p class="inventory">Todavía no hay encargos en este proyecto. Empieza con <code>/cthulhu</code> en Claude Code.</p>{{end}}
+{{range .Misiones}}
+<article class="mision{{if .TuTurno}} turno{{else if .Terminada}} fin{{end}}" id="m-{{.ID}}">
+ <div class="state">{{.Estado}} · {{.ID}}</div>
+ <h2>{{.Titulo}}</h2>
+ {{if .ParaQue}}<p>{{.ParaQue}}</p>{{end}}
+ <dl>
+  <dt>Próxima decisión</dt><dd class="proxima">{{.Proxima}}</dd>
+  <dt>Responsable</dt><dd>{{.Responsable}}</dd>
+  <dt>Bloqueo</dt><dd>{{if .Bloqueo}}{{.Bloqueo}}{{else}}Ninguno{{end}}</dd>
+  <dt>Evidencia</dt><dd>{{if .Evidencia}}<ul>{{range .Evidencia}}<li>{{.}}</li>{{end}}</ul>{{else}}Todavía ninguna{{end}}{{if .Informe}}<code>{{.Informe}}</code>{{end}}</dd>
+  <dt>Cambios</dt><dd>{{if .Commit}}<code>{{printf "%.12s" .Commit}}</code> en <code>{{.Rama}}</code><pre> {{.Cambios}}</pre>{{else}}Ninguno confirmado{{end}}</dd>
+  {{if .Reglas}}<dt>No se puede romper</dt><dd><ul>{{range .Reglas}}<li>{{.}}</li>{{end}}</ul></dd>{{end}}
+  {{if .Decisiones}}<dt>Pasos elegidos</dt><dd><ul>{{range .Decisiones}}<li>{{.Cuando.Local.Format "15:04"}} · {{.Paso}} · {{.Motivo}}</li>{{end}}</ul></dd>{{end}}
+ </dl>
+</article>
+{{end}}
+{{if .Omitidas}}<p>{{.Omitidas}} encargos antiguos no se muestran. Lista completa: <code>cthulhu encargo ver</code></p>{{end}}
+</main></html>

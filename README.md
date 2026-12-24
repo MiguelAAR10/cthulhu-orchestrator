@@ -157,6 +157,8 @@ Con `cthulhu hook instalar`, en la carpeta donde conversas con Claude Code, un �
 
 `cthulhu brain crear ID` da a cada proyecto su propia memoria de decisiones, fuera del repositorio. Una nota lleva decisión, motivo, fuente, estado y vigencia. `brain anotar` solo guarda propuestas: cuentan cuando el responsable ejecuta `brain adoptar NOTA` en su terminal.
 
+`cthulhu studio` abre `http://127.0.0.1:13150`: por cada encargo muestra quién lo tiene, qué lo bloquea, la evidencia, los cambios y la próxima decisión. Primero va lo que espera al responsable. Solo lee y solo atiende en esa máquina. Desde otra, usa un túnel: `ssh -L 13150:127.0.0.1:13150 SERVIDOR`.
+
 ### Ejecución local de un lote autorizado
 
 Desde el checkout principal, consulta `orq2 workflow next`. Entrega las órdenes de confianza por entrada estándar con `orq2 workflow drive < "$lote"`. Guarda el lote fuera del repositorio. Los comandos tienen los permisos de tu terminal. Revisa sus argumentos y evita incluir secretos, ya que el supervisor registra la orden. El ejemplo muestra la forma de una entrada.

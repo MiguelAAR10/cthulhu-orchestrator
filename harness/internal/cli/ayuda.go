@@ -11,6 +11,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu mision lanzar ID construir|comprobar|revisar|entregar --revision N --motivo M [--indicaciones I]
   cthulhu hook instalar                 en la carpeta donde conversas: deja que tu «sí» del chat apruebe
 
+  cthulhu studio [--puerto 13150]       las misiones de este proyecto en el navegador, solo en 127.0.0.1
   cthulhu brain crear ID [DIR]          memoria de decisiones de este proyecto, fuera del repositorio
   cthulhu brain anotar < nota.json | ver [NOTA] | buscar 'NECESIDAD' | adoptar NOTA [--reemplaza OTRA] | retirar NOTA
 

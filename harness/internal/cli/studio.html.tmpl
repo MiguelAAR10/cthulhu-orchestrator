@@ -1,78 +1,7 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cthulhu Studio · {{.Product.Name}} · Entrega</title>
-<style>
-*{box-sizing:border-box}
-body{--ink:#22261f;--paper-2:#faf9f3;--line:#c1c4b6;--leaf:#dae5bd;
- background:radial-gradient(#d4d3c7 .8px,transparent 1px) 0 0/16px 16px,#eeede6;
- color:var(--ink);font:1rem/1.55 "Segoe UI",sans-serif;
- margin:0 auto 4rem;padding:0 clamp(.9rem,4vw,4rem);max-width:82rem;overflow-wrap:anywhere}
-h1,h2,h3,p{margin:.6em 0}
-h1,h2,h3,.brand{font-family:"Jersey 10","Trebuchet MS",sans-serif;letter-spacing:-.035em;line-height:1.13}
-h1{font-size:clamp(1.9rem,5vw,4.4rem);margin:.25em 0}
-h2{font-size:clamp(1.5rem,3vw,2.2rem)}
-a{color:inherit;text-underline-offset:.18em}
-a:hover,summary:hover{text-decoration-thickness:2px;text-decoration-line:underline}
-:focus-visible{outline:3px solid #ac4c08;outline-offset:3px}
-[id]{scroll-margin:1rem}
-nav,.links{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .7rem}
-nav a,.links a,summary{display:inline-block;padding:.65rem .3rem;min-height:2.7rem}
-summary{display:list-item;cursor:pointer;font-weight:600}
-nav a{text-decoration:none;font-weight:650}
-.top{margin:1rem 0 1.6rem;padding:.3rem 1rem;background:#f9f8f2;border-bottom:1px solid var(--line)}
-.brand{margin-right:auto;font-size:1.25rem}
-.eyebrow,.workcard>small:first-child,.state{font:700 .78rem/1.5 "Pixelify Sans",monospace;letter-spacing:.06em;text-transform:uppercase}
-header{background:radial-gradient(circle at 85% 60%,#465338,transparent 25%),#232d26;color:#faf9f1;
- display:grid;grid-template-columns:minmax(0,1fr) 28%;align-items:center;
- clip-path:polygon(0 0,calc(100% - 20px) 0,100% 20px,100% 100%,20px 100%,0 calc(100% - 20px))}
-.intro{padding:clamp(1.3rem,4.5vw,3.3rem)}
-.intro p{max-width:60ch;color:#e5e9dd}
-header .eyebrow{color:var(--leaf)}
-.links a{background:var(--leaf);color:var(--ink);padding:.7rem 1rem;text-decoration:none;font-weight:bold}
-.links{margin-top:1.3rem}
-.mascot{height:100%;display:grid;place-items:center;
- background:linear-gradient(#c7d79c15 1px,transparent 1px) 0 0/1.5rem 1.5rem,linear-gradient(90deg,#c7d79c15 1px,transparent 1px) 0 0/1.5rem 1.5rem}
-.mascot svg{width:66%;max-width:13rem;border-radius:50%;padding:11%;border:1px solid #dae5bd60;box-shadow:0 0 0 .6rem #dae5bd18,0 0 0 1.2rem #dae5bd0a}
-.map{display:grid;gap:1rem 3rem;grid-template-columns:14rem minmax(0,1fr);margin-top:2rem}
-.index{align-self:start;display:grid;gap:0;position:sticky;top:1rem;background:var(--paper-2);border-top:3px solid var(--ink)}
-.index a{padding:.6rem .85rem;border-bottom:1px solid var(--line)}
-.index a:hover,.index a:focus-visible{background:var(--leaf)}
-.index span{float:right;color:#58614e;font-weight:400}
-section+section{margin-top:2rem}
-section h2{margin-top:0}
-section:target>h2{text-decoration:underline;text-decoration-color:#70814b;text-underline-offset:.18em}
-.node,.inventory,.workcard{padding:1rem 1.2rem;background:var(--paper-2);border-top:2px solid #859260;min-width:0}
-.node{position:relative;margin:.75rem 0 0 1.25rem}
-.tree{border-left:1px solid #77826a;padding-bottom:1px}
-.node:before{content:"";position:absolute;top:1.5rem;left:-1.25rem;border-top:1px solid #77826a;width:1.25rem}
-.node:target{outline:3px solid #875314;background:#fff9e3}
-.state{color:#485626}
-.conflicting,.warning{background:#f8e7d9;border-color:#a95837}
-.conflicting .state,.warning{color:#823216}
-.hypothesis{background:#e9edf6;border-color:#677eab}
-.hypothesis .state{color:#344e7d}
-.node p{font-size:1.1rem}
-.node code,.inventory code{font-size:.9rem}
-.related{font-size:.95rem}
-.related a{display:inline-block;font-weight:600;padding:.4rem}
-ul{padding:0;list-style:none}
-li{padding:6px 0;border-top:1px solid #d8deda}
-li span{color:#535849;display:inline-block;min-width:7rem}
-.livegrid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))}
-.workcard{border-top-color:var(--ink)}
-.workcard h2{font-size:1.35rem}
-#entrega{margin:2.8rem 0 1.25rem;border-top:1px solid var(--line);padding-top:1rem}
-.fallido{color:#a8201c}.pendiente{color:#904700}.aprobado{color:#08735b}
-@media(max-width:48rem),(max-height:34rem){
- .map{display:block}.index{display:flex;position:static;gap:.3rem;margin-bottom:1.4rem;background:none;border:0}
- .index a{background:var(--paper-2);padding:.55rem}.index span{margin-left:.5rem}
-}
-@media(max-width:36rem){
- .brand{width:100%;padding-top:.6rem}.top{margin-bottom:.8rem}
- header{display:block}.mascot{display:none}.node{margin-left:.75rem}.node:before{width:.75rem;left:-.75rem}
- .node,.inventory{padding:.9rem}li span{display:block}
-}
-</style>
+{{template "estilo"}}
 <nav class="top" id="inicio" aria-label="Studio"><strong class="brand">Cthulhu Studio</strong>
 <a href="#producto">Producto</a><a href="#fuentes">Fuentes</a><a href="#entrega">Ejecución</a></nav>
 <main>
@@ -165,3 +94,75 @@ li span{color:#535849;display:inline-block;min-width:7rem}
 <article class="workcard"><small>Última fusión en este historial</small>{{if .Merge}}<p><code>{{.Merge}}</code></p>{{else}}<p>Sin fusiones registradas.</p>{{end}}<p>La presencia en Git no acredita el despliegue.</p></article>
 </div></main><p>Estas observaciones locales no autorizan la entrega. Regenera la captura al cambiar de revisión.</p><a href="#inicio">Volver al inicio ↑</a></html>
 {{define "sources"}}<ul>{{range .}}<li><span>{{if eq .Kind "history"}}Commit{{else if eq .Kind "doc"}}Documento{{else if eq .Kind "code"}}Código{{else}}Prueba{{end}}</span> <code>{{.Path}}{{if ne .Kind "history"}}:{{.Line}}{{end}}</code></li>{{end}}</ul>{{end}}
+{{define "estilo"}}<style>
+*{box-sizing:border-box}
+body{--ink:#22261f;--paper-2:#faf9f3;--line:#c1c4b6;--leaf:#dae5bd;
+ background:radial-gradient(#d4d3c7 .8px,transparent 1px) 0 0/16px 16px,#eeede6;
+ color:var(--ink);font:1rem/1.55 "Segoe UI",sans-serif;
+ margin:0 auto 4rem;padding:0 clamp(.9rem,4vw,4rem);max-width:82rem;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:.6em 0}
+h1,h2,h3,.brand{font-family:"Jersey 10","Trebuchet MS",sans-serif;letter-spacing:-.035em;line-height:1.13}
+h1{font-size:clamp(1.9rem,5vw,4.4rem);margin:.25em 0}
+h2{font-size:clamp(1.5rem,3vw,2.2rem)}
+a{color:inherit;text-underline-offset:.18em}
+a:hover,summary:hover{text-decoration-thickness:2px;text-decoration-line:underline}
+:focus-visible{outline:3px solid #ac4c08;outline-offset:3px}
+[id]{scroll-margin:1rem}
+nav,.links{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .7rem}
+nav a,.links a,summary{display:inline-block;padding:.65rem .3rem;min-height:2.7rem}
+summary{display:list-item;cursor:pointer;font-weight:600}
+nav a{text-decoration:none;font-weight:650}
+.top{margin:1rem 0 1.6rem;padding:.3rem 1rem;background:#f9f8f2;border-bottom:1px solid var(--line)}
+.brand{margin-right:auto;font-size:1.25rem}
+.eyebrow,.workcard>small:first-child,.state{font:700 .78rem/1.5 "Pixelify Sans",monospace;letter-spacing:.06em;text-transform:uppercase}
+header{background:radial-gradient(circle at 85% 60%,#465338,transparent 25%),#232d26;color:#faf9f1;
+ display:grid;grid-template-columns:minmax(0,1fr) 28%;align-items:center;
+ clip-path:polygon(0 0,calc(100% - 20px) 0,100% 20px,100% 100%,20px 100%,0 calc(100% - 20px))}
+.intro{padding:clamp(1.3rem,4.5vw,3.3rem)}
+.intro p{max-width:60ch;color:#e5e9dd}
+header .eyebrow{color:var(--leaf)}
+.links a{background:var(--leaf);color:var(--ink);padding:.7rem 1rem;text-decoration:none;font-weight:bold}
+.links{margin-top:1.3rem}
+.mascot{height:100%;display:grid;place-items:center;
+ background:linear-gradient(#c7d79c15 1px,transparent 1px) 0 0/1.5rem 1.5rem,linear-gradient(90deg,#c7d79c15 1px,transparent 1px) 0 0/1.5rem 1.5rem}
+.mascot svg{width:66%;max-width:13rem;border-radius:50%;padding:11%;border:1px solid #dae5bd60;box-shadow:0 0 0 .6rem #dae5bd18,0 0 0 1.2rem #dae5bd0a}
+.map{display:grid;gap:1rem 3rem;grid-template-columns:14rem minmax(0,1fr);margin-top:2rem}
+.index{align-self:start;display:grid;gap:0;position:sticky;top:1rem;background:var(--paper-2);border-top:3px solid var(--ink)}
+.index a{padding:.6rem .85rem;border-bottom:1px solid var(--line)}
+.index a:hover,.index a:focus-visible{background:var(--leaf)}
+.index span{float:right;color:#58614e;font-weight:400}
+section+section{margin-top:2rem}
+section h2{margin-top:0}
+section:target>h2{text-decoration:underline;text-decoration-color:#70814b;text-underline-offset:.18em}
+.node,.inventory,.workcard{padding:1rem 1.2rem;background:var(--paper-2);border-top:2px solid #859260;min-width:0}
+.node{position:relative;margin:.75rem 0 0 1.25rem}
+.tree{border-left:1px solid #77826a;padding-bottom:1px}
+.node:before{content:"";position:absolute;top:1.5rem;left:-1.25rem;border-top:1px solid #77826a;width:1.25rem}
+.node:target{outline:3px solid #875314;background:#fff9e3}
+.state{color:#485626}
+.conflicting,.warning{background:#f8e7d9;border-color:#a95837}
+.conflicting .state,.warning{color:#823216}
+.hypothesis{background:#e9edf6;border-color:#677eab}
+.hypothesis .state{color:#344e7d}
+.node p{font-size:1.1rem}
+.node code,.inventory code{font-size:.9rem}
+.related{font-size:.95rem}
+.related a{display:inline-block;font-weight:600;padding:.4rem}
+ul{padding:0;list-style:none}
+li{padding:6px 0;border-top:1px solid #d8deda}
+li span{color:#535849;display:inline-block;min-width:7rem}
+.livegrid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))}
+.workcard{border-top-color:var(--ink)}
+.workcard h2{font-size:1.35rem}
+#entrega{margin:2.8rem 0 1.25rem;border-top:1px solid var(--line);padding-top:1rem}
+.fallido{color:#a8201c}.pendiente{color:#904700}.aprobado{color:#08735b}
+@media(max-width:48rem),(max-height:34rem){
+ .map{display:block}.index{display:flex;position:static;gap:.3rem;margin-bottom:1.4rem;background:none;border:0}
+ .index a{background:var(--paper-2);padding:.55rem}.index span{margin-left:.5rem}
+}
+@media(max-width:36rem){
+ .brand{width:100%;padding-top:.6rem}.top{margin-bottom:.8rem}
+ header{display:block}.mascot{display:none}.node{margin-left:.75rem}.node:before{width:.75rem;left:-.75rem}
+ .node,.inventory{padding:.9rem}li span{display:block}
+}
+</style>{{end}}

@@ -57,7 +57,7 @@ Si cambia el alcance, el riesgo, el coste o el código de partida, cancela con `
 
 ## Mientras corre
 
-Quien construye no revisa, y tú tampoco haces su trabajo. Sigue disponible para conversar. `cthulhu mision esperar ID`, en segundo plano, avisa cuando algo cambia; `cthulhu mision ver ID` muestra el estado. Al terminar cuenta en pocas líneas qué cambió, cómo se comprobó, la rama y qué decisión falta. Integrar, publicar o desplegar necesita otro sí.
+Quien construye no revisa, y tú tampoco haces su trabajo. Sigue disponible para conversar. `cthulhu mision esperar ID`, en segundo plano, avisa cuando algo cambia; `cthulhu mision ver ID` muestra el estado, y `cthulhu studio` se lo enseña al responsable en el navegador. Al terminar cuenta en pocas líneas qué cambió, cómo se comprobó, la rama y qué decisión falta. Integrar, publicar o desplegar necesita otro sí.
 
 Tras dos fallos por lo mismo, para. Di qué falla y propón algo más simple. No lances otro intento igual.
 

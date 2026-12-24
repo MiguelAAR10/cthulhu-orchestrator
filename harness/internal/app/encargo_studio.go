@@ -1,0 +1,129 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"orq/internal/gitx"
+)
+
+// MisionStudio es lo que una persona necesita para saber cómo va un encargo y qué le toca.
+type MisionStudio struct {
+	ID, Titulo, ParaQue, Estado, Responsable, Bloqueo string
+	Evidencia, Reglas                                 []string
+	Decisiones                                        []Decision
+	Cambios, Commit, Rama, Informe, Proxima           string
+	TuTurno, Terminada                                bool
+	Ultimo                                            time.Time
+}
+
+const maxStudio = 30
+
+// Studio lee los encargos sin cambiar nada. Primero va lo que espera al responsable. Devuelve
+// también cuántos antiguos quedaron fuera.
+func (s Encargos) Studio() ([]MisionStudio, int, error) {
+	lista, err := s.Listar()
+	if err != nil {
+		return nil, 0, err
+	}
+	var out []MisionStudio
+	for _, e := range lista {
+		out = append(out, s.vista(e))
+	}
+	orden := func(m MisionStudio) int {
+		switch {
+		case m.TuTurno:
+			return 0
+		case !m.Terminada:
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(out, func(a, b MisionStudio) int {
+		return cmp.Or(orden(a)-orden(b), b.Ultimo.Compare(a.Ultimo))
+	})
+	sobran := max(0, len(out)-maxStudio)
+	out = out[:len(out)-sobran]
+	for i := range out {
+		out[i].cambios(s.root)
+	}
+	return out, sobran, nil
+}
+
+func (s Encargos) vista(e EstadoEncargo) MisionStudio {
+	p := e.Propuesta
+	v := MisionStudio{ID: e.ID, Titulo: cmp.Or(p.Titulo, "Encargo ilegible"), ParaQue: p.ParaQue, Reglas: p.Reglas, Decisiones: e.Decisiones,
+		Commit: e.Commit, Rama: e.Rama, Ultimo: e.ultimo, Cambios: p.Base, Proxima: "Ninguna por ahora. " + e.siguiente()}
+	if e.HuellaInforme != "" {
+		v.Informe = e.Informe
+	}
+	if e.Aprobacion != nil {
+		desde := "la terminal"
+		if e.Aprobacion.Via == "chat" {
+			desde = "el chat"
+		}
+		v.Evidencia = append(v.Evidencia, "Tu sí: "+e.Aprobacion.Cuando.Local().Format("02/01 15:04")+", desde "+desde)
+	}
+	if e.Comprobacion != "" {
+		v.Evidencia = append(v.Evidencia, "Comprobación: "+e.Comprobacion+" · "+strings.Join(p.Comando, " "))
+	}
+	if e.Veredicto != "" {
+		v.Evidencia = append(v.Evidencia, "Revisión: "+e.Veredicto)
+	}
+	director := "Orquestador claude " + p.Config.Orquestador.Modelo
+	switch e.Resultado {
+	case "propuesto":
+		v.Estado, v.Responsable, v.TuTurno = "Espera tu sí", "Tú", true
+		v.Proxima = "Leer la tarjeta y decir sí o no"
+	case "entregado":
+		v.Estado, v.Responsable, v.TuTurno, v.Terminada = "Terminada", "Tú", true, true
+		v.Proxima = "Revisar la rama " + e.Rama + " y decidir si se integra"
+	case "cancelado":
+		v.Estado, v.Responsable, v.Terminada = "Cancelada", "Nadie", true
+		v.Bloqueo, v.Proxima = e.Motivo, "Ninguna"
+	case "bloqueado":
+		v.Estado, v.Responsable, v.TuTurno = "Detenida en "+e.Etapa, "Tú", true
+		v.Bloqueo, v.Proxima = e.Motivo, e.siguiente()
+	case porDecidir:
+		v.Estado, v.Responsable = "Eligiendo el siguiente paso", director
+	default:
+		v.Estado = "En " + e.Etapa
+		if e.Resultado == esperandoTurno {
+			v.Estado, v.Bloqueo = "Espera turno para "+e.Etapa, e.Motivo
+		}
+		switch e.Etapa {
+		case "construir", "reparar":
+			v.Responsable = "Constructor claude " + p.Config.Constructor.Modelo
+		case "revisar":
+			proveedor, revisor := p.revisor()
+			v.Responsable = "Revisor " + proveedor + " " + revisor.Modelo
+		default:
+			v.Responsable = "Cthulhu"
+		}
+	}
+	return v
+}
+
+// cambios resume el diff y mira si lo entregado ya está en la rama actual del proyecto.
+func (v *MisionStudio) cambios(root string) {
+	base := v.Cambios
+	v.Cambios = ""
+	if v.Commit == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stat, err := gitx.Principal(ctx, root, "diff", "--stat", base, v.Commit, "--")
+	if err != nil {
+		stat = "No se pudo leer el cambio en Git"
+	}
+	v.Cambios = strings.TrimRight(stat, "\n")
+	if v.Terminada && v.TuTurno {
+		if _, err := gitx.Principal(ctx, root, "merge-base", "--is-ancestor", v.Commit, "HEAD"); err == nil {
+			v.TuTurno, v.Estado, v.Responsable, v.Proxima = false, "Integrada en la rama actual", "Nadie", "Ninguna"
+		}
+	}
+}
