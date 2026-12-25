@@ -157,7 +157,7 @@ Con `cthulhu hook instalar`, en la carpeta donde conversas con Claude Code, un �
 
 `cthulhu brain crear ID` da a cada proyecto su propia memoria de decisiones, fuera del repositorio. Una nota lleva decisión, motivo, fuente, estado y vigencia. `brain anotar` solo guarda propuestas: cuentan cuando el responsable ejecuta `brain adoptar NOTA` en su terminal.
 
-`cthulhu studio` abre `http://127.0.0.1:13150`: por cada encargo muestra quién lo tiene, qué lo bloquea, la evidencia, los cambios y la próxima decisión. Primero va lo que espera al responsable. Solo lee y solo atiende en esa máquina. Desde otra, usa un túnel: `ssh -L 13150:127.0.0.1:13150 SERVIDOR`.
+`cthulhu studio` abre `http://127.0.0.1:13150`: primero lo que espera al responsable, luego lo que está en marcha, con sus etapas y sus agentes, y al final lo terminado. Cada misión abre su detalle: qué ha pasado y cuánto tardó, por qué falló, la evidencia y los cambios. «Conocimiento» reúne las decisiones del Brain y el mapa del producto. Se actualiza sola y avisa si pierde la conexión. Solo lee: las decisiones se copian desde ahí y se toman en el chat o en la terminal. Solo atiende en esa máquina. Desde otra, usa un túnel: `ssh -L 13150:127.0.0.1:13150 SERVIDOR`.
 
 ### Ejecución local de un lote autorizado
 

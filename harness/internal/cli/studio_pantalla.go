@@ -118,6 +118,10 @@ func palabra(m app.MisionStudio) string {
 	case m.TuTurno:
 		return "Espera tu sí"
 	}
+	if n := len(m.Historia); n > 0 && !m.Terminada && m.Historia[n-1].Estado == app.EtapaEnCurso {
+		return cmp.Or(map[string]string{"preparar": "Preparando", "construir": "Construyendo", "reparar": "Corrigiendo", "comprobar": "Comprobando",
+			"revisar": "Revisando", "entregar": "Entregando"}[m.Historia[n-1].Clave], m.Estado)
+	}
 	return m.Estado
 }
 
