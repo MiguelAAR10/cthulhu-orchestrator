@@ -45,6 +45,7 @@ type EstadoEncargo struct {
 	Prioridad       string           `json:"prioridad"`
 	Puesto          int              `json:"puesto,omitempty"`         // en la cola, desde 1
 	SeRetoma        bool             `json:"se_retoma_solo,omitempty"` // se quedó sin motor y Cthulhu lo relanza
+	Calidad         calidadEncargo   `json:"calidad"`
 	dir, correccion string
 	intento         int
 	inicio, ultimo  time.Time
@@ -257,6 +258,7 @@ func (e *EstadoEncargo) transicion(v diario.Evento) error {
 		e.Duraciones = append(e.Duraciones, fmt.Sprintf("%s %s (%s)", e.Etapa, v.TS.Sub(e.inicio).Round(time.Millisecond), v.Resultado))
 		e.inicio = time.Time{}
 		e.HuellaInforme = dataString(v, "informe")
+		e.recogerCalidad(v)
 		if v.Resultado == "corregir" || v.Resultado == "bloqueado" {
 			switch e.Etapa {
 			case "comprobar":

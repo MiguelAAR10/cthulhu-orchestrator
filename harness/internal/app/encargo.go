@@ -50,9 +50,10 @@ const (
 type propuestaEncargo struct {
 	TarjetaEncargo
 	LugarPlan
-	Base     string             `json:"base"`
-	Config   config.Encargo     `json:"config"`
-	Proyecto *identidadProyecto `json:"proyecto,omitempty"`
+	Base      string             `json:"base"`
+	Config    config.Encargo     `json:"config"`
+	Proyecto  *identidadProyecto `json:"proyecto,omitempty"`
+	Controles []Control          `json:"controles,omitempty"` // los declarados al proponer, el sí los cubre
 }
 
 func (p propuestaEncargo) Tarjeta() string {
@@ -79,7 +80,7 @@ func (p propuestaEncargo) Tarjeta() string {
 		proyecto = "🏷️ Proyecto: " + p.Proyecto.Nombre + "\n"
 	}
 	return proyecto + fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n%s📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Prioridad %s · Base %s\n",
-		p.Titulo, p.Instrucciones, p.ParaQue, p.origen(), strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, quien, cmp.Or(p.Prioridad, "normal"), p.Base)
+		p.Titulo, p.Instrucciones, p.ParaQue, p.origen(), strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, p.lineaControles()+quien, cmp.Or(p.Prioridad, "normal"), p.Base)
 }
 
 func (p propuestaEncargo) revisor() (string, config.AgenteEncargo) {
@@ -266,6 +267,9 @@ func (s Encargos) preparar(t TarjetaEncargo, sustituidas []string) (propuestaEnc
 		return e, err
 	}
 	p.Config = cfg.Encargo
+	if p.Controles, err = LeerControles(s.root); err != nil {
+		return e, err
+	}
 	if p.Proyecto, err = s.identidad(); err != nil {
 		return e, err
 	}

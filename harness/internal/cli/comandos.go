@@ -19,6 +19,7 @@ var comandos = map[string][]string{
 	"hook":         {"prompt", "instalar"},                                                                                                  // orq2 only
 	"brain":        {"crear", "anotar", "ver", "buscar", "adoptar", "retirar"},                                                              // orq2 only
 	"studio":       nil,                                                                                                                     // orq2 only
+	"calidad":      {"detectar", "guardar", "ver"},                                                                                          // orq2 only
 	"arquitectura": nil,                                                                                                                     // orq2 only
 	"medir":        nil,                                                                                                                     // orq2 only
 	"limpiar":      {"aplicar"},                                                                                                             // orq2 only
