@@ -32,6 +32,8 @@ type OrigenTarjeta struct {
 	Hoy    string         `json:"hoy,omitempty"`   // qué existe ya
 	Citas  []string       `json:"citas,omitempty"` // ruta:línea en el commit de partida
 	Fuente *FuenteTarjeta `json:"fuente,omitempty"`
+	// Funcion nombra la parte del producto a la que pertenece, como la llama su mapa.
+	Funcion string `json:"funcion,omitempty"`
 
 	Habilidades      []string           `json:"habilidades,omitempty"`       // nombres que pide quien propone
 	HabilidadesFijas []HabilidadTarjeta `json:"habilidades_fijas,omitempty"` // la versión exacta, puesta por Go
@@ -74,6 +76,9 @@ func (o OrigenTarjeta) validar() error {
 	if (o.Hoy == "") != (len(o.Citas) == 0) || len(o.Citas) > 8 {
 		return errors.New("hoy (qué existe ya) y citas (de 1 a 8 ruta:línea) van juntos")
 	}
+	if o.Funcion != "" && (!lineaVisible(o.Funcion) || strings.TrimSpace(o.Funcion) != o.Funcion || len([]rune(o.Funcion)) > 80) {
+		return errors.New("funcion: el nombre de una función del producto, en una línea de hasta 80 caracteres")
+	}
 	for _, c := range o.Citas {
 		if _, _, err := partirCita(c); err != nil {
 			return err
@@ -89,6 +94,9 @@ func (p propuestaEncargo) origen() string {
 	var b strings.Builder
 	if p.Hoy != "" {
 		fmt.Fprintf(&b, "🔎 Hoy: %s (%s)\n", p.Hoy, strings.Join(p.Citas, " · "))
+	}
+	if p.Funcion != "" {
+		fmt.Fprintf(&b, "🗺️ Función del producto: %s\n", p.Funcion)
 	}
 	if p.Plan != "" {
 		fmt.Fprintf(&b, "🧭 Plan %s: %d de %d. %s\n", p.Plan, p.Orden, p.Total, p.Motivo)
