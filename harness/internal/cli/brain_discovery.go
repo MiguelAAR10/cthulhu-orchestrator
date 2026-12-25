@@ -313,7 +313,7 @@ func lista(as []discovery.Afectado) string {
 }
 
 func mostrarImpacto(out io.Writer, im discovery.Impacto) {
-	if im.Encontrado {
+	if im.Encontrado && im.Tipo != "" { // con varios nodos (un resumen) no hay uno que nombrar
 		fmt.Fprintf(out, "Si cambia %s (%s «%s»):\n", im.Nodo, im.Tipo, im.Nombre)
 	}
 	for _, g := range []struct {
