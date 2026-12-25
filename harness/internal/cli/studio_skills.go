@@ -31,6 +31,8 @@ type fichaSkill struct {
 	Ensena   string      `json:"ensena,omitempty"` // el texto que reciben los agentes
 	Casos    []casoSkill `json:"casos"`
 	Orden    *ordenSkill `json:"orden"` // null: nada que hacer
+	// La hora de la lectura cambia siempre: fuera de aquí, sin cambios se responde 304.
+	Comprobada *struct{} `json:"comprobada,omitempty"`
 }
 
 // grupoSkills es una de las tres preguntas: qué se usa, qué espera al responsable y qué falla.

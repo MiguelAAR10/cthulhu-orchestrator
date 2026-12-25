@@ -50,7 +50,7 @@ func (c integracionesStudio) leer(ctx context.Context, s app.Encargos) integraci
 	if v, ok := c[s.Raiz()]; ok && time.Since(v.Comprobado) < reposoIntegraciones {
 		return v
 	}
-	v := leerIntegraciones(ctx, s)
+	v := leerIntegraciones(context.WithoutCancel(ctx), s) // cerrar la pestaña no deja un fallo guardado
 	c[s.Raiz()] = v
 	return v
 }
