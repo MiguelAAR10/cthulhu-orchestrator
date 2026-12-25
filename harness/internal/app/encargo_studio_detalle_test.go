@@ -163,6 +163,13 @@ func TestStudioToleraLoQueNoConoce(t *testing.T) {
 	if len(h) != 1 || h[0].Estado != EtapaHecha || h[0].Duracion() != time.Minute {
 		t.Fatalf("%+v", h)
 	}
+	// En la cola no trabaja nadie, aunque el diario diga que ya está aprobada.
+	v := MisionStudio{Estado: "En construir", DetalleStudio: DetalleStudio{Puesto: "2 de 3"}}
+	e := EstadoEncargo{Etapa: "construir", Resultado: "aprobado"}
+	v.encolar(e)
+	if a := (Encargos{}).agentes(e, &v, nil); !v.PorTurno || !strings.HasPrefix(v.Estado, "Espera turno") || a[0].Estado != AgenteEspera {
+		t.Fatalf("%q %+v", v.Estado, a)
+	}
 	s, _ := misionPrueba(t, "", rutaMision)
 	for _, id := range []string{"../../etc", "ffffffffffff", ""} {
 		if _, err := s.StudioDe(id); err == nil {

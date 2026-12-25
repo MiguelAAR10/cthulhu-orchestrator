@@ -97,23 +97,36 @@ func (s Encargos) StudioDe(id string) (MisionStudio, error) {
 	v := s.vista(e)
 	v.integrada(s.root)
 	s.detallar(&v, e, runs)
+	v.Minutos = s.minutos(e)
 	v.cambios(s.root)
 	return v, nil
 }
 
 // cola y minutos son los dos huecos que llenan otras piezas: la cola con prioridad y la medición.
+// Un puesto distinto de vacío y de desconocido basta para que Studio enseñe la misión en la cola.
 func (s Encargos) cola(EstadoEncargo) (prioridad, puesto string) { return Desconocido, Desconocido }
 func (s Encargos) minutos(EstadoEncargo) string                  { return Desconocido }
+
+func (v *MisionStudio) encolar(e EstadoEncargo) {
+	enCola := v.Puesto != "" && v.Puesto != Desconocido
+	v.PorTurno = e.Resultado == esperandoTurno || enCola && !v.Terminada && !v.Detenida
+	if v.PorTurno {
+		v.Estado = "Espera turno para " + e.Etapa
+		if e.Etapa == "decidir" {
+			v.Estado = "Espera turno para seguir"
+		}
+	}
+}
 
 func (s Encargos) detallar(v *MisionStudio, e EstadoEncargo, runs []recordedRun) {
 	p := e.Propuesta
 	v.Instrucciones, v.Fin, v.Comando, v.Toca, v.NoToca = p.Instrucciones, p.TarjetaEncargo.Fin, enTerminal(p.Comando), p.Toca, p.NoToca
 	v.Carpeta, v.Log, v.Huella, v.Apartado = e.Carpeta, e.Log, e.Huella, e.Apartado
 	v.Prioridad, v.Puesto = s.cola(e)
-	v.Minutos = s.minutos(e)
+	v.Minutos = Desconocido
 	v.Ilegible = p.Titulo == "" || e.Etapa == ""
 	v.Detenida = e.Resultado == "bloqueado"
-	v.PorTurno = e.Resultado == esperandoTurno
+	v.encolar(e)
 	v.Viva = !v.Terminada && !v.TuTurno
 	v.Causa, v.Tecnico = enClaro(e.Motivo)
 	if !v.Ilegible {
@@ -177,12 +190,20 @@ func historia(eventos []diario.Evento, e EstadoEncargo) []EtapaStudio {
 				a.Espera, a.Inicio = v.TS.Sub(a.Inicio), v.TS
 			}
 			a.Estado, a.Fin, a.Causa, a.Tecnico = EtapaHecha, v.TS, "", ""
-			if v.Resultado != "ok" {
+			if v.Resultado == "interrumpido" {
+				a.Estado = EtapaInterrumpida
+				a.Causa, a.Tecnico = enClaro(v.Detalle)
+			} else if v.Resultado != "ok" {
 				a.Estado = EtapaFallida
 				a.Causa, a.Tecnico = enClaro(v.Detalle)
 				if v.De == "revisar" && v.Resultado == "corregir" { // son palabras del revisor, no un motivo del motor
 					a.Causa, a.Tecnico = "El revisor pidió cambios: "+v.Detalle, ""
 				}
+			}
+		case "detener":
+			if a != nil {
+				a.Estado, a.Fin = EtapaInterrumpida, v.TS
+				a.Causa, a.Tecnico = enClaro(v.Detalle)
 			}
 		case "continuar", "cancelar":
 			if a != nil { // no consta cuándo se cortó
@@ -277,12 +298,12 @@ func (s Encargos) agentes(e EstadoEncargo, v *MisionStudio, runs []recordedRun) 
 		if n := len(v.Historia); n > 0 {
 			a.Desde = v.Historia[n-1].Inicio
 		}
-		switch e.Resultado {
-		case "en_curso", "aprobado":
-			a.Estado, a.Haciendo = AgenteTrabaja, haciendo
-		case esperandoTurno:
+		switch {
+		case v.PorTurno:
 			a.Estado, a.Haciendo = AgenteEspera, "Espera turno en la máquina"
-		case "bloqueado":
+		case e.Resultado == "en_curso" || e.Resultado == "aprobado":
+			a.Estado, a.Haciendo = AgenteTrabaja, haciendo
+		case e.Resultado == "bloqueado":
 			a.Estado, a.Haciendo, a.Desde = AgenteDetenido, "Se detuvo aquí", time.Time{}
 		}
 	}
