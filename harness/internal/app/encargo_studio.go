@@ -29,10 +29,13 @@ func (s Encargos) Studio() ([]MisionStudio, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	principal, _ := buscarPrincipal(ctx, s.root) // sin saberla, nada figura como integrado
+	cancel()
 	var out []MisionStudio
 	for _, e := range lista {
 		v := s.vista(e)
-		v.integrada(s.root)
+		v.integrada(principal, s.root)
 		out = append(out, v)
 	}
 	out, sobran := elegirStudio(out)
@@ -136,14 +139,14 @@ func (v *MisionStudio) cambios(root string) {
 	v.Cambios = strings.TrimRight(stat, "\n")
 }
 
-// integrada mira si lo entregado ya está en la rama actual del proyecto.
-func (v *MisionStudio) integrada(root string) {
+// integrada mira si lo entregado ya está en la rama principal, con la misma regla que medir y limpiar.
+func (v *MisionStudio) integrada(principal ramaPrincipal, root string) {
 	if v.Commit == "" || !v.Terminada || !v.TuTurno {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := gitx.Principal(ctx, root, "merge-base", "--is-ancestor", v.Commit, "HEAD"); err == nil {
-		v.TuTurno, v.Estado, v.Responsable, v.Proxima = false, "Integrada en la rama actual", "Nadie", "Ninguna"
+	if dentro, err := principal.contiene(ctx, root, v.Commit); err == nil && dentro {
+		v.TuTurno, v.Estado, v.Responsable, v.Proxima = false, "Integrada en "+principal.Nombre, "Nadie", "Ninguna"
 	}
 }

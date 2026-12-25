@@ -48,8 +48,18 @@ Criterio adoptado por quien tiene autoridad, aplicable al caso y sin sustitució
 **Tarjeta**.
 Propuesta que el responsable lee antes de decir sí: qué, para qué, qué toca, qué no, qué regla no se rompe y cuándo termina. Su huella ata el sí a ese texto exacto.
 
+**Plan**.
+De una a cinco tarjetas que salen de una misma necesidad, con orden y dependencias. Se guardan juntas y se aprueban una por una.
+_Evitar_: lote. Un sí nunca vale para varias.
+
+**Entregada** e **integrada**.
+Entregada: el cambio está comprobado en su propia rama. Integrada: su commit ya está en la rama principal, local o de origin. Una tarjeta que depende de ella puede empezar cuando ese commit está en la rama actual, de la que parte.
+
 **Encargo**.
 Una tarjeta con su estado, su rama y su registro. Puede ser un arreglo pequeño o una misión.
+
+**Cola**.
+Orden en que los encargos aprobados de un proyecto consiguen sitio: por prioridad, y sin que dos que tocan lo mismo construyan a la vez. No decide sobre dependencias: una tarjeta que espera a otra todavía no admite el sí.
 
 **Misión**.
 Encargo aprobado cuyos pasos elige un orquestador.

@@ -38,6 +38,7 @@ type TarjetaEncargo struct {
 	Reglas        []string `json:"reglas,omitempty"`  // lo que no se puede romper, lo recibe también el revisor
 	Ruta          string   `json:"ruta,omitempty"`
 	Prioridad     string   `json:"prioridad,omitempty"` // alta, normal o baja. Vacía es normal
+	OrigenTarjeta
 }
 
 // La ruta decide cuánto esfuerzo lleva lo aprobado. Vacía, los pasos son fijos y hay revisor.
@@ -48,6 +49,7 @@ const (
 
 type propuestaEncargo struct {
 	TarjetaEncargo
+	LugarPlan
 	Base   string         `json:"base"`
 	Config config.Encargo `json:"config"`
 }
@@ -71,8 +73,8 @@ func (p propuestaEncargo) Tarjeta() string {
 		proveedor, revisor := p.revisor()
 		quien += " · Revisa " + proveedor + " " + revisor.Modelo
 	}
-	return fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Prioridad %s · Base %s\n",
-		p.Titulo, p.Instrucciones, p.ParaQue, strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, quien, cmp.Or(p.Prioridad, "normal"), p.Base)
+	return fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n%s📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Prioridad %s · Base %s\n",
+		p.Titulo, p.Instrucciones, p.ParaQue, p.origen(), strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, quien, cmp.Or(p.Prioridad, "normal"), p.Base)
 }
 
 func (p propuestaEncargo) revisor() (string, config.AgenteEncargo) {
@@ -139,6 +141,9 @@ func (p propuestaEncargo) validar() error {
 		return errors.New("ruta debe ser arreglo o mision")
 	}
 	if err := errPrioridad(p.Prioridad); err != nil {
+		return err
+	}
+	if err := p.OrigenTarjeta.validar(); err != nil {
 		return err
 	}
 	c := p.Config
@@ -216,16 +221,32 @@ func limitesListos() error {
 func (s Encargos) dir(id string) string { return filepath.Join(s.root, ".orq", "encargos", id) }
 
 func (s Encargos) Proponer(archivo string) (EstadoEncargo, error) {
-	var p propuestaEncargo
-	var e EstadoEncargo
-	if err := limitesListos(); err != nil {
-		return e, err
-	}
 	raw, err := os.ReadFile(archivo)
 	if err != nil {
-		return e, err
+		return EstadoEncargo{}, err
 	}
-	if err = objetoEncargo(raw, &p.TarjetaEncargo); err != nil {
+	var t TarjetaEncargo
+	if err = objetoEncargo(raw, &t); err != nil {
+		return EstadoEncargo{}, err
+	}
+	soltar, err := s.candadoPlan()
+	if err != nil {
+		return EstadoEncargo{}, err
+	}
+	defer soltar()
+	p, err := s.preparar(t, nil)
+	if err != nil {
+		return EstadoEncargo{}, err
+	}
+	return s.guardar(diario.NuevaOp(), p)
+}
+
+// preparar comprueba una tarjeta contra el commit actual sin guardar nada. Las sustituidas no
+// cuentan como repetidas.
+func (s Encargos) preparar(t TarjetaEncargo, sustituidas []string) (propuestaEncargo, error) {
+	e := propuestaEncargo{TarjetaEncargo: t}
+	p := &e
+	if err := limitesListos(); err != nil {
 		return e, err
 	}
 	cfg, err := config.Cargar(s.root)
@@ -240,10 +261,15 @@ func (s Encargos) Proponer(archivo string) (EstadoEncargo, error) {
 	if err != nil {
 		return e, err
 	}
-	if err = (Proyecto{Root: s.root}).Excluir(); err != nil {
+	return e, s.comprobarOrigen(p, sustituidas)
+}
+
+func (s Encargos) guardar(id string, p propuestaEncargo) (EstadoEncargo, error) {
+	var e EstadoEncargo
+	err := (Proyecto{Root: s.root}).Excluir()
+	if err != nil {
 		return e, err
 	}
-	id := diario.NuevaOp()
 	dir := s.dir(id)
 	if err = os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
 		return e, err
@@ -254,7 +280,7 @@ func (s Encargos) Proponer(archivo string) (EstadoEncargo, error) {
 	if err = os.Mkdir(dir, 0700); err != nil {
 		return e, err
 	}
-	raw, err = json.MarshalIndent(p, "", "  ")
+	raw, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
 		return e, err
 	}

@@ -48,7 +48,19 @@ type ProductReport struct {
 	BrainContext string          `json:"brain_context,omitempty"`
 	Previous     string          `json:"previous,omitempty"`
 	Pending      []string        `json:"pending,omitempty"`
+	Review       []ProductReview `json:"review,omitempty"`
 	blobs        map[string]string
+}
+
+// ProductReview says why a saved claim is in doubt, so a reader opens only what changed. Text is
+// no longer backed: it is shown on request, never among the claims.
+type ProductReview struct {
+	ID        string          `json:"id"`
+	Kind      string          `json:"kind"`
+	Text      string          `json:"text,omitempty"`
+	Sources   []ProductSource `json:"sources"`
+	Changed   []string        `json:"changed,omitempty"`
+	DependsOn []string        `json:"depends_on,omitempty"`
 }
 
 var productID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
@@ -131,7 +143,7 @@ func sourceKind(name string) string {
 	switch path.Ext(lower) {
 	case ".md", ".rst", ".adoc", ".txt":
 		return "doc"
-	case ".go", ".ts", ".tsx", ".js", ".jsx", ".py", ".rb", ".java", ".php", ".cs", ".rs", ".kt", ".swift", ".vue", ".svelte", ".sql", ".sh", ".c", ".cpp", ".h":
+	case ".go", ".ts", ".tsx", ".js", ".jsx", ".py", ".rb", ".java", ".php", ".cs", ".rs", ".kt", ".swift", ".vue", ".svelte", ".sql", ".sh", ".c", ".cpp", ".h", ".html", ".css":
 		stem := strings.TrimSuffix(path.Base(lower), path.Ext(lower))
 		if strings.Contains("/"+lower, "/tests/") || strings.Contains("/"+lower, "/test/") || strings.HasPrefix(stem, "test_") || strings.HasSuffix(stem, "_test") ||
 			strings.HasSuffix(stem, ".test") || strings.HasSuffix(stem, ".spec") || strings.HasSuffix(stem, "test") && path.Ext(lower) == ".java" {
@@ -171,7 +183,7 @@ func checkClaims(ctx context.Context, claims []ProductClaim, blobs map[string]st
 		for _, ref := range c.Sources {
 			oid, ok := blobs[ref.Path]
 			if !ok || seen[ref] || ref.Line < 1 {
-				return fmt.Errorf("fuente ausente o repetida en %s", c.ID)
+				return fmt.Errorf("fuente ausente o repetida en %s: %q línea %d", c.ID, ref.Path, ref.Line)
 			}
 			seen[ref] = true
 			kinds[ref.Kind] = true
@@ -268,6 +280,20 @@ func (r *ProductReport) Resume(s ProductSnapshot) error {
 		if stale[c.ID] {
 			r.Status = "partial"
 			r.Pending = append(r.Pending, c.ID)
+			if s.BrainDigest == r.BrainDigest { // with other Brain sources the whole reading is void
+				v := ProductReview{ID: c.ID, Kind: c.Kind, Text: c.Text, Sources: c.Sources}
+				for _, ref := range c.Sources {
+					if r.blobs[ref.Path] != s.Cited[ref.Path] && !slices.Contains(v.Changed, ref.Path) {
+						v.Changed = append(v.Changed, ref.Path)
+					}
+				}
+				for _, id := range c.Related {
+					if stale[id] {
+						v.DependsOn = append(v.DependsOn, id)
+					}
+				}
+				r.Review = append(r.Review, v)
+			}
 		} else {
 			r.Claims = append(r.Claims, c)
 		}

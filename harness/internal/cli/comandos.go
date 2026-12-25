@@ -11,14 +11,15 @@ var comandos = map[string][]string{
 	"producto": nil,
 	"workflow": {"route", "business", "start", "brain", "studio", "next", "drive"},
 	"modelos":  nil,
-	"encargo":  {"proponer", "aprobar", "ver", "esperar", "continuar", "cola", "prioridad", "reanudar"}, // orq2 only
-	"mision":   {"lanzar", "comprobar", "ver", "esperar", "retomar", "cancelar"},                        // orq2 only
-	"hook":     {"prompt", "instalar"},                                                                  // orq2 only
-	"brain":    {"crear", "anotar", "ver", "buscar", "adoptar", "retirar"},                              // orq2 only
-	"studio":   nil,                                                                                     // orq2 only
-	"medir":    nil,                                                                                     // orq2 only
-	"limpiar":  {"aplicar"},                                                                             // orq2 only
-	"retomar":  nil,                                                                                     // orq2 only
+	"encargo":  {"proponer", "aprobar", "ver", "esperar", "continuar", "cola", "prioridad", "reanudar", "plan", "renovar"}, // orq2 only
+	"entrada":  {"github"},                                                                                                 // orq2 only
+	"mision":   {"lanzar", "comprobar", "ver", "esperar", "retomar", "cancelar"},                                           // orq2 only
+	"hook":     {"prompt", "instalar"},                                                                                     // orq2 only
+	"brain":    {"crear", "anotar", "ver", "buscar", "adoptar", "retirar"},                                                 // orq2 only
+	"studio":   nil,                                                                                                        // orq2 only
+	"medir":    nil,                                                                                                        // orq2 only
+	"limpiar":  {"aplicar"},                                                                                                // orq2 only
+	"retomar":  nil,                                                                                                        // orq2 only
 	"ticket":   {"check", "canvas"},
 	"historia": {"abrir", "pausar", "reanudar"},
 	"config":   {"ver"},

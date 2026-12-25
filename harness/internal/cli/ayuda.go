@@ -6,6 +6,11 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu                               abre Mission Control
   cthulhu encargo proponer ARCHIVO.json | aprobar ID [--chat] | ver [ID] [--json] | esperar ID | continuar ID
   cthulhu encargo cola [--json] | prioridad ID alta|normal|baja | reanudar   quién va, quién espera y por qué
+  cthulhu encargo plan [ID] [--json]    las tarjetas de una necesidad, en orden, y qué espera cada una
+  cthulhu encargo renovar ID [ARCHIVO.json]   la misma tarjeta sobre el commit actual, otra vez sin aprobar
+
+  cthulhu producto [--retomar]          mapa del producto con citas comprobadas; --modelo F|- [--guardar] lo revisa o conserva
+  cthulhu entrada github [N]            issues abiertos del repositorio, o uno entero. Solo lee
 
   cthulhu retomar [ID]                  objetivo, decisiones, hecho y siguiente paso, en JSON
   cthulhu mision ver [ID] | esperar ID | cancelar ID [--motivo M]

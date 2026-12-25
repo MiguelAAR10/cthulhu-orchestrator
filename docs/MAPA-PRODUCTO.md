@@ -14,7 +14,7 @@ Al pedir «Retomo este producto, ¿qué problema conviene resolver primero?», e
 |---|---|
 | `inventory` | Falta una lectura guardada. Comenzar por un proceso y sus fuentes. |
 | `reviewed` | Las citas siguen disponibles en Git. Si hay una revisión `previous`, comparar también los cambios posteriores que puedan contradecir el análisis. |
-| `partial` | Solo se muestran las afirmaciones con fuentes conservadas. Revisar los identificadores `pending` antes de reutilizarlos. |
+| `partial` | Solo se muestran las afirmaciones con fuentes conservadas. Revisar los identificadores `pending` antes de reutilizarlos. `review` dice qué archivo cambió, y con `--pendientes` también qué decía cada una. |
 
 Cada archivo citado se compara por identidad del objeto de Git. Una modificación, una eliminación o una referencia histórica fuera del inventario deja pendiente la afirmación y las que dependen de ella mediante `related`. Nuevos archivos sin citar y cambios locales requieren inspección del agente. La comprobación de citas no puede inferir todas las dependencias semánticas.
 

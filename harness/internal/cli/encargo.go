@@ -14,6 +14,7 @@ import (
 )
 
 const usoEncargo = `  orq2 encargo proponer ARCHIVO.json | aprobar ID [--chat] | ver [ID] [--json] | esperar ID | continuar ID
+  orq2 encargo plan [ID] [--json] | renovar ID [ARCHIVO.json]
 `
 
 func runEncargo(args []string, in io.Reader, out, errs io.Writer) int {
@@ -32,6 +33,9 @@ func runEncargo(args []string, in io.Reader, out, errs io.Writer) int {
 	}
 	s, err := app.AbrirEncargosDe(id)
 	if err == nil && chat {
+		err = avisarFuente(s, id, out, true)
+	}
+	if err == nil && chat {
 		if err = s.AprobarChat(id); err == nil {
 			fmt.Fprintln(out, "Aprobado con el sí del chat. Sigue el avance con "+identidad.Comando()+" encargo ver", id)
 			return 0
@@ -48,7 +52,7 @@ func runEncargo(args []string, in io.Reader, out, errs io.Writer) int {
 }
 
 func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
-	uso := errors.New(strings.TrimSpace(usoEncargo))
+	uso := errors.New(strings.ReplaceAll(strings.TrimSpace(usoEncargo), "orq2", identidad.Comando()))
 	if len(args) == 0 {
 		return uso
 	}
@@ -73,6 +77,9 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 		}
 		return nil
 	}
+	if hecho, err := encargoPlan(s, cmd, args, out); hecho || err != nil {
+		return err
+	}
 	if len(args) != 1 {
 		return uso
 	}
@@ -86,6 +93,9 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 		fmt.Fprint(out, e.Tarjeta())
 	case "aprobar":
 		if err := soloOwner(in); err != nil {
+			return err
+		}
+		if err := avisarFuente(s, id, out, false); err != nil {
 			return err
 		}
 		err := s.Aprobar(id, func(e app.EstadoEncargo) error {
