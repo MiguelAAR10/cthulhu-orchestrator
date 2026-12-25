@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -477,6 +478,36 @@ func dictamen(raw []byte, fin *diario.Evento) error {
 	}
 }
 
+// mensajeCommit identifica el commit que hace el motor al cerrar construir o reparar.
+func (e EstadoEncargo) mensajeCommit() string {
+	return e.Rama + " · " + e.Etapa + " · " + e.Propuesta.Titulo
+}
+
+// commitHecho da el commit que el motor hizo en la etapa abierta sin llegar a anotar el fin, o
+// vacío. Tiene que ser el único commit nuevo sobre el último anotado, con el mensaje del motor
+// para esta etapa, hecho después de que empezara este intento, y sin nada pendiente encima.
+func (e EstadoEncargo) commitHecho(ctx context.Context) (string, error) {
+	git := func(args ...string) (string, error) { return gitx.Principal(ctx, e.Carpeta, args...) }
+	if ref, err := git("symbolic-ref", "HEAD"); err != nil || ref != "refs/heads/"+e.Rama {
+		return "", nil // apartar lo explica
+	}
+	datos, err := git("log", "-1", "--no-show-signature", "--format=%H%x00%P%x00%ct%x00%s", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	c := strings.Split(datos, "\x00")
+	if len(c) != 4 || c[0] == e.head() || c[1] != e.head() || c[3] != e.mensajeCommit() {
+		return "", nil
+	}
+	if cuando, err := strconv.ParseInt(c[2], 10, 64); err != nil || cuando < e.inicio.Unix() {
+		return "", nil // de antes de este intento
+	}
+	if status, err := git("status", "--porcelain", "--untracked-files=all"); err != nil || status != "" {
+		return "", err
+	}
+	return c[0], nil
+}
+
 func (e EstadoEncargo) commit(ctx context.Context) (string, error) {
 	git := func(args ...string) (string, error) { return gitx.Principal(ctx, e.Carpeta, args...) }
 	if _, err := git("add", "-A", "--", "."); err != nil {
@@ -502,7 +533,7 @@ func (e EstadoEncargo) commit(ctx context.Context) (string, error) {
 	if males := buscarClaves(nuevo); len(males) > 0 {
 		return "", errors.New("no se hizo el commit:\n" + strings.Join(males, "\n"))
 	}
-	if _, err = git("commit", "--no-gpg-sign", "-m", e.Rama+" · "+e.Etapa+" · "+e.Propuesta.Titulo); err != nil {
+	if _, err = git("commit", "--no-gpg-sign", "-m", e.mensajeCommit()); err != nil {
 		return "", err
 	}
 	return git("rev-parse", "HEAD")

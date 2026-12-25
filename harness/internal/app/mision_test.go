@@ -144,8 +144,10 @@ func TestMisionRetomaTrasElCorte(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(e.Carpeta, "dato"), []byte("a medias\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
+		hecho := ""
 		if confirmado {
-			if _, err := e.commit(context.Background()); err != nil {
+			var err error
+			if hecho, err = e.commit(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -156,17 +158,27 @@ func TestMisionRetomaTrasElCorte(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Estado != porDecidir || r.Objetivo.Que != "Ejemplo" || len(r.Objetivo.Reglas) != 1 || len(r.Decisiones) != 1 ||
-			r.Decisiones[0].Motivo != "es lo primero" || !strings.Contains(r.Motivo, "interrumpió construir") || len(r.Apartado) != 1 {
+		if r.Estado != porDecidir || r.Objetivo.Que != "Ejemplo" || len(r.Objetivo.Reglas) != 1 || len(r.Decisiones) != 1 || r.Decisiones[0].Motivo != "es lo primero" {
 			t.Fatalf("relevo incompleto: %+v", r)
 		}
-		if dato, err := gitx.Principal(context.Background(), s.root, "show", r.Apartado[0]+":dato"); err != nil || dato != "a medias" {
-			t.Fatalf("se perdió lo hecho: %q %v", dato, err)
+		pasos := []string{"construir", "comprobar", "revisar", "entregar"}
+		if confirmado { // el commit ya estaba: la etapa terminó y no se repite
+			if r.Commit != hecho || len(r.Apartado) != 0 || !strings.Contains(strings.Join(r.Hecho, "\n"), hecho[:12]) {
+				t.Fatalf("no recuperó el commit hecho: %+v", r)
+			}
+			pasos = pasos[1:]
+		} else {
+			if !strings.Contains(r.Motivo, "interrumpió construir") || len(r.Apartado) != 1 {
+				t.Fatalf("relevo incompleto: %+v", r)
+			}
+			if dato, err := gitx.Principal(context.Background(), s.root, "show", r.Apartado[0]+":dato"); err != nil || dato != "a medias" {
+				t.Fatalf("se perdió lo hecho: %q %v", dato, err)
+			}
 		}
 		if otra, err := s.Retomar(id); err != nil || otra.Revision != r.Revision {
 			t.Fatalf("retomar dos veces cambió algo: %v %+v", err, otra)
 		}
-		for _, paso := range []string{"construir", "comprobar", "revisar", "entregar"} {
+		for _, paso := range pasos {
 			r = pasoMision(t, s, id, paso)
 		}
 		if r.Estado != "entregado" {
