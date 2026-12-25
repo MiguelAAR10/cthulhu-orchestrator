@@ -36,8 +36,16 @@ func (s Encargos) Ejecutar(id string) error {
 	if err != nil {
 		return err
 	}
+	if e.Resultado == "en_curso" || e.Resultado == esperandoTurno {
+		if err = s.recuperar(&e); err != nil {
+			return err
+		}
+	}
 	if e.Resultado != "aprobado" {
 		return fmt.Errorf("no hay una ejecución pendiente (%s), usa aprobar o continuar", e.Resultado)
+	}
+	if err = s.esperarSitio(&e); err != nil {
+		return s.parar(&e, err)
 	}
 	for !e.definitivo && e.Resultado != "bloqueado" && e.Resultado != porDecidir {
 		if err = s.paso(&e); err != nil {
@@ -60,16 +68,20 @@ func (s Encargos) paso(e *EstadoEncargo) error {
 	}
 	fin := diario.Evento{Paso: "fin", Resultado: "ok"}
 	if err := s.ejecutar(e, &fin); err != nil {
+		if r, _ := s.corrida(*e); apagado(err) && !r.cancelled {
+			return err // apagan la máquina o paran la unidad: la etapa queda abierta y otro motor la retoma
+		}
 		fin.Resultado, fin.Detalle = "fallo", err.Error()
 		if e.Etapa == "reparar" && fin.Actor != "" {
 			fin.Resultado = "bloqueado"
 		}
 	}
-	if e.mision() && e.Etapa == "construir" && fin.Resultado != "ok" {
+	interrumpido := fin.Resultado == "interrumpido" && (e.Etapa == "construir" || e.Etapa == "reparar")
+	if interrumpido || e.mision() && e.Etapa == "construir" && fin.Resultado != "ok" {
 		// Lo que quedó a medias se guarda aparte: el próximo intento parte del último commit.
 		ref, err := e.apartar(context.Background())
 		if err != nil {
-			fin.Detalle += "\n" + err.Error()
+			fin.Resultado, fin.Detalle = "fallo", fin.Detalle+"\n"+err.Error()
 		} else if ref != "" {
 			fin.Datos = map[string]any{"apartado": ref}
 		}
@@ -197,8 +209,6 @@ func (o *ordenEncargo) validar(ctx context.Context, s runStore, spec RunSpec, ru
 // conTurno espera mientras la máquina no admita otro agente. No sube ni salta ningún límite.
 func (s Encargos) conTurno(spec RunSpec, prompt string) (int, error) {
 	e := spec.encargo.estado
-	espera := time.Duration(e.Propuesta.Config.EsperaS) * time.Second
-	limite := time.Now().Add(espera)
 	for {
 		code, err := s.intentar(spec, prompt)
 		var lleno sinCupo
@@ -210,9 +220,6 @@ func (s Encargos) conTurno(spec RunSpec, prompt string) (int, error) {
 			if err = e.anotar(diario.Evento{Paso: "espera", Detalle: motivo}); err != nil {
 				return 1, err
 			}
-		}
-		if time.Now().After(limite) {
-			return 1, fmt.Errorf("sin turno en la máquina tras %s: %s", espera, motivo)
 		}
 		time.Sleep(s.pausa)
 	}
@@ -345,6 +352,10 @@ func (s Encargos) ejecutar(e *EstadoEncargo, fin *diario.Evento) error {
 	}
 	if err != nil {
 		return err
+	}
+	if s.murio(*e, spec.Role, code) {
+		fin.Resultado, fin.Detalle = "interrumpido", fmt.Sprintf("algo mató al agente de %s (código %d), consulta %s", e.Etapa, code, e.Log)
+		return nil
 	}
 	ctx, cancel = context.WithTimeout(context.Background(), plazoGit)
 	defer cancel()

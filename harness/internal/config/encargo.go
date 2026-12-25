@@ -11,7 +11,8 @@ type Encargo struct {
 	ConstruirS  int           `json:"construir_s"`
 	ComprobarS  int           `json:"comprobar_s"`
 	RevisarS    int           `json:"revisar_s"`
-	EsperaS     int           `json:"espera_s"` // tope por etapa esperando turno en la máquina
+	EsperaS     int           `json:"espera_s"` // tras esperar esto en la cola pasa delante de cualquier prioridad
+	ALaVez      int           `json:"a_la_vez"` // encargos en marcha en este proyecto. Se lee al entrar, no de la propuesta
 }
 
 type AgenteEncargo struct {
@@ -21,5 +22,5 @@ type AgenteEncargo struct {
 
 func encargoDefecto() Encargo {
 	return Encargo{Slice: "cthulhu.slice", Orquestador: AgenteEncargo{Modelo: "opus"}, Constructor: AgenteEncargo{Modelo: "opus"}, Revisor: AgenteEncargo{Modelo: "sonnet"},
-		OrquestarS: 14400, ConstruirS: 1800, ComprobarS: 900, RevisarS: 600, EsperaS: 21600}
+		OrquestarS: 14400, ConstruirS: 1800, ComprobarS: 900, RevisarS: 600, EsperaS: 21600, ALaVez: 2}
 }

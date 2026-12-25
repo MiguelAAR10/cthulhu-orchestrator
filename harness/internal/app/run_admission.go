@@ -63,7 +63,7 @@ func (s runStore) admit(ctx context.Context, spec RunSpec, stdin io.Reader) (act
 			}
 		}()
 		if waitErr != nil {
-			err := refused("heavy", waitErr.Error())
+			err := fmt.Errorf("refused heavy: %w", waitErr)
 			if errors.Is(waitErr, context.DeadlineExceeded) {
 				err = sinCupo{err}
 			}

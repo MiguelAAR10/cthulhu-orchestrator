@@ -196,7 +196,7 @@ func (s Encargos) LanzarPaso(id, paso, motivo, indicaciones string, revision int
 	}
 	err = e.verificar(context.Background(), e.Carpeta, true)
 	if err == nil {
-		err = e.anotar(diario.Evento{Paso: "elegir", A: paso, Detalle: motivo, Datos: map[string]any{"indicaciones": indicaciones}})
+		err = e.anotar(diario.Evento{Paso: "elegir", A: paso, Detalle: motivo, Datos: map[string]any{"indicaciones": indicaciones, "a_mano": !soyOrquestador()}})
 	}
 	f.Close()
 	if err != nil {
@@ -223,11 +223,17 @@ func (s Encargos) Retomar(id string) (RelevoMision, error) {
 	if err != nil { // hay un motor trabajando: no hay nada que reconciliar
 		return s.Relevo(id)
 	}
-	err = s.retomar(id)
-	f.Close()
-	if err == nil && e.Etapa == "preparar" {
-		err = s.Ejecutar(id)
+	quien := porSesion
+	if soyOrquestador() {
+		quien = porOrquestador
 	}
+	err = s.retomar(id, quien)
+	if err == nil && e.Etapa == "preparar" { // solo crea la carpeta, no necesita sitio
+		if e, err = s.leer(id); err == nil {
+			err = s.paso(&e)
+		}
+	}
+	f.Close()
 	if err != nil {
 		return RelevoMision{}, err
 	}
@@ -319,15 +325,66 @@ func (s Encargos) Dirigir(id string) error {
 			return err
 		}
 	}
-	if e, err = s.leer(id); err != nil {
+	if err = s.esperarHuerfano(id); err != nil {
 		return err
 	}
-	if e.definitivo {
-		return errors.New("misión cerrada: " + e.Resultado)
+	for {
+		if e, err = s.leer(id); err != nil {
+			return err
+		}
+		if e.definitivo || e.Resultado == "bloqueado" {
+			return cierreMision(e)
+		}
+		if e.Etapa == "decidir" {
+			if err = s.esperarSitio(&e); err != nil {
+				return s.parar(&e, err)
+			}
+		}
+		if seguir, err := s.orquestar(e); !seguir {
+			return err
+		}
 	}
+}
+
+func cierreMision(e EstadoEncargo) error {
+	if e.Resultado == "entregado" {
+		return nil
+	}
+	return fmt.Errorf("misión detenida (%s): %s", e.Resultado, e.Motivo)
+}
+
+// esperarHuerfano deja acabar al orquestador que sobrevivió a su motor: sabe lo que lleva hecho, y
+// abrir otro a la vez lo duplicaría. Solo se detiene si agota el plazo que ya tenía.
+func (s Encargos) esperarHuerfano(id string) error {
+	for {
+		e, err := s.leer(id)
+		if err != nil {
+			return err
+		}
+		if !s.huerfano(e) {
+			return nil
+		}
+		runs, err := s.readRuns()
+		if err != nil {
+			return err
+		}
+		plazo := time.Duration(e.Propuesta.Config.OrquestarS) * time.Second
+		for _, r := range runs {
+			if dataString(r.start, "encargo") == e.Huella && !e.esPaso(r) && r.end == nil && sysinfo.Vivo(r.agent()) && time.Since(r.start.TS) > plazo {
+				if err = s.stopRecorded(r); err != nil {
+					return err
+				}
+			}
+		}
+		time.Sleep(s.pausa / 5)
+	}
+}
+
+// orquestar abre una sesión del orquestador y espera a que termine. Devuelve si hay que abrir otra.
+func (s Encargos) orquestar(e EstadoEncargo) (bool, error) {
 	runs, err := s.readRuns()
 	if err != nil {
-		return err
+		return false, err
 	}
 	n := 1
 	for _, r := range runs {
@@ -340,32 +397,69 @@ func (s Encargos) Dirigir(id string) error {
 	defer cancel()
 	// Lee el proyecto en su propia copia. La carpeta de trabajo es solo del constructor.
 	if _, err = gitx.Principal(ctx, s.root, "clone", "--quiet", "--shared", "--single-branch", "-b", e.Rama, "--", s.root, base); err != nil {
-		return err
+		return false, s.pararMision(e.ID, err)
 	}
 	bin, err := os.Executable()
 	if err != nil {
-		return err
+		return false, err
 	}
 	prompt := base + ".prompt"
 	if err = os.WriteFile(prompt, []byte(e.promptOrquestador(bin)), 0600); err != nil {
-		return err
+		return false, s.pararMision(e.ID, err)
 	}
 	o := &ordenEncargo{estado: &e, plazo: time.Duration(e.Propuesta.Config.OrquestarS) * time.Second, rol: rolOrquestador}
 	code, err := s.conTurno(RunSpec{Ticket: e.Rama + "/orquestador", Attempt: n, Role: rolOrquestador, Provider: "claude",
 		Worktree: base, Log: base + ".log", Command: comandoOrquestador(bin, e.Propuesta.Config.Orquestador), encargo: o}, prompt)
-	fin, readErr := s.leer(id)
+	fin, readErr := s.leer(e.ID)
 	switch {
 	case readErr != nil:
-		return readErr
-	case fin.Resultado == "entregado":
-		_ = os.RemoveAll(base)
-		return nil
-	case fin.definitivo:
-		return errors.New(fin.Motivo)
-	case err != nil:
-		return err
+		return false, readErr
+	case fin.definitivo || fin.Resultado == "bloqueado":
+		if fin.Resultado == "entregado" {
+			_ = os.RemoveAll(base)
+		}
+		return false, cierreMision(fin)
+	case o.agotado.Load():
+		return false, s.pararMision(e.ID, fmt.Errorf("el orquestador agotó su plazo (%s), consulta %s.log", o.plazo, base))
+	case apagado(err):
+		if runs, _ := s.readRuns(); slices.ContainsFunc(runs, func(r recordedRun) bool { return dataString(r.start, "log") == base+".log" && r.cancelled }) {
+			return false, s.pararMision(e.ID, errors.New("se canceló el orquestador"))
+		}
+		return false, err // apagan la máquina: otro motor seguirá
 	}
-	return fmt.Errorf("el orquestador terminó (exit %d) sin cerrar la misión en %s, consulta %s.log", code, fin.Etapa, base)
+	motivo := fmt.Sprintf("el orquestador terminó (código %d) sin cerrar la misión en %s, consulta %s.log", code, fin.Etapa, base)
+	if err != nil {
+		motivo += ": " + err.Error()
+	}
+	if fin, err = s.alMargenDe(e.ID, diario.Evento{Paso: "relevo", Detalle: motivo}); err != nil {
+		return false, err
+	}
+	if fin.relevos >= maxCaidas {
+		return false, s.pararMision(e.ID, fmt.Errorf("%s. Van %d orquestadores seguidos sin dar un paso", motivo, fin.relevos))
+	}
+	if code <= 128 { // no lo mataron: quizá el proveedor falla, mejor darle un respiro
+		time.Sleep(s.pausa * time.Duration(4*fin.relevos))
+	}
+	return true, nil
+}
+
+// pararMision espera a que acabe el paso que esté corriendo, que es de otro motor, y la detiene.
+func (s Encargos) pararMision(id string, motivo error) error {
+	for {
+		e, err := s.leer(id)
+		if err != nil {
+			return errors.Join(motivo, err)
+		}
+		if e.definitivo || e.Resultado == "bloqueado" {
+			return cierreMision(e)
+		}
+		if e.Etapa == "decidir" {
+			if err = s.parar(&e, motivo); !errors.Is(err, errCambio) {
+				return err
+			}
+		}
+		time.Sleep(s.pausa / 5)
+	}
 }
 
 // Su única terminal son las herramientas de misión. No edita, no usa Git y no aprueba.
@@ -430,12 +524,15 @@ type RelevoMision struct {
 	Carpeta      string      `json:"carpeta"`
 	Informe      string      `json:"informe,omitempty"`
 	Dirigida     bool        `json:"orquestador_activo"`
+	Prioridad    string      `json:"prioridad"`
+	Puesto       int         `json:"puesto,omitempty"`
+	SeRetoma     bool        `json:"se_retoma_solo,omitempty"`
 }
 
 // EnMarcha dice si queda algo que esperar: un paso o, para quien no la dirige, un orquestador que
 // está eligiendo el siguiente.
 func (r RelevoMision) EnMarcha() bool {
-	return r.Estado == porDecidir && r.Dirigida && !soyOrquestador() || r.Estado == "en_curso" || r.Estado == esperandoTurno || r.Estado == "aprobado"
+	return r.SeRetoma || r.Estado == enCola || r.Estado == porDecidir && r.Dirigida && !soyOrquestador() || r.Estado == "en_curso" || r.Estado == esperandoTurno || r.Estado == "aprobado"
 }
 
 // Relevo solo lee.
@@ -445,7 +542,7 @@ func (s Encargos) Relevo(id string) (RelevoMision, error) {
 	if err != nil {
 		return r, err
 	}
-	if e.Etapa == "decidir" && !e.definitivo {
+	if e.Etapa == "decidir" && e.Resultado == "bloqueado" && !e.definitivo && !e.SeRetoma {
 		// Ver avisa cuando nadie dirige. Aquí quien pregunta puede ser justo quien va a dirigir.
 		if e, err = s.leer(id); err != nil {
 			return r, err
@@ -454,7 +551,8 @@ func (s Encargos) Relevo(id string) (RelevoMision, error) {
 	p := e.Propuesta
 	r = RelevoMision{Mision: e.ID, Revision: e.eventos, Estado: e.Resultado, Etapa: e.Etapa, Motivo: e.Motivo, Aprobacion: e.Aprobacion,
 		Decisiones: append([]Decision{}, e.Decisiones...), Hecho: append([]string{}, e.Duraciones...), Corregir: e.correccion,
-		Commit: e.Commit, Comprobacion: e.Comprobacion, Veredicto: e.Veredicto, Apartado: e.Apartado, Rama: e.Rama, Carpeta: e.Carpeta, Dirigida: s.dirigida(e) || s.huerfano(e)}
+		Commit: e.Commit, Comprobacion: e.Comprobacion, Veredicto: e.Veredicto, Apartado: e.Apartado, Rama: e.Rama, Carpeta: e.Carpeta, Dirigida: s.dirigida(e) || s.huerfano(e),
+		Prioridad: e.Prioridad, Puesto: e.Puesto, SeRetoma: e.SeRetoma}
 	r.Objetivo.Que, r.Objetivo.ParaQue, r.Objetivo.Instrucciones, r.Objetivo.Fin = p.Titulo, p.ParaQue, p.Instrucciones, p.Fin
 	r.Objetivo.Reglas, r.Objetivo.Toca, r.Objetivo.NoToca, r.Objetivo.Comando = append([]string{}, p.Reglas...), p.Toca, p.NoToca, p.Comando
 	if e.HuellaInforme != "" {
@@ -494,6 +592,10 @@ func (e EstadoEncargo) siguiente() string {
 		return "Revisar la rama " + e.Rama + " y decidir si se integra"
 	case e.definitivo:
 		return "Leer el motivo y proponer otro encargo si aún hace falta"
+	case e.SeRetoma:
+		return "Esperar: se retoma solo. Si no avanza, usar " + cmd + " encargo continuar " + e.ID
+	case e.Resultado == enCola:
+		return "Esperar su puesto en la cola"
 	case e.Resultado == "bloqueado" && e.mision():
 		return "Usar " + cmd + " mision retomar " + e.ID
 	case e.Resultado == "bloqueado":
