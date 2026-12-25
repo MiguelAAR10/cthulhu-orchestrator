@@ -263,6 +263,12 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 		}
 		fmt.Fprint(stderr, uso())
 		return 1
+	case "ficha", "respuestas":
+		if identidad.EsOrq2() {
+			return runFicha(args, crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
 	case "arquitectura":
 		if identidad.EsOrq2() {
 			return runArquitectura(args[1:], crudo, stderr)

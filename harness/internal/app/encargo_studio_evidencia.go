@@ -47,9 +47,9 @@ func (s Encargos) Evidencias() ([]EvidenciaStudio, int, error) {
 			continue
 		}
 		v := EvidenciaStudio{ID: e.ID, Titulo: e.Propuesta.Titulo, Commit: e.Commit, Veredicto: e.Veredicto, Entregada: e.Resultado == "entregado", Ultimo: e.ultimo}
-		for _, c := range e.criteriosConEvidencia() {
-			v.Criterios = append(v.Criterios, CriterioStudio{c.clase, c.texto, c.respaldo})
-			if len(c.respaldo) > 0 {
+		for _, r := range e.respaldos() {
+			v.Criterios = append(v.Criterios, CriterioStudio{r.Clase, r.Texto, r.Pruebas})
+			if len(r.Pruebas) > 0 {
 				v.Respaldados++
 			}
 		}

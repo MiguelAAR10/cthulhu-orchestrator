@@ -37,7 +37,7 @@ type MisionSkills struct {
 	Ultimo time.Time            `json:"ultimo"`
 }
 
-func herramientasDe(orden []string) []string {
+func herramientasPermitidas(orden []string) []string {
 	i := slices.Index(orden, "--tools")
 	if i < 0 || i+1 >= len(orden) {
 		return nil // sin lista no se sabe
@@ -51,11 +51,11 @@ func agentesDe(c config.Encargo, proveedor string, mision bool) []AgenteHerramie
 		revisor = c.Grok
 	}
 	out := []AgenteHerramientas{
-		{"Constructor", "claude", c.Constructor.Modelo, herramientasDe(comandoConstructor(c.Constructor)), "Edita solo lo que la tarjeta permite. Sin terminal ni Git", true},
-		{"Revisor", proveedor, revisor.Modelo, herramientasDe(comandoRevisor(proveedor, revisor)), "Solo lee", false},
+		{"Constructor", "claude", c.Constructor.Modelo, herramientasPermitidas(comandoConstructor(c.Constructor)), "Edita solo lo que la tarjeta permite. Sin terminal ni Git", true},
+		{"Revisor", proveedor, revisor.Modelo, herramientasPermitidas(comandoRevisor(proveedor, revisor)), "Solo lee", false},
 	}
 	if mision {
-		o := AgenteHerramientas{"Orquestador", "claude", c.Orquestador.Modelo, herramientasDe(comandoOrquestador("cthulhu", c.Orquestador)), "Su terminal solo admite las órdenes de misión. No edita ni aprueba", false}
+		o := AgenteHerramientas{"Orquestador", "claude", c.Orquestador.Modelo, herramientasPermitidas(comandoOrquestador("cthulhu", c.Orquestador)), "Su terminal solo admite las órdenes de misión. No edita ni aprueba", false}
 		out = append([]AgenteHerramientas{o}, out...)
 	}
 	return out

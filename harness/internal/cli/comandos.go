@@ -34,10 +34,11 @@ var comandos = map[string][]string{
 	"ticket":        {"check", "canvas"},
 	"historia":      {"abrir", "pausar", "reanudar"},
 	"config":        {"ver"},
-	"skills":        {"fijar", "verificar", "lista", "comprobar", "ver", "proponer", "adoptar", "retirar"},
+	"skills":        {"fijar", "verificar", "lista", "comprobar", "ver", "proponer", "adoptar", "retirar", "uso"},
 	"msg":           {"send", "reconciliar", "leer"},
 	"mem":           {"add", "ver", "compactar"},
 	"integraciones": nil,
+	"ficha":         nil, "respuestas": nil, // orq2 only
 	"slice": {"abrir", "tomar", "alcance", "verificar", "ruta", "rehuella", "reabrir", "reintentar", "cerrar",
 		"lanzar", "examen", "podar", "juntar", "contrato", "decidir", "tarjeta", "aprobar", "recibo", "estado"},
 	"sesion":   {"ver", "abrir", "cerrar", "reenviar"},
