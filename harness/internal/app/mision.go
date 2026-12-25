@@ -462,6 +462,11 @@ func (s Encargos) Relevo(id string) (RelevoMision, error) {
 	}
 	r.Siguiente.Opciones = append([]string{}, e.opciones()...)
 	r.Siguiente.Que = e.siguiente()
+	if e.Resultado == "propuesto" {
+		if falta := s.puedeEmpezar(e); falta != nil {
+			r.Siguiente.Que = falta.Error()
+		}
+	}
 	return r, nil
 }
 

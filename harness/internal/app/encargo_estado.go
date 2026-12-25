@@ -367,6 +367,9 @@ func (s Encargos) aprobar(id, via string, confirmar func(EstadoEncargo) (string,
 	if e.Etapa != "aprobar" {
 		return errors.New("ya aprobado, consulta encargo ver " + id)
 	}
+	if err = s.puedeEmpezar(e); err != nil {
+		return err
+	}
 	mensaje, err := confirmar(e)
 	if err != nil {
 		return err
