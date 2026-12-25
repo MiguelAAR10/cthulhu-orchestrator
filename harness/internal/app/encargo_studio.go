@@ -33,6 +33,10 @@ func (s Encargos) Studio() ([]MisionStudio, int, error) {
 	runs, _ := s.readRuns() // sin registro de agentes, ninguno figura trabajando
 	var out []MisionStudio
 	for _, e := range lista {
+		if e.Propuesta.Titulo == "" { // dañado: se rescata lo que aún se pueda leer, para reconocerlo
+			leido, _ := s.leer(e.ID)
+			e.Propuesta = leido.Propuesta
+		}
 		v := s.vista(e)
 		v.integrada(s.root)
 		s.detallar(&v, e, runs)
