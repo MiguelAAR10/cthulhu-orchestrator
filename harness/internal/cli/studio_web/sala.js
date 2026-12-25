@@ -23,7 +23,7 @@
     const paquete = cinta.querySelector('.bandeja .paquete');
     const dice = cinta.querySelector('.dice');
     if (!paquete || !tramos.length || quieto.matches) return;
-    const turno = {};
+    const turno = { dice: '' };
     turnos.set(cinta, turno);
     paquete.getAnimations().forEach(a => a.cancel());
     const casa = paquete.getBoundingClientRect();
@@ -35,14 +35,15 @@
     };
     for (const t of tramos) {
       const de = sitio(t.dataset.de), a = sitio(t.dataset.a);
-      dice.textContent = t.textContent;
+      dice.textContent = turno.dice = t.textContent;
       if (!de || !a) continue;
       const marcha = paquete.animate([{ transform: de }, { transform: a, offset: .7 }, { transform: a }],
         { duration: 1000, easing: 'cubic-bezier(.25,1,.5,1)', fill: 'both' });
-      try { await marcha.finished; } catch { return; }
+      try { await marcha.finished; } catch { if (turnos.get(cinta) === turno) turnos.delete(cinta); return; }
       if (turnos.get(cinta) !== turno) return;
       marcha.cancel();
     }
+    turnos.delete(cinta);
     const todos = pasos(cinta);
     if (todos.length) dice.textContent = todos.at(-1).textContent;
   }
@@ -51,6 +52,8 @@
     for (const cinta of document.querySelectorAll('.cinta')) {
       const todos = pasos(cinta), antes = cuentas.get(cinta.id);
       cuentas.set(cinta.id, todos.length);
+      const turno = turnos.get(cinta); // la lectura nueva trae el último texto: se repone el del viaje en curso
+      if (turno?.dice) cinta.querySelector('.dice').textContent = turno.dice;
       if (!primera && antes !== undefined && todos.length > antes) viajar(cinta, todos.slice(antes).slice(-6));
     }
   }
