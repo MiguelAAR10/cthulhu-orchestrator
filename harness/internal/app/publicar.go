@@ -156,6 +156,13 @@ func (s Encargos) publicacion(ctx context.Context, id string) (Publicacion, erro
 	if e.Resultado != "entregado" || e.Commit == "" {
 		return p, fmt.Errorf("solo se publica lo entregado, este está en «%s»", e.Resultado)
 	}
+	lista, err := s.propuestas()
+	if err != nil {
+		return p, err
+	}
+	if nueva := sustituta(id, lista); nueva != "" {
+		return p, fmt.Errorf("no se publica: la sustituye la tarjeta %s", nueva)
+	}
 	if err = s.mismoProyecto(e); err != nil {
 		return p, err
 	}
@@ -237,14 +244,14 @@ func (s Encargos) publicacion(ctx context.Context, id string) (Publicacion, erro
 	if err != nil {
 		return p, errors.New("la rama no comparte historia con la principal de GitHub")
 	}
-	lista, err := git("log", "--reverse", "--no-show-signature", "--no-color", "--format=%H %s", rango)
+	subidos, err := git("log", "--reverse", "--no-show-signature", "--no-color", "--format=%H %s", rango)
 	if err != nil {
 		return p, err
 	}
-	if lista == "" {
+	if subidos == "" {
 		return p, errors.New("nada que publicar: GitHub ya tiene esos commits en la principal")
 	}
-	for _, l := range strings.Split(lista, "\n") {
+	for _, l := range strings.Split(subidos, "\n") {
 		sha, asunto, _ := strings.Cut(l, " ")
 		l, _ = visible(sha[:12]+" "+asunto, 300)
 		p.Commits = append(p.Commits, l)

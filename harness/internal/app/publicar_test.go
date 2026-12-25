@@ -177,3 +177,28 @@ func TestPublicarConLaRespuestaPerdida(t *testing.T) {
 		t.Fatalf("al repetir: %v %+v, %d PR", err, pr, prCreados(t))
 	}
 }
+
+func TestPublicarNoAceptaUnaTarjetaSustituida(t *testing.T) {
+	s, e, remoto := publicarPrueba(t, nil)
+	ctx := context.Background()
+	p := preparada(t, s, e.ID)
+	var nueva EstadoEncargo
+	_, err := s.AprobarPublicacion(ctx, p, func(Publicacion) error { // se vuelve a proponer mientras se pregunta
+		var err error
+		nueva, err = s.Proponer("entrada.json")
+		return err
+	})
+	if err == nil || !strings.Contains(err.Error(), "la sustituye la tarjeta "+nueva.ID) || enRemoto(t, s, remoto, e.Rama) != "" || prCreados(t) != 0 {
+		t.Fatalf("publicó la vieja: %v", err)
+	}
+	if _, err = s.PrepararPublicacion(ctx, e.ID); err == nil {
+		t.Fatal("preparó la vieja")
+	}
+	// Si la nueva se cancela, la entregada vuelve a contar.
+	if err = s.Cancelar(nueva.ID, "ya no"); err != nil {
+		t.Fatal(err)
+	}
+	if pr, err := s.AprobarPublicacion(ctx, p, siPublicar); err != nil || pr.Numero != 7 {
+		t.Fatalf("%v %+v", err, pr)
+	}
+}
