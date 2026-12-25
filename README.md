@@ -169,6 +169,8 @@ Con `cthulhu hook instalar`, en la carpeta donde conversas con Claude Code, un �
 
 `cthulhu proyecto alta --nombre N --proposito P`, en la carpeta de cada proyecto y desde la terminal del responsable, lo registra. Nunca se explora el disco. Cada tarjeta queda atada a su proyecto y cada agente recibe su nombre, propósito y reglas. `cthulhu cola --todos` enseña todas las colas por separado; entre proyectos registrados entra antes el que tiene menos trabajo en marcha.
 
+Para empezar, [docs/GUIA.md](docs/GUIA.md). `cthulhu revisar-instalacion` dice qué falta y cómo arreglarlo, sin cambiar nada. `cthulhu demo CARPETA` crea un proyecto con datos de ejemplo para enseñar Studio.
+
 `cthulhu arquitectura` lee del último commit los componentes, sus relaciones y sus funciones, sin ejecutar nada del proyecto. `cthulhu skills comprobar` busca problemas en las skills. `cthulhu skills proponer` guarda una aprendida de al menos dos casos; solo cuenta cuando el responsable la adopta en su terminal, y nunca da permisos.
 
 `cthulhu limpiar` lista carpetas, copias y ramas que creó Cthulhu, con su tamaño y el motivo para borrarlas o conservarlas. No borra nada. Solo son candidatas las de misiones terminadas, sin archivos sin guardar (tampoco ignorados), sin procesos y ya integradas. `cthulhu limpiar aplicar HUELLA` borra esa lista exacta desde la terminal del responsable, vuelve a comprobar cada una y anota su commit. Si se corta, repite la misma orden.

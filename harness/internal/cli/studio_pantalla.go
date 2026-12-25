@@ -237,7 +237,7 @@ var pantallaTemplate = template.Must(template.New("studio").Funcs(template.FuncM
 	"plural":     plural,
 	"ruta":       func(ruta, p string) string { return enlace(ruta, "p", p) },
 	"afirmacion": func(estado string) string { return cmp.Or(studioMap{}.StateLabel(estado), "Sin determinar") },
-}).Parse(misionesPage))
+}).Parse(misionesPage + ayudaPage))
 
 type notaStudio struct {
 	Nota, Titulo, Texto, Fuente, Porque string

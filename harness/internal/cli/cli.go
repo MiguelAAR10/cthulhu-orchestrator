@@ -49,7 +49,7 @@ func uso() string {
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
 		u = strings.Replace(u, "  orq contexto ", "  orq2 contexto --route meeting|learning|research|fix|feature  guía por riesgo y Brain opcional\n  orq contexto ", 1)
 		u = strings.Replace(u, "  orq check ", "  orq2 check --business CASOS RESULTADOS [--record SHA REV] [--simulation]   compara acciones y evidencia por proyecto, emite JSON por ID\n  orq check ", 1)
-		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoEncargo+usoCola+usoProyecto+usoEntrada+usoMision+usoHook+usoBrain+usoHabilidades+usoStudio+usoMedir+usoLimpiar+usoArquitectura+"  orq version\n", 1)
+		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoEncargo+usoCola+usoProyecto+usoEntrada+usoMision+usoHook+usoBrain+usoHabilidades+usoStudio+usoDemo+usoInstalacion+usoMedir+usoLimpiar+usoArquitectura+"  orq version\n", 1)
 	}
 	return usage
 }
@@ -260,6 +260,18 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 	case "studio":
 		if identidad.EsOrq2() {
 			return runStudioVivo(args[1:], crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
+	case "demo":
+		if identidad.EsOrq2() {
+			return runDemo(args[1:], crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
+	case "revisar-instalacion":
+		if identidad.EsOrq2() {
+			return runInstalacion(args[1:], crudo, stderr)
 		}
 		fmt.Fprint(stderr, uso())
 		return 1

@@ -40,6 +40,9 @@ var comandos = map[string][]string{
 	"deliver":  nil,               // orq2 only
 	"run":      {"list", "cancel", "answer"},
 	"skill":    {"eval", "notas", "comparar", "atena", "orquestador", "planificador", "astra", "scout", "worker", "verificador"},
+
+	"demo":                nil, // orq2 only
+	"revisar-instalacion": nil, // orq2 only
 }
 
 // removidos son flags que ya no existen: ninguna guía ni skill de orq2 los ofrece.

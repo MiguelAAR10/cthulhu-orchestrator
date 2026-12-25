@@ -195,6 +195,9 @@ func (s Encargos) propuestas() ([]EstadoEncargo, error) {
 }
 
 func (s Encargos) candadoPlan() (func(), error) {
+	if EsEjemplo(s.root) {
+		return nil, errEjemplo
+	}
 	if err := (Proyecto{Root: s.root}).Excluir(); err != nil {
 		return nil, err
 	}

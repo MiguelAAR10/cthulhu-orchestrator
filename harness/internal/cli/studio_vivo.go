@@ -67,6 +67,9 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 		_ = srv.Shutdown(cierre)
 	}()
 	fmt.Fprintf(out, "Studio en http://%s · solo lectura · Ctrl+C para cerrar\n", ln.Addr())
+	if app.EsEjemplo(s.Raiz()) {
+		fmt.Fprintf(out, "%s: ábrelos en http://%s/?p=%s\n", app.RotuloEjemplo, ln.Addr(), aqui)
+	}
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return fallo(err)
 	}
@@ -142,6 +145,8 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 		case r.URL.Path == "/skills":
 			v.Vista, v.Titulo, v.Cada = "skills", "Skills", 20
 			v.leerSkills()
+		case r.URL.Path == "/ayuda":
+			v.Vista, v.Titulo, v.Cada = "ayuda", "Ayuda", 300
 		case r.URL.Path == "/producto":
 			csp = "default-src 'none'; style-src 'unsafe-inline'"
 			if !v.uno() {

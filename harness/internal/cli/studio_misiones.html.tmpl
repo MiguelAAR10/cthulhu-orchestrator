@@ -6,14 +6,16 @@
 <body data-cada="{{.Cada}}">
 <a class="salto" href="#contenido">Ir al contenido</a>
 <nav class="barra" aria-label="Studio"><span class="marca">Cthulhu Studio</span>
-<a href="{{.Ir "/"}}"{{if eq .Vista "misiones"}} aria-current="page"{{end}}>Inicio</a><a href="{{.Ir "/agentes"}}"{{if eq .Vista "agentes"}} aria-current="page"{{end}}>Agentes</a><a href="{{.Ir "/historia"}}"{{if eq .Vista "historia"}} aria-current="page"{{end}}>Historia</a><a href="{{.Ir "/conocimiento"}}"{{if eq .Vista "conocimiento"}} aria-current="page"{{end}}>Producto</a><a href="{{.Ir "/arquitectura"}}"{{if eq .Vista "arquitectura"}} aria-current="page"{{end}}>Arquitectura</a><a href="{{.Ir "/skills"}}"{{if eq .Vista "skills"}} aria-current="page"{{end}}>Skills</a>
+<a href="{{.Ir "/"}}"{{if eq .Vista "misiones"}} aria-current="page"{{end}}>Inicio</a><a href="{{.Ir "/agentes"}}"{{if eq .Vista "agentes"}} aria-current="page"{{end}}>Agentes</a><a href="{{.Ir "/historia"}}"{{if eq .Vista "historia"}} aria-current="page"{{end}}>Historia</a><a href="{{.Ir "/conocimiento"}}"{{if eq .Vista "conocimiento"}} aria-current="page"{{end}}>Producto</a><a href="{{.Ir "/arquitectura"}}"{{if eq .Vista "arquitectura"}} aria-current="page"{{end}}>Arquitectura</a><a href="{{.Ir "/skills"}}"{{if eq .Vista "skills"}} aria-current="page"{{end}}>Skills</a><a href="{{.Ir "/ayuda"}}"{{if eq .Vista "ayuda"}} aria-current="page"{{end}}>Ayuda</a>
 <span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span></nav>
 <p id="corte" role="alert" hidden></p><p id="dicho" class="vh" role="status"></p>
 <main id="contenido" tabindex="-1">
 {{if .Varios}}<nav class="proyectos" id="proyectos" aria-label="Proyectos"><a href="{{.Aca ""}}"{{if not .Sel.ID}} aria-current="true"{{end}}>Todos</a>{{range .Proyectos}}<a href="{{$.Aca .ID}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}}</a>{{end}}</nav>{{end}}
+{{if .Sel.Ejemplo}}<p class="ejemplo" id="ejemplo" role="note"><strong>Datos de ejemplo.</strong> Estas misiones no ocurrieron: no se pueden aprobar ni ejecutar, y no cuentan en las medidas.</p>{{end}}
 {{if .FalloLista}}<p class="causa" id="f-lista">No se pudo leer el registro de proyectos: {{.FalloLista}}</p>{{end}}
-{{if and (not .Sel.ID) (ne .Vista "misiones")}}{{range .Proyectos}}{{if .Fallo}}<p class="causa" id="f-{{.ID}}">No se pudo leer {{.Nombre}}: {{.Fallo}}</p>{{end}}{{end}}{{end}}
-{{if .Error}}<div class="titular"><h1>No se pudo leer</h1><p class="causa">{{.Error}}</p></div>
+{{if and (not .Sel.ID) (ne .Vista "misiones") (ne .Vista "ayuda")}}{{range .Proyectos}}{{if .Fallo}}<p class="causa" id="f-{{.ID}}">No se pudo leer {{.Nombre}}: {{.Fallo}}</p>{{end}}{{end}}{{end}}
+{{if eq .Vista "ayuda"}}{{template "ayuda" .}}
+{{else if .Error}}<div class="titular"><h1>No se pudo leer</h1><p class="causa">{{.Error}}</p></div>
 {{else if eq .Vista "misiones"}}{{template "general" .}}
 {{else if eq .Vista "mision"}}{{template "mision" .M}}
 {{else if eq .Vista "agentes"}}{{template "agentes" .}}
