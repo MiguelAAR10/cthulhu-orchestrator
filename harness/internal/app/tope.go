@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,7 +32,7 @@ func consumoTexto(cs []ConsumoModelo, parcial bool) []string {
 		out = append(out, c.Texto())
 	}
 	if parcial && len(out) > 0 {
-		out = append(out, "Es parcial: otros agentes no lo dejaron escrito.")
+		out = append(out, "Es parcial: falta el de algún agente, cortado o aún sin terminar.")
 	}
 	return out
 }
@@ -55,13 +56,7 @@ func (s Encargos) dentroDelTope(e EstadoEncargo) error {
 	}
 	seguir := fmt.Sprintf("Para seguir, sube encargo.%%s en %s y usa %s encargo continuar %s", config.RutaProyecto(s.root), identidad.Comando(), e.ID)
 	if usd > 0 {
-		cs, _ := consumo(e.dir, 0)
-		gastado := 0.0
-		for _, c := range cs {
-			if c.USD != nil {
-				gastado += *c.USD
-			}
-		}
+		gastado := gastoConocido(e.dir)
 		if gastado >= usd {
 			return fmt.Errorf("tope de gasto: van al menos %.4g USD de %.4g. No se empezó el siguiente paso. "+seguir, gastado, usd, "tope_usd")
 		}
@@ -82,6 +77,38 @@ func (s Encargos) dentroDelTope(e EstadoEncargo) error {
 		}
 	}
 	return nil
+}
+
+func gastoConocido(dir string) float64 {
+	cs, _ := consumo(dir, 0)
+	total := 0.0
+	for _, c := range cs {
+		if c.USD != nil {
+			total += *c.USD
+		}
+	}
+	return total
+}
+
+// conPresupuesto limita la sesión del orquestador a lo que queda del tope. Dura toda la misión y su
+// gasto no se sabe hasta que acaba: sin esto, el tope no lo vería. Si lo agota, Dirigir para la misión.
+func (s Encargos) conPresupuesto(e EstadoEncargo, comando []string) ([]string, error) {
+	cfg, err := config.Cargar(s.root)
+	if err != nil || cfg.Encargo.TopeUSD <= 0 || slices.Equal(e.opciones(), []string{"entregar"}) {
+		return comando, err
+	}
+	queda := max(cfg.Encargo.TopeUSD-gastoConocido(e.dir), 0.0001)
+	const opcion = "--max-budget-usd="
+	comando = slices.Clone(comando)
+	for i, arg := range comando {
+		if v, ok := strings.CutPrefix(arg, opcion); ok {
+			if propio, err := strconv.ParseFloat(v, 64); err != nil || propio > queda {
+				comando[i] = opcion + strconv.FormatFloat(queda, 'f', 4, 64)
+			}
+			return comando, nil
+		}
+	}
+	return append(comando, opcion+strconv.FormatFloat(queda, 'f', 4, 64)), nil
 }
 
 // respuestaLog da el final legible del log de un agente: su respuesta si terminó en JSON.

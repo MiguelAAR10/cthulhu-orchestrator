@@ -178,7 +178,7 @@ func mostrarMedicion(out io.Writer, m app.MedicionMision) {
 		fmt.Fprintln(out, "  Consumo de", c.Texto())
 	}
 	if m.ConsumoParcial && len(m.Consumo) > 0 {
-		fmt.Fprintln(out, "  El consumo es parcial: otros agentes de esta misión no lo dejaron escrito.")
+		fmt.Fprintln(out, "  El consumo es parcial: falta el de algún agente, cortado o aún sin terminar.")
 	}
 	if m.AManoMin != nil {
 		fmt.Fprintf(out, "  A mano: %d min %s\n", *m.AManoMin, m.AManoTarea)

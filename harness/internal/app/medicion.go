@@ -17,6 +17,7 @@ import (
 
 	"orq/internal/diario"
 	"orq/internal/orqdir"
+	"orq/internal/sysinfo"
 )
 
 // La medición no añade registros al motor: lee el diario de cada misión, los lanzamientos y los
@@ -366,7 +367,8 @@ func (b medidor) lanzamientos(m *MedicionMision, e EstadoEncargo) {
 			continue
 		}
 		if r.end == nil || r.end.Resultado == "desconocido" {
-			m.Incompleta = m.Incompleta || !m.Abierta
+			// Al entregar, el orquestador aún se despide unos segundos: eso no es un corte.
+			m.Incompleta = m.Incompleta || !m.Abierta && !(r.end == nil && sysinfo.Vivo(r.agent()))
 			continue
 		}
 		orquestador, hay = orquestador+r.end.TS.Sub(r.start.TS), true
