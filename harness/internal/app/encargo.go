@@ -48,8 +48,9 @@ const (
 
 type propuestaEncargo struct {
 	TarjetaEncargo
-	Base   string         `json:"base"`
-	Config config.Encargo `json:"config"`
+	Base     string             `json:"base"`
+	Config   config.Encargo     `json:"config"`
+	Proyecto *identidadProyecto `json:"proyecto,omitempty"`
 }
 
 func (p propuestaEncargo) Tarjeta() string {
@@ -71,7 +72,11 @@ func (p propuestaEncargo) Tarjeta() string {
 		proveedor, revisor := p.revisor()
 		quien += " · Revisa " + proveedor + " " + revisor.Modelo
 	}
-	return fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Prioridad %s · Base %s\n",
+	proyecto := ""
+	if p.Proyecto != nil {
+		proyecto = "🏷️ Proyecto: " + p.Proyecto.Nombre + "\n"
+	}
+	return proyecto + fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Prioridad %s · Base %s\n",
 		p.Titulo, p.Instrucciones, p.ParaQue, strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, quien, cmp.Or(p.Prioridad, "normal"), p.Base)
 }
 
@@ -233,6 +238,9 @@ func (s Encargos) Proponer(archivo string) (EstadoEncargo, error) {
 		return e, err
 	}
 	p.Config = cfg.Encargo
+	if p.Proyecto, err = s.identidad(); err != nil {
+		return e, err
+	}
 	if err = p.validar(); err != nil {
 		return e, err
 	}
