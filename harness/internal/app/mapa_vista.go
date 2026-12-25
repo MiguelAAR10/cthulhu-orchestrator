@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"orq/internal/arquitectura"
+	"orq/internal/identidad"
 	"orq/internal/mapa"
 	"orq/internal/proyectos"
 )
@@ -24,8 +25,17 @@ type VistaMapa struct {
 	Reglas      []VistaRegla      `json:"reglas"`
 	Funciones   []VistaFuncion    `json:"funciones"`
 	SinFuncion  []MisionMapa      `json:"misiones_sin_funcion"` // misiones que ninguna función reclama
-	Falta       []string          `json:"falta"`
-	C4          VistaC4           `json:"c4"`
+	// Vinculos son misiones entregadas que declaran una función del mapa y esperan al responsable.
+	Vinculos []VinculoPropuesto `json:"vinculos_propuestos"`
+	Falta    []string           `json:"falta"`
+	C4       VistaC4            `json:"c4"`
+}
+
+type VinculoPropuesto struct {
+	Mision      string `json:"mision"`
+	Funcion     string `json:"funcion"`
+	Procedencia string `json:"procedencia"`
+	Orden       string `json:"orden"` // la que decide el responsable, en su terminal
 }
 
 type MapaPropuesto struct {
@@ -200,7 +210,7 @@ func contiene(carpeta, ruta string) bool {
 // MapaProducto solo lee. codigo es la lectura de arquitectura del mismo proyecto; falloCodigo, por
 // qué no se pudo hacer. orden da el texto para adoptar una propuesta.
 func (s Encargos) MapaProducto(ctx context.Context, codigo arquitectura.Mapa, falloCodigo error, orden func(huella string) string) (VistaMapa, error) {
-	v := VistaMapa{Propuestos: []MapaPropuesto{}, Componentes: []VistaComponente{}, Reglas: []VistaRegla{}, Funciones: []VistaFuncion{}, SinFuncion: []MisionMapa{}, Falta: []string{}}
+	v := VistaMapa{Propuestos: []MapaPropuesto{}, Vinculos: []VinculoPropuesto{}, Componentes: []VistaComponente{}, Reglas: []VistaRegla{}, Funciones: []VistaFuncion{}, SinFuncion: []MisionMapa{}, Falta: []string{}}
 	version, m, citas, err := mapa.Actual(ctx, s.root)
 	if err != nil {
 		return v, err
@@ -221,6 +231,11 @@ func (s Encargos) MapaProducto(ctx context.Context, codigo arquitectura.Mapa, fa
 	misiones := map[string]MisionStudio{}
 	for _, x := range lista {
 		misiones[x.ID] = x
+	}
+	if version.Huella != "" {
+		if m, v.Vinculos, err = s.enlazar(m); err != nil {
+			return v, err
+		}
 	}
 	buscar := func(id string) MisionStudio {
 		x, ok := misiones[id]
@@ -423,4 +438,29 @@ func verC4(m mapa.Mapa, codigo arquitectura.Mapa) VistaC4 {
 		}
 	}
 	return v
+}
+
+// enlazar suma al mapa los vínculos misión–función adoptados y propone los que declaran las tarjetas
+// de misiones entregadas. Los propuestos no cuentan hasta que el responsable los adopta.
+func (s Encargos) enlazar(m mapa.Mapa) (mapa.Mapa, []VinculoPropuesto, error) {
+	vigentes, err := mapa.Vinculos(s.root)
+	if err != nil {
+		return m, nil, err
+	}
+	estados, err := s.Listar()
+	if err != nil {
+		return m, nil, err
+	}
+	var declaradas []mapa.Declarada
+	for _, e := range estados {
+		if e.Resultado == "entregado" && e.Propuesta.Funcion != "" {
+			declaradas = append(declaradas, mapa.Declarada{Mision: e.ID, Funcion: e.Propuesta.Funcion})
+		}
+	}
+	m, propuestos := mapa.Enlazar(m, declaradas, vigentes)
+	out := []VinculoPropuesto{}
+	for _, p := range propuestos {
+		out = append(out, VinculoPropuesto{p.Mision, p.Funcion, p.Procedencia, identidad.Comando() + " mapa vincular " + p.Mision + " " + p.Funcion})
+	}
+	return m, out, nil
 }

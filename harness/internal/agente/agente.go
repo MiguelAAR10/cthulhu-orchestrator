@@ -66,12 +66,21 @@ const LimitePregunta = 3 * time.Minute
 // Preguntar hace una pregunta sin sesión a `claude -p` y devuelve el texto. entorno son las variables
 // de cuenta configuradas (CLAUDE_CONFIG_DIR); se suman a las del proceso.
 func Preguntar(ctx context.Context, modelo, prompt string, entorno map[string]string) (string, error) {
+	return PreguntarConTope(ctx, modelo, prompt, entorno, "")
+}
+
+// PreguntarConTope es Preguntar con un gasto máximo en dólares para esa pregunta; vacío, sin tope.
+func PreguntarConTope(ctx context.Context, modelo, prompt string, entorno map[string]string, tope string) (string, error) {
 	if err := BajoLimite(); err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, LimitePregunta)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "claude", "-p", "--model", modelo, "--output-format", "text", "--no-session-persistence")
+	args := []string{"-p", "--model", modelo, "--output-format", "text", "--no-session-persistence"}
+	if tope != "" {
+		args = append(args, "--max-budget-usd", tope)
+	}
+	cmd := exec.CommandContext(ctx, "claude", args...)
 	cmd.Stdin = strings.NewReader(prompt)
 	cmd.Env = Entorno(os.Environ(), entorno)
 	cmd.WaitDelay = 2 * time.Second

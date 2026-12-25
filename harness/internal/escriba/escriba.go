@@ -134,3 +134,24 @@ func (e Escriba) Doc(perfil, archivos, memo, slices string, max int) (string, er
 	}
 	return out + "\n", nil
 }
+
+const promptExtraer = `Eres el escriba de un producto de software. Lee un original de tipo %q y saca sus afirmaciones.
+Devuelve solo JSONL, una afirmación por línea, sin texto alrededor ni bloques de código. Máximo 30 líneas.
+Campos por línea:
+- texto: la afirmación en una frase propia, en español, de hasta 300 caracteres.
+- desde, hasta: números de las líneas del original que la respaldan (las líneas empiezan por L1:, L2:…). Como mucho 20 líneas.
+- cita: un fragmento copiado literal de esas líneas, sin el prefijo Lnn:, de 8 a 200 caracteres.
+- clase: observado (alguien lo vio o se midió), dicho (alguien lo afirma), inferido (se deduce), hipotesis (se propone probar) o desconocido (se reconoce que no se sabe).
+- horizonte: ahora, proximo, futuro o senal (sin compromiso de fecha).
+- relaciones: lista de {"tipo","a"}. tipo es implementa, depende_de, contradice, sustituye, verifica o deriva_de. a es un ID de la lista de abajo, copiado exacto. Si nada encaja, lista vacía. Usa contradice solo si la afirmación va contra lo que dice ese ID.
+No inventes citas, IDs ni hechos. Lo que no esté en el original no existe.
+
+IDs a los que se puede vincular:
+%s
+Original:
+%s`
+
+// Extraer devuelve la salida cruda: quien llama comprueba cada cita contra el original.
+func (e Escriba) Extraer(tipo, nodos, original string) (string, error) {
+	return e.Ask(e.Modelo, fmt.Sprintf(promptExtraer, tipo, nodos, original))
+}

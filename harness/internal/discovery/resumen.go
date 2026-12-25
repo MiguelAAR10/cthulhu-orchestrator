@@ -1,0 +1,153 @@
+package discovery
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Resumen es lo que recibe Atena de un original: propone, no ejecuta.
+type Resumen struct {
+	Original      Original       `json:"original"`
+	Intacto       bool           `json:"intacto"`
+	Afirmaciones  []Vista        `json:"afirmaciones"`
+	PorHorizonte  map[string]int `json:"por_horizonte"`
+	Afecta        Impacto        `json:"afecta"`
+	Contradice    []Disputa      `json:"contradice"`
+	FaltaSaber    []string       `json:"falta_saber"`
+	Descartadas   []Descartada   `json:"descartadas"`
+	Recomendacion string         `json:"recomendacion"`
+}
+
+// Resumir junta qué llegó, qué afecta, qué contradice y qué falta saber, y recomienda un paso.
+// La recomendación sale de reglas fijas, no de un modelo.
+func (ix *Indice) Resumir(huella string) (Resumen, error) {
+	r := Resumen{PorHorizonte: map[string]int{}, Contradice: []Disputa{}, FaltaSaber: []string{}, Descartadas: []Descartada{}}
+	hallado := false
+	for _, o := range ix.entrada.Originales {
+		if o.Huella == huella {
+			r.Original, hallado = o, true
+		}
+	}
+	if !hallado {
+		return r, fmt.Errorf("no hay un original %s", huella[:min(12, len(huella))])
+	}
+	r.Intacto = ix.entrada.Intactos[huella]
+	r.Afirmaciones = ix.De(huella)
+	if r.Afirmaciones == nil {
+		r.Afirmaciones = []Vista{}
+	}
+	for _, x := range ix.entrada.Extracciones {
+		if x.Original == huella {
+			r.Descartadas = x.Descartadas
+		}
+	}
+	var tocados []string
+	for _, v := range r.Afirmaciones {
+		r.PorHorizonte[v.Horizonte]++
+		if v.Estado != Desactualizado {
+			tocados = append(tocados, v.ID)
+		}
+		if v.Clase == "desconocido" || v.Clase == "hipotesis" {
+			r.FaltaSaber = append(r.FaltaSaber, fmt.Sprintf("%s (%s): %s", v.ID, v.Clase, v.Texto))
+		}
+	}
+	for _, d := range ix.Disputas {
+		if strings.HasPrefix(d.Afirmacion, huella[:8]+"-") {
+			r.Contradice = append(r.Contradice, d)
+		}
+	}
+	r.Afecta = ix.Impacto(tocados...)
+	r.Afecta.Otros = slices.DeleteFunc(r.Afecta.Otros, func(a Afectado) bool { return a.Tipo == "afirmacion" && slices.Contains(tocados, a.ID) })
+	r.FaltaSaber = append(r.FaltaSaber, r.Afecta.Incompleto...)
+	if len(r.Descartadas) > 0 {
+		r.FaltaSaber = append(r.FaltaSaber, fmt.Sprintf("%d propuestas del Escriba se descartaron por no cuadrar con el original", len(r.Descartadas)))
+	}
+	r.Recomendacion = r.recomendar()
+	return r, nil
+}
+
+func nombres(as []Afectado) []string {
+	var out []string
+	for _, a := range as {
+		out = append(out, a.Nombre)
+	}
+	return out
+}
+
+func (r Resumen) recomendar() string {
+	switch {
+	case !r.Intacto:
+		return "El original ya no es el que se subió: sus afirmaciones quedan pendientes. Vuelve a subir el texto correcto antes de usarlo."
+	case len(r.Afirmaciones) == 0:
+		return "Aún no hay afirmaciones: ejecuta la extracción antes de decidir nada."
+	case len(r.Contradice) > 0:
+		return fmt.Sprintf("Contradice %d decisiones o reglas vigentes. Nada cambia solo: decide si alguna se revisa con una nota nueva que la reemplace; mientras, sigue valiendo la actual.", len(r.Contradice))
+	case r.PorHorizonte["ahora"] > 0 && len(r.Afecta.Capacidades) > 0:
+		return "Llegó algo para ahora que afecta a «" + strings.Join(nombres(r.Afecta.Capacidades[:min(3, len(r.Afecta.Capacidades))]), "», «") + "». Prepara una tarjeta y enséñasela al responsable."
+	case r.PorHorizonte["ahora"] > 0:
+		return "Llegó algo para ahora, pero no se sabe a qué parte del producto afecta: vincúlalo al mapa antes de proponer trabajo."
+	}
+	return "No pide trabajo ahora: queda como señal para el próximo plan."
+}
+
+// BorradorDe arma una tarjeta a partir de lo que es para ahora. No la propone.
+func (r Resumen) BorradorDe() Borrador {
+	b := Borrador{Original: r.Original.Huella, Afirmaciones: []string{}}
+	for _, v := range r.Afirmaciones {
+		if v.Horizonte == "ahora" && v.Estado != Desactualizado && v.Estado != EnDisputa {
+			b.Afirmaciones = append(b.Afirmaciones, v.ID)
+			if b.Titulo == "" {
+				b.Titulo = v.Texto
+			}
+		}
+	}
+	if len(r.Afecta.Capacidades) > 0 {
+		b.Funcion = r.Afecta.Capacidades[0].ID
+	}
+	b.ParaQue = fmt.Sprintf("Lo pidió %s %s (%s)", r.Original.Tipo, r.Original.Nombre, r.Original.Huella[:12])
+	return b
+}
+
+// Panorama es Discovery de un vistazo: para el Studio y para retomar.
+type Panorama struct {
+	Originales   []OriginalVista    `json:"originales"`
+	PorTipo      map[string]int     `json:"por_tipo"`
+	PorEtiqueta  map[string]int     `json:"por_etiqueta"`
+	PorHorizonte map[string][]Vista `json:"por_horizonte"`
+	EnDisputa    []Disputa          `json:"en_disputa"`
+	Pendientes   []Vista            `json:"pendientes"` // esperan al responsable o a releer su original
+	Incompleto   []string           `json:"incompleto"`
+}
+
+type OriginalVista struct {
+	Original
+	Intacto      bool `json:"intacto"`
+	Extraido     bool `json:"extraido"`
+	Afirmaciones int  `json:"afirmaciones"`
+}
+
+func (ix *Indice) Panorama() Panorama {
+	p := Panorama{Originales: []OriginalVista{}, PorTipo: map[string]int{}, PorEtiqueta: map[string]int{}, PorHorizonte: map[string][]Vista{}, EnDisputa: ix.Disputas, Pendientes: []Vista{}, Incompleto: ix.Incompleto}
+	for _, h := range Horizontes {
+		p.PorHorizonte[h] = []Vista{}
+	}
+	extraidos := map[string]bool{}
+	for _, x := range ix.entrada.Extracciones {
+		extraidos[x.Original] = true
+	}
+	for _, o := range ix.entrada.Originales {
+		p.PorTipo[o.Tipo]++
+		for _, e := range o.Etiquetas {
+			p.PorEtiqueta[e]++
+		}
+		p.Originales = append(p.Originales, OriginalVista{o, ix.entrada.Intactos[o.Huella], extraidos[o.Huella], len(ix.De(o.Huella))})
+	}
+	for _, v := range ix.Afirmaciones {
+		p.PorHorizonte[v.Horizonte] = append(p.PorHorizonte[v.Horizonte], v)
+		if v.Estado == Propuesto || v.Estado == Desactualizado {
+			p.Pendientes = append(p.Pendientes, v)
+		}
+	}
+	return p
+}

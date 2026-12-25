@@ -55,15 +55,25 @@ func runRetomar(args []string, stdin io.Reader, out io.Writer) int {
 			return responder(out, nil, err)
 		}
 	}
+	var brain any
+	if d := discoveryRelevo(); d != nil {
+		brain = d
+	}
 	switch x := v.(type) {
 	case app.RelevoMision:
-		x.Relevos = relevos
+		x.Relevos, x.Discovery = relevos, brain
 		return responder(out, x, nil)
 	case map[string]any:
 		x["relevos_de_sesion"] = relevos
+		if brain != nil {
+			x["discovery"] = brain
+		}
 		return responder(out, x, nil)
 	}
 	sin := map[string]any{"relevos_de_sesion": relevos}
+	if brain != nil {
+		sin["discovery"] = brain
+	}
 	if err != nil {
 		sin["misiones"] = "no se pudieron leer aquí: " + err.Error()
 	}

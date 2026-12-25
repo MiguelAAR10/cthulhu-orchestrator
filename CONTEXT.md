@@ -97,6 +97,15 @@ Disponibilidad comprobada de una versión en un entorno.
 **Impacto**.
 Cambio observado en el resultado que obtiene la persona usuaria.
 
+**Original** (Discovery).
+Lo que llegó tal cual (reunión, daily, idea, investigación, entrevista o señal), guardado de solo lectura con su huella. Es la verdad: el resto se reconstruye desde él.
+
+**Afirmación**.
+Frase sacada de un original con su cita a líneas, su clase (observado, dicho, inferido, hipótesis o desconocido) y su horizonte (ahora, próximo, futuro o señal). Si el original deja de coincidir con su huella, queda pendiente.
+
+**Vínculo**.
+Relación con tipo (implementa, depende_de, contradice, sustituye, verifica, deriva_de) entre una afirmación o una misión y un ID estable del mapa. Propuesto hasta que el responsable lo adopta.
+
 ## Estado de lo que sabemos
 
 Cada hecho tiene un solo estado, el que le da su evidencia más reciente. Una memoria, un plan o un resumen más viejo nunca lo sube.

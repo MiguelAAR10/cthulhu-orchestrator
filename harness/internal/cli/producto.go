@@ -83,21 +83,29 @@ func productReport(raw []byte, topic string) (app.ProductReport, error) {
 			return app.ProductReport{}, fmt.Errorf("modelo JSON inválido (máximo 256 KiB)")
 		}
 	}
-	report, err := app.ReadProduct(model)
+	var selection brainSelection
+	cards := map[string]string{}
+	if topic != "" {
+		args, err := brainArgs(topic)
+		if err != nil || len(args) == 0 {
+			return app.ProductReport{}, fmt.Errorf("Brain no vinculado o inválido. Omite --topic para una lectura local")
+		}
+		selection, err = brainByTopic(args[1], args[3], topic)
+		if err != nil || selection.Blocked != "" {
+			return app.ProductReport{}, fmt.Errorf("selección de Brain incompleta. Revisa la etiqueta y las decisiones vigentes")
+		}
+		for _, m := range selection.Cards {
+			cards[m.path] = m.digest
+		}
+	}
+	// A claim may cite a selected card with kind "brain": then only that claim depends on it.
+	report, err := app.ReadProductBrain(model, cards)
 	if err != nil {
 		// Keep the resolved identity for Studio if inventory enumeration fails.
 		return report, err
 	}
 	if topic == "" {
 		return report, nil
-	}
-	args, err := brainArgs(topic)
-	if err != nil || len(args) == 0 {
-		return app.ProductReport{}, fmt.Errorf("Brain no vinculado o inválido. Omite --topic para una lectura local")
-	}
-	selection, err := brainByTopic(args[1], args[3], topic)
-	if err != nil || selection.Blocked != "" {
-		return app.ProductReport{}, fmt.Errorf("selección de Brain incompleta. Revisa la etiqueta y las decisiones vigentes")
 	}
 	report.BrainDigest = selection.Digest
 	report.BrainContext = selection.Render()

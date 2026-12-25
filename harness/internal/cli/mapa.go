@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 )
 
 const usoMapa = `  orq2 mapa [--json] | c4 | proponer ARCHIVO.json | ver HUELLA   qué es el producto, sus componentes, reglas y funciones
-  orq2 mapa adoptar HUELLA         lo decide el responsable, en su terminal
+  orq2 mapa adoptar HUELLA | vincular MISION FUNCION   lo decide el responsable, en su terminal
 `
 
 func runMapa(args []string, in io.Reader, out, errs io.Writer) int {
@@ -62,6 +63,8 @@ func ordenMapa(args []string, in io.Reader, out io.Writer) error {
 			mostrarMapa(out, v)
 		}
 		return nil
+	case cmd == "vincular" && len(args) == 3:
+		return vincularMision(ctx, args[1], args[2], in, out)
 	case len(args) != 2:
 		return uso
 	}
@@ -119,6 +122,41 @@ func ordenMapa(args []string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	return uso
+}
+
+// vincularMision adopta un vínculo misión–función por el ID estable de la función.
+func vincularMision(ctx context.Context, mision, funcion string, in io.Reader, out io.Writer) error {
+	if err := soloOwner(in); err != nil {
+		return err
+	}
+	s, err := app.AbrirEncargos()
+	if err != nil {
+		return err
+	}
+	v, m, _, err := mapa.Actual(ctx, s.Raiz())
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(m.Funciones, func(f mapa.Funcion) bool { return f.ID == funcion })
+	if v.Huella == "" || i < 0 {
+		return fmt.Errorf("la función %q no está en el mapa adoptado", funcion)
+	}
+	x, err := s.StudioDe(mision)
+	if err != nil {
+		return fmt.Errorf("no consta la misión %s en este proyecto", mision)
+	}
+	fmt.Fprintf(out, "Misión %s «%s» · %s\nFunción %s «%s»\n¿Cuenta para esa función? Escribe sí: ", x.ID, x.Titulo, x.Estado, funcion, m.Funciones[i].Nombre)
+	r, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && err != io.EOF {
+		return err
+	}
+	if r = strings.ToLower(strings.TrimSpace(r)); r != "sí" && r != "si" {
+		return errors.New("no se vinculó nada")
+	}
+	if err = mapa.AdoptarVinculo(s.Raiz(), x.ID, funcion); err == nil {
+		fmt.Fprintln(out, "Vinculada: ya cuenta en el avance de la función.")
+	}
+	return err
 }
 
 func enJSON(out io.Writer, v any) error {
@@ -202,6 +240,9 @@ func mostrarMapa(out io.Writer, v app.VistaMapa) {
 }
 
 func mostrarFalta(out io.Writer, v app.VistaMapa) {
+	for _, x := range v.Vinculos {
+		fmt.Fprintf(out, "\nMisión %s entregada, propone contar para la función %s (%s). No cuenta hasta: %s\n", x.Mision, x.Funcion, x.Procedencia, x.Orden)
+	}
 	for _, p := range v.Propuestos {
 		fmt.Fprintf(out, "\nMapa v%d propuesto, sin adoptar: %s\n  %s\n", p.Version, strings.Join(p.Resumen, " · "), p.Orden)
 	}

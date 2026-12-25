@@ -194,6 +194,10 @@ func TestProductoRetomar(t *testing.T) {
 	}
 	model = strings.Replace(model, inv.Revision, gitT(t, ".", "rev-parse", "HEAD"), 1)
 	model = strings.Replace(model, "Sales desk", "With knowledge", 1)
+	// Solo "sales" se apoya en la ficha: si cambia, cae ella y lo que depende de ella por related.
+	model = strings.Replace(model, `"line":1}]}
+]}`, `"line":1},{"path":"notes/policy.md","kind":"brain","line":1}]}
+]}`, 1)
 	save := []string{"--guardar", "--modelo", "-", "--topic", "sales", "--contexto", topic.Digest}
 	request(model, 0, save...)
 	if out := request("", 0, "--retomar", "--topic", "sales"); !strings.Contains(out, "With knowledge") {
@@ -201,7 +205,8 @@ func TestProductoRetomar(t *testing.T) {
 	}
 	write(path, metadata+"DIFFERENT")
 	request(model, 2, save...)
-	if out := request("", 0, "--retomar", "--pendientes", "--topic", "sales"); !strings.Contains(out, `"status":"partial"`) || strings.Contains(out, "With knowledge") || strings.Contains(out, "DIFFERENT") {
+	if out := request("", 0, "--retomar", "--pendientes", "--topic", "sales"); !strings.Contains(out, `"status":"partial"`) || !strings.Contains(out, "With knowledge") ||
+		!strings.Contains(out, `"pending":["check","sales"]`) || !strings.Contains(out, `"changed":["brain:notes/policy.md"]`) || !strings.Contains(out, `"brain_changed":["notes/policy.md"]`) || strings.Contains(out, "DIFFERENT") {
 		t.Fatal(out)
 	}
 	if err := configureBrain([]string{"off"}, &bytes.Buffer{}); err != nil {

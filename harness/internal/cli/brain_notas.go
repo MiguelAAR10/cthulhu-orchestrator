@@ -23,7 +23,7 @@ import (
 
 const usoBrain = `  orq2 brain crear ID [DIR] | anotar < nota.json | ver [NOTA] | buscar 'NECESIDAD'
   orq2 brain adoptar NOTA [--reemplaza OTRA] | retirar NOTA      los decide el responsable, en su terminal
-`
+` + usoDiscovery
 
 // notaBrain es lo que se guarda de una decisión. El lector solo comparte la línea context.
 type notaBrain struct {
@@ -52,7 +52,7 @@ func brain(args []string, in io.Reader, out io.Writer) error {
 	}
 	cmd, args := args[0], args[1:]
 	// Ni un worker ni un orquestador escriben la memoria del proyecto.
-	if cmd != "ver" && cmd != "buscar" {
+	if cmd != "ver" && cmd != "buscar" && cmd != "impacto" && cmd != "resumen" {
 		if err := noEsResponsable(); err != nil {
 			return err
 		}
@@ -76,11 +76,18 @@ func brain(args []string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	defer b.root.Close()
+	if es, err := b.discoveryOrden(cmd, args, in, out); es {
+		return err
+	}
 	switch {
 	case cmd == "anotar" && len(args) == 0:
 		return b.anotar(in, out)
 	case cmd == "ver" && len(args) == 0:
-		return b.listar(out)
+		if err := b.listar(out); err != nil {
+			return err
+		}
+		b.verDiscovery(out)
+		return nil
 	case cmd == "ver" && len(args) == 1:
 		raw, err := b.leer(args[0])
 		if err == nil {
