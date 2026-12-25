@@ -49,7 +49,7 @@ func uso() string {
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
 		u = strings.Replace(u, "  orq contexto ", "  orq2 contexto --route meeting|learning|research|fix|feature  guía por riesgo y Brain opcional\n  orq contexto ", 1)
 		u = strings.Replace(u, "  orq check ", "  orq2 check --business CASOS RESULTADOS [--record SHA REV] [--simulation]   compara acciones y evidencia por proyecto, emite JSON por ID\n  orq check ", 1)
-		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoEncargo+usoMision+usoHook+usoBrain+usoStudio+"  orq version\n", 1)
+		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoEncargo+usoCola+usoMision+usoHook+usoBrain+usoStudio+"  orq version\n", 1)
 	}
 	return usage
 }
@@ -651,7 +651,7 @@ func permitidoAWorker(args []string) bool {
 	case "halt":
 		return sub == ""
 	case "encargo", "mision":
-		return en("ver", "esperar")
+		return en("ver", "esperar", "cola")
 	case "brain":
 		return en("ver", "buscar")
 	case "slice":

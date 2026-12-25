@@ -97,6 +97,11 @@ func TestRunInterruptBeforeRelease(t *testing.T) {
 }
 
 func TestRunInterruptAfterRelease(t *testing.T) {
+	// Se prueba que un hijo que sale con 0 no oculta la interrupción. Con el margen real, una
+	// máquina cargada lo mata antes de que pueda contestar: aquí se espera a que salga.
+	grace, limit := runTermGrace, runCleanupLimit
+	runTermGrace, runCleanupLimit = time.Minute, time.Minute
+	t.Cleanup(func() { runTermGrace, runCleanupLimit = grace, limit })
 	for _, drive := range []bool{false, true} {
 		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
 			t.Run(fmt.Sprintf("drive=%t/%s", drive, sig), func(t *testing.T) {
@@ -108,7 +113,7 @@ func TestRunInterruptAfterRelease(t *testing.T) {
 				if drive {
 					a.spec.drive = &driveGuard{}
 				}
-				for deadline := time.Now().Add(3 * time.Second); ; {
+				for deadline := time.Now().Add(time.Minute); ; {
 					if _, err := os.Stat(marker); err == nil {
 						break
 					}

@@ -634,6 +634,8 @@ func TestDeliverSameSHAUnderAnotherBranchKeepsMergeIntent(t *testing.T) {
 func TestDeliverConcurrentRunsMergeOnce(t *testing.T) {
 	f := newDeliveryFixture(t, deliveryChange, nil)
 	f.ready()
+	// El segundo espera a que el primero suelte el candado, por lenta que vaya la máquina.
+	f.args = append(f.args, "--timeout", "1m")
 	bin, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

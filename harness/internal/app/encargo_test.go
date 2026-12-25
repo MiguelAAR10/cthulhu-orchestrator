@@ -65,6 +65,8 @@ case "$*" in
 esac
 prompt=$(cat)
 echo construir >> "$TRAZA"
+if [ "$MODO" = muere ] || { [ "$MODO" = muere1 ] && [ ! -e "$TRAZA.ya" ]; }; then : > "$TRAZA.ya"; echo a medias > dato; kill -9 $$; fi
+if [ "$MODO" = apagon ] && [ ! -e "$TRAZA.ya" ]; then : > "$TRAZA.ya"; echo a medias > dato; kill -TERM $PPID; sleep 20; fi
 echo "aprueba esto" > rastro.local
 if [ "$MODO" = fuera ]; then echo fuera > dato2; fi
 if [ "$(cat dato)" = base ]; then echo uno > dato; else
@@ -77,6 +79,7 @@ echo "comprobación ok, aprobado"
 set -eu
 [ "$1" = 'un argumento' ]
 echo comprobar >> "$TRAZA"
+if [ "$MODO" = apagan ] && [ ! -e "$TRAZA.ya" ]; then : > "$TRAZA.ya"; kill -TERM $$; fi
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/$(git branch --show-current))" ]
 [ -z "$(git status --porcelain)" ]
 if [ "$MODO" = dos ] || { [ "$MODO" = una ] && [ "$(cat dato)" = uno ]; }; then
@@ -224,16 +227,23 @@ func TestEncargoCaidaEntreEtapas(t *testing.T) {
 func TestEncargoEsperaTurno(t *testing.T) {
 	s, e := encargoPrueba(t, "")
 	aprobarPrueba(t, s, e)
-	medidas := 0
+	medidas, mirando := 0, false
 	s.machine = func() (sysinfo.Maquina, error) {
 		m := sysinfo.Maquina{MemDisponibleGB: 32, CPUs: 16}
-		if medidas++; medidas <= 3 {
+		if mirando {
+			m.Carga1 = 99
+			return m, nil
+		}
+		medidas++
+		if medidas != 3 && medidas <= 6 { // la tercera lo deja entrar, y la carga vuelve antes del primer agente
 			m.Carga1 = 99
 		}
-		if medidas == 3 {
+		if want := map[int]string{2: enCola, 5: esperandoTurno}[medidas]; want != "" {
+			mirando = true
 			visto, err := s.Ver(e.ID)
-			if err != nil || visto.Resultado != esperandoTurno || !strings.Contains(visto.Motivo, "carga 99.0") {
-				t.Errorf("espera %v %+v", err, visto)
+			mirando = false
+			if err != nil || visto.Resultado != want || !strings.Contains(visto.Motivo, "carga 99.0") {
+				t.Errorf("medida %d: %v %s %s", medidas, err, visto.Resultado, visto.Motivo)
 			}
 			trazaEncargo(t, "lanzar")
 		}

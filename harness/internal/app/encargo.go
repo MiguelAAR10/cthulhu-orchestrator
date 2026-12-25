@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -36,6 +37,7 @@ type TarjetaEncargo struct {
 	Revisor       string   `json:"revisor,omitempty"` // claude, salvo que se pida grok
 	Reglas        []string `json:"reglas,omitempty"`  // lo que no se puede romper, lo recibe también el revisor
 	Ruta          string   `json:"ruta,omitempty"`
+	Prioridad     string   `json:"prioridad,omitempty"` // alta, normal o baja. Vacía es normal
 }
 
 // La ruta decide cuánto esfuerzo lleva lo aprobado. Vacía, los pasos son fijos y hay revisor.
@@ -69,8 +71,8 @@ func (p propuestaEncargo) Tarjeta() string {
 		proveedor, revisor := p.revisor()
 		quien += " · Revisa " + proveedor + " " + revisor.Modelo
 	}
-	return fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Base %s\n",
-		p.Titulo, p.Instrucciones, p.ParaQue, strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, quien, p.Base)
+	return fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Prioridad %s · Base %s\n",
+		p.Titulo, p.Instrucciones, p.ParaQue, strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, quien, cmp.Or(p.Prioridad, "normal"), p.Base)
 }
 
 func (p propuestaEncargo) revisor() (string, config.AgenteEncargo) {
@@ -135,6 +137,9 @@ func (p propuestaEncargo) validar() error {
 	}
 	if !slices.Contains([]string{"", rutaArreglo, rutaMision}, p.Ruta) {
 		return errors.New("ruta debe ser arreglo o mision")
+	}
+	if err := errPrioridad(p.Prioridad); err != nil {
+		return err
 	}
 	c := p.Config
 	if !regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.slice$`).MatchString(c.Slice) {

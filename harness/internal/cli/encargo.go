@@ -53,6 +53,9 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 		return uso
 	}
 	cmd, args := args[0], args[1:]
+	if suya, err := encargoCola(s, cmd, args, out); suya {
+		return err
+	}
 	formatoJSON := cmd == "ver" && len(args) > 0 && args[len(args)-1] == "--json"
 	if formatoJSON {
 		args = args[:len(args)-1]
@@ -107,6 +110,7 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 	case "dirigir": // interno: igual, para las misiones
 		return s.Dirigir(id)
 	case "ver", "esperar":
+		var v vigia
 		for {
 			e, err := s.Ver(id)
 			if err != nil {
@@ -118,6 +122,13 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 			if e.Resultado == "propuesto" { // para volver a mostrarla y pedir el sí
 				fmt.Fprint(out, e.Tarjeta())
 				return nil
+			}
+			if cmd == "esperar" && e.SeRetoma {
+				if err := v.retomar(s, id); err != nil {
+					return err
+				}
+				time.Sleep(500 * time.Millisecond)
+				continue
 			}
 			if cmd != "esperar" || e.Resultado == "entregado" || e.Resultado == "bloqueado" || e.Resultado == "cancelado" {
 				mostrarEncargo(out, e)
@@ -136,6 +147,9 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 
 func mostrarEncargo(out io.Writer, e app.EstadoEncargo) {
 	fmt.Fprintf(out, "%s · %s · %s · %s\n", e.ID, e.Propuesta.Titulo, e.Etapa, e.Resultado)
+	if e.Puesto > 0 {
+		fmt.Fprintf(out, "Puesto en la cola: %d, prioridad %s\n", e.Puesto, e.Prioridad)
+	}
 	for _, l := range [][2]string{{"Motivo", e.Motivo}, {"Rama", e.Rama}, {"Commit", e.Commit}, {"Carpeta", e.Carpeta}, {"Log", e.Log}} {
 		if l[1] != "" {
 			fmt.Fprintf(out, "%s: %s\n", l[0], l[1])

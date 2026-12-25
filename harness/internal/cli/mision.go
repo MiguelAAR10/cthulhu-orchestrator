@@ -101,10 +101,16 @@ func mision(s app.Encargos, args []string) (any, error) {
 	case "retomar":
 		return s.Retomar(id)
 	case "esperar":
+		var v vigia
 		for limite := time.Now().Add(esperaMision); ; time.Sleep(500 * time.Millisecond) {
 			r, err := s.Relevo(id)
 			if err != nil || !r.EnMarcha() || time.Now().After(limite) {
 				return r, err
+			}
+			if r.SeRetoma {
+				if err := v.retomar(s, id); err != nil {
+					return nil, err
+				}
 			}
 		}
 	case "ver":

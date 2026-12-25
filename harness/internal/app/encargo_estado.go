@@ -42,6 +42,9 @@ type EstadoEncargo struct {
 	Decisiones      []Decision       `json:"decisiones,omitempty"`
 	Aprobacion      *Aprobacion      `json:"aprobacion,omitempty"`
 	Apartado        []string         `json:"trabajo_apartado,omitempty"`
+	Prioridad       string           `json:"prioridad"`
+	Puesto          int              `json:"puesto,omitempty"`         // en la cola, desde 1
+	SeRetoma        bool             `json:"se_retoma_solo,omitempty"` // se quedó sin motor y Cthulhu lo relanza
 	dir, correccion string
 	intento         int
 	inicio, ultimo  time.Time
@@ -50,6 +53,11 @@ type EstadoEncargo struct {
 	fallos          map[string]int // seguidos, por etapa de una misión
 	pasos           int
 	indicaciones    string
+	espera          time.Time // desde cuándo pide sitio, cero si no lo pide
+	turno           bool      // ocupa sitio
+	aMano           bool      // el paso lo eligió una persona, no un orquestador
+	caidas, relevos int       // muertes seguidas, de quien ejecuta y de quien dirige
+	ilegible        bool
 }
 
 // Decision es un paso que eligió el orquestador, con su porqué.
@@ -89,6 +97,7 @@ func (s Encargos) leer(id string) (EstadoEncargo, error) {
 	if err = json.Unmarshal(raw, &e.Propuesta); err != nil {
 		return e, err
 	}
+	e.Prioridad = cmp.Or(e.Propuesta.Prioridad, "normal")
 	eventos, err := diario.Leer(diario.Ruta(dir))
 	if err != nil {
 		return e, err
@@ -110,9 +119,33 @@ func (s Encargos) leer(id string) (EstadoEncargo, error) {
 // Solo se proyectan transiciones del diario del motor. Una etapa iniciada
 // sin fin no equivale a un fallo confirmado ni autoriza otro intento.
 func (e *EstadoEncargo) aplicar(v diario.Evento) error {
+	if err := e.transicion(v); err != nil {
+		return err
+	}
+	if e.definitivo || e.Resultado == "bloqueado" {
+		e.turno, e.espera = false, time.Time{}
+	}
+	if v.Paso == "fin" && e.aMano && e.Resultado == porDecidir {
+		e.turno = false // nadie asegura que haya un siguiente paso
+	}
+	return nil
+}
+
+func (e *EstadoEncargo) transicion(v diario.Evento) error {
 	invalido := fmt.Errorf("transición de encargo inválida en %s (%s)", e.Etapa, v.Paso)
 	if v.De != e.Etapa || e.definitivo {
 		return invalido
+	}
+	if alMargen(v.Paso) {
+		if e.Etapa == "" || v.Paso == "prioridad" && !slices.Contains(prioridades, v.A) {
+			return invalido
+		}
+		if v.Paso == "prioridad" {
+			e.Prioridad = v.A
+		} else {
+			e.relevos++
+		}
+		return nil
 	}
 	e.ultimo = v.TS
 	e.eventos++
@@ -129,14 +162,29 @@ func (e *EstadoEncargo) aplicar(v diario.Evento) error {
 		if e.Resultado != "propuesto" {
 			return invalido
 		}
-		e.Etapa, e.Resultado = "preparar", "aprobado"
+		e.Etapa, e.Resultado, e.espera = "preparar", "aprobado", v.TS
 		e.Aprobacion = &Aprobacion{v.TS, cmp.Or(dataString(v, "via"), "terminal"), v.Detalle}
+	case "entrar":
+		if e.turno || e.espera.IsZero() {
+			return invalido
+		}
+		e.Duraciones = append(e.Duraciones, "en cola "+v.TS.Sub(e.espera).Round(time.Millisecond).String())
+		e.turno, e.espera = true, time.Time{}
+	case "detener":
+		if e.Etapa == "" || e.Etapa == "aprobar" || v.Detalle == "" {
+			return invalido
+		}
+		e.inicio, e.Resultado, e.Motivo, e.HuellaInforme = time.Time{}, "bloqueado", v.Detalle, dataString(v, "informe")
 	case "elegir":
 		if !slices.Contains(e.opciones(), v.A) {
 			return invalido
 		}
 		e.Etapa, e.Resultado, e.Motivo, e.indicaciones = v.A, "aprobado", "", dataString(v, "indicaciones")
 		e.pasos++
+		e.aMano, e.caidas, e.relevos = v.Datos["a_mano"] == true, 0, 0
+		if !e.turno {
+			e.espera = v.TS
+		}
 		e.Decisiones = append(e.Decisiones, Decision{v.TS, v.A, v.Detalle})
 	case "cancelar":
 		if e.Etapa == "" {
@@ -147,7 +195,7 @@ func (e *EstadoEncargo) aplicar(v diario.Evento) error {
 		if e.Etapa == "aprobar" || e.Etapa == "" || !e.inicio.IsZero() {
 			return invalido
 		}
-		e.inicio = v.TS
+		e.inicio, e.espera = v.TS, time.Time{}
 		e.intento++
 		e.Resultado, e.Motivo, e.HuellaInforme = "en_curso", "", ""
 		if v.Ruta != "" {
@@ -168,9 +216,25 @@ func (e *EstadoEncargo) aplicar(v diario.Evento) error {
 		if e.Etapa == "aprobar" || e.Etapa == "" {
 			return invalido
 		}
-		interrumpida := e.Etapa
+		interrumpida, motivo := e.Etapa, e.Motivo
+		if v.Actor == porMotor && !e.inicio.IsZero() {
+			e.Duraciones = append(e.Duraciones, interrumpida+" (interrumpido)")
+		}
 		e.inicio, e.Resultado, e.Motivo, e.HuellaInforme = time.Time{}, "aprobado", "", ""
-		if e.mision() && e.Etapa != "preparar" {
+		switch v.Actor {
+		case porMotor:
+			e.caidas++
+		case porPersona:
+			e.aMano, e.caidas, e.relevos = false, 0, 0
+		case porSesion:
+			e.turno, e.espera = false, time.Time{}
+		}
+		if (v.Actor == porMotor || v.Actor == porPersona) && !e.turno {
+			e.espera = v.TS
+		}
+		if interrumpida == "decidir" {
+			e.Resultado, e.Motivo = porDecidir, motivo
+		} else if e.mision() && e.Etapa != "preparar" && v.Actor != porMotor {
 			e.Etapa, e.Resultado, e.Motivo = "decidir", porDecidir, "se interrumpió "+interrumpida
 			e.Duraciones = append(e.Duraciones, interrumpida+" (interrumpido)")
 		}
@@ -189,6 +253,14 @@ func (e *EstadoEncargo) aplicar(v diario.Evento) error {
 				e.Veredicto = "corregir"
 			}
 		}
+		if v.Resultado == "interrumpido" {
+			e.Resultado, e.Motivo = "aprobado", v.Detalle
+			if e.caidas++; e.caidas >= maxCaidas {
+				e.Resultado, e.Motivo = "bloqueado", fmt.Sprintf("%s. Van %d veces seguidas", v.Detalle, e.caidas)
+			}
+			return nil
+		}
+		e.caidas = 0
 		if e.mision() && e.Etapa != "preparar" && v.Resultado != "ok" {
 			return e.tropiezo(v)
 		}
@@ -253,6 +325,7 @@ func (e *EstadoEncargo) anotar(v diario.Evento) error {
 	if err != nil {
 		return err
 	}
+	previos = slices.DeleteFunc(previos, func(p diario.Evento) bool { return alMargen(p.Paso) })
 	if len(previos) != e.eventos {
 		return errCambio
 	}
@@ -260,7 +333,7 @@ func (e *EstadoEncargo) anotar(v diario.Evento) error {
 	if err := e.aplicar(v); err != nil {
 		return err
 	}
-	if v.Paso == "cancelar" || v.Paso == "fin" && (e.definitivo || e.Resultado == "bloqueado") {
+	if v.Paso == "cancelar" || v.Paso == "detener" || v.Paso == "fin" && (e.definitivo || e.Resultado == "bloqueado") {
 		raw := e.informe()
 		if err := orqdir.WriteAtomic(e.Informe, raw); err != nil {
 			return err
@@ -299,6 +372,24 @@ func (e EstadoEncargo) candado(intentos int) (*os.File, error) {
 }
 
 func (s Encargos) Ver(id string) (EstadoEncargo, error) {
+	e, err := s.ver(id)
+	if err != nil || e.espera.IsZero() {
+		return e, err
+	}
+	lista, err := s.todos()
+	if err != nil {
+		return e, err
+	}
+	i := slices.IndexFunc(lista, func(v EstadoEncargo) bool { return v.ID == id })
+	if i < 0 {
+		return e, nil
+	}
+	lista[i] = e
+	s.ponerCola(lista, id)
+	return lista[i], nil
+}
+
+func (s Encargos) ver(id string) (EstadoEncargo, error) {
 	e, err := s.leer(id)
 	if err != nil {
 		return e, err
@@ -316,14 +407,24 @@ func (s Encargos) Ver(id string) (EstadoEncargo, error) {
 			if actual, err := s.leer(id); err != nil || !actual.ultimo.Equal(e.ultimo) || actual.Resultado != e.Resultado {
 				return actual, err
 			}
-			if e.Etapa == "preparar" && e.mision() && s.dirigida(e) {
+			if (e.Etapa == "preparar" || !e.espera.IsZero()) && e.mision() && s.dirigida(e) {
 				return e, nil // el orquestador está por arrancar
 			}
+			f.Close() // sinMotor lo vuelve a mirar
+			e.SeRetoma = len(s.sinMotor(e)) > 0
 			e.Resultado, e.Motivo = "bloqueado", "el ejecutor se detuvo en "+e.Etapa+". Usa "+identidad.Comando()+" encargo continuar "+e.ID
+			if e.SeRetoma {
+				e.Motivo = "el ejecutor se detuvo en " + e.Etapa + ". " + avisoRetoma()
+			}
 		}
 	}
 	if e.Resultado == porDecidir && time.Since(e.ultimo) > 15*time.Second && !s.dirigida(e) && !s.huerfano(e) {
-		e.Resultado, e.Motivo = "bloqueado", strings.TrimPrefix(e.Motivo+". ", ". ")+"Nadie dirige la misión. Usa "+identidad.Comando()+" encargo continuar "+e.ID
+		e.SeRetoma = len(s.sinMotor(e)) > 0
+		seguir := "Usa " + identidad.Comando() + " encargo continuar " + e.ID
+		if e.SeRetoma {
+			seguir = avisoRetoma()
+		}
+		e.Resultado, e.Motivo = "bloqueado", strings.TrimPrefix(e.Motivo+". ", ". ")+"Nadie dirige la misión. "+seguir
 	}
 	return e, nil
 }
@@ -341,12 +442,16 @@ func (s Encargos) Listar() ([]EstadoEncargo, error) {
 		if !d.IsDir() || !idEncargo.MatchString(d.Name()) {
 			continue
 		}
-		e, err := s.Ver(d.Name())
+		e, err := s.ver(d.Name())
 		if err != nil { // uno dañado no oculta a los demás
+			if _, ilegible := s.leer(d.Name()); ilegible != nil {
+				e = s.danado(d.Name(), ilegible)
+			}
 			e.ID, e.Resultado, e.Motivo = d.Name(), "bloqueado", err.Error()
 		}
 		out = append(out, e)
 	}
+	s.ponerCola(out, "")
 	slices.SortFunc(out, func(a, b EstadoEncargo) int { return a.ultimo.Compare(b.ultimo) })
 	return out, nil
 }
@@ -398,11 +503,14 @@ func (s Encargos) Continuar(id string) error {
 	if err != nil {
 		return err
 	}
+	if e.mision() && s.dirigida(e) {
+		return errors.New("ya hay un orquestador dirigiendo " + id + ", espera o cancela la misión")
+	}
 	f, err := e.candado(20)
 	if err != nil {
 		return err
 	}
-	err = s.retomar(id)
+	err = s.retomar(id, porPersona)
 	f.Close()
 	if err == nil && e.mision() {
 		err = s.sinOrquestador(e, true)
@@ -413,7 +521,16 @@ func (s Encargos) Continuar(id string) error {
 	return s.lanzar(e, e.modo())
 }
 
-func (s Encargos) retomar(id string) error {
+// Quién retoma, en el diario. El motor repite la etapa interrumpida. Una persona pide sitio otra vez
+// y, en una misión, otro orquestador. Una sesión solo deja la misión lista para que alguien decida.
+const (
+	porMotor       = "motor"
+	porPersona     = "responsable"
+	porSesion      = "sesion"
+	porOrquestador = "orquestador"
+)
+
+func (s Encargos) retomar(id, quien string) error {
 	e, err := s.leer(id)
 	switch {
 	case err != nil:
@@ -423,6 +540,9 @@ func (s Encargos) retomar(id string) error {
 	case e.Resultado == "entregado":
 		return errors.New("ya entregado, consulta " + e.Informe)
 	case e.Resultado == porDecidir:
+		if quien == porPersona && !e.turno && e.espera.IsZero() {
+			return e.anotar(diario.Evento{Paso: "continuar", Actor: quien})
+		}
 		return nil // nada a medias
 	case e.definitivo:
 		return errors.New(e.Motivo)
@@ -431,25 +551,14 @@ func (s Encargos) retomar(id string) error {
 	if err != nil {
 		return err
 	}
-	// Quien construía perdió a su motor: nadie puede recoger ya su resultado.
-	for _, r := range runs {
-		if e.esPaso(r) && r.end == nil && sysinfo.Vivo(r.agent()) && !sysinfo.Vivo(r.supervisor()) {
-			if err = s.stopRecorded(r); err != nil {
-				return err
-			}
-		}
+	if err = s.soltarHuerfanos(e, runs); err != nil {
+		return err
 	}
 	if err = e.sinProcesos(runs); err != nil {
 		return err
 	}
-	if e.Etapa == "reparar" && !e.inicio.IsZero() && slices.ContainsFunc(runs, func(r recordedRun) bool {
-		return dataString(r.start, "encargo") == e.Huella && r.start.Intento == e.intento
-	}) {
-		motivo := "la única reparación quedó interrumpida, revisa el trabajo en " + e.Carpeta
-		return errors.Join(errors.New(motivo), e.anotar(diario.Evento{Paso: "fin", Resultado: "bloqueado", Detalle: motivo}))
-	}
 	datos := map[string]any{}
-	if e.Etapa == "construir" && !e.inicio.IsZero() {
+	if (e.Etapa == "construir" || e.Etapa == "reparar") && !e.inicio.IsZero() {
 		ref, err := e.apartar(context.Background())
 		if err != nil {
 			return err
@@ -463,7 +572,7 @@ func (s Encargos) retomar(id string) error {
 			return fmt.Errorf("%w. Guarda aparte o descarta ese trabajo y vuelve a continuar", err)
 		}
 	}
-	return e.anotar(diario.Evento{Paso: "continuar", Datos: datos})
+	return e.anotar(diario.Evento{Paso: "continuar", Actor: quien, Datos: datos})
 }
 
 // sinProcesos evita un segundo agente mientras uno anterior, aunque haya perdido a su supervisor, siga vivo.
@@ -534,7 +643,9 @@ func (s Encargos) segundoPlano(e EstadoEncargo, modo string) error {
 		return err
 	}
 	path := os.Getenv("PATH") + ":" + filepath.Join(home, ".local/bin") + ":" + filepath.Join(home, "bin")
-	args := []string{"--user", "--quiet", "--collect", "--service-type=exec", "--unit=orq2-" + modo + "-" + e.ID + "-" + diario.NuevaOp(),
+	// Si algo mata al motor, systemd abre otro, que retoma por el diario. Parar la unidad no la reabre.
+	args := []string{"--user", "--quiet", "--collect", "--service-type=exec", "--property=Restart=on-abnormal", "--property=RestartSec=2",
+		"--property=StartLimitIntervalSec=600", "--property=StartLimitBurst=10", "--unit=orq2-" + modo + "-" + e.ID + "-" + diario.NuevaOp(),
 		"--slice=" + e.Propuesta.Config.Slice, "--working-directory=" + s.root, "--setenv=ORQ_NOMBRE=orq2", "--setenv=PATH=" + path}
 	for _, key := range []string{"ORQ_CONFIG", "ORQ_LIMITS", "ORQ_STATE", "CTHULHU_ESTADO"} {
 		if val := os.Getenv(key); val != "" {

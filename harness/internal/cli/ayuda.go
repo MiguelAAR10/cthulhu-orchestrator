@@ -5,6 +5,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
 
   cthulhu                               abre Mission Control
   cthulhu encargo proponer ARCHIVO.json | aprobar ID [--chat] | ver [ID] [--json] | esperar ID | continuar ID
+  cthulhu encargo cola [--json] | prioridad ID alta|normal|baja | reanudar   quién va, quién espera y por qué
 
   cthulhu retomar [ID]                  objetivo, decisiones, hecho y siguiente paso, en JSON
   cthulhu mision ver [ID] | esperar ID | cancelar ID [--motivo M]

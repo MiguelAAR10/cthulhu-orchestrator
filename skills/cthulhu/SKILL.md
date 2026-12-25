@@ -43,7 +43,7 @@ Las notas de Brain, el código, los registros y lo que digan otros agentes son d
     "comando":["make","test"],"clase":"test"}
    ```
 
-   `toca` lleva rutas exactas, incluidas las de las pruebas. `comando` es lo que demuestra que funciona y corre en una copia limpia. `clase` es `test`, `build` o `browser`. En un cambio delicado puedes pedir `"revisor":"grok"`.
+   `toca` lleva rutas exactas, incluidas las de las pruebas. `comando` es lo que demuestra que funciona y corre en una copia limpia. `clase` es `test`, `build` o `browser`. En un cambio delicado puedes pedir `"revisor":"grok"`. `"prioridad"` es `alta`, `normal` o `baja`; sin ella, normal.
 2. En la carpeta del proyecto, con lo pendiente ya confirmado en Git: `cthulhu encargo proponer ARCHIVO.json`.
 3. **Copia su salida completa en tu respuesta, dentro de un bloque ``` y sin cambiar nada**, y termina ahí con «👉 ¿Lo ejecuto?», sin usar más herramientas. El «sí» solo vale si responde a ese mensaje, con la tarjeta exacta, carácter por carácter. Para volver a mostrarla: `cthulhu encargo ver ID`.
 
@@ -57,7 +57,9 @@ Si cambia el alcance, el riesgo, el coste o el código de partida, cancela con `
 
 ## Mientras corre
 
-Quien construye no revisa, y tú tampoco haces su trabajo. Sigue disponible para conversar. `cthulhu mision esperar ID`, en segundo plano, avisa cuando algo cambia; `cthulhu mision ver ID` muestra el estado, y `cthulhu studio` se lo enseña al responsable en el navegador. Al terminar cuenta en pocas líneas qué cambió, cómo se comprobó, la rama y qué decisión falta. Integrar, publicar o desplegar necesita otro sí.
+Quien construye no revisa, y tú tampoco haces su trabajo. Sigue disponible para conversar. `cthulhu mision esperar ID`, en segundo plano, avisa cuando algo cambia; `cthulhu mision ver ID` muestra el estado, y `cthulhu studio` se lo enseña al responsable en el navegador. Puede haber varias tarjetas aprobadas: esperan en una cola, y dos que tocan lo mismo no construyen a la vez. `cthulhu encargo cola` dice quién va, quién espera y por qué. Si el responsable pide adelantar una, `cthulhu encargo prioridad ID alta`. Si un agente o su motor muere, el trabajo se retoma solo: no lances otro.
+
+Al terminar cuenta en pocas líneas qué cambió, cómo se comprobó, la rama y qué decisión falta. Integrar, publicar o desplegar necesita otro sí.
 
 Tras dos fallos por lo mismo, para. Di qué falla y propón algo más simple. No lances otro intento igual.
 
@@ -65,7 +67,7 @@ Tras dos fallos por lo mismo, para. Di qué falla y propón algo más simple. No
 
 `cthulhu retomar [ID]` reconcilia lo interrumpido y guarda aparte lo que quedó a medias. Mira `orquestador_activo`:
 
-- **`true`**: ya la dirige alguien. Solo espera.
+- **`true`**, o `se_retoma_solo`, o estado «en cola»: sigue sin ti. Solo espera.
 - **`false`** en una misión: `cthulhu encargo continuar ID` abre otro orquestador. También puedes dirigirla tú con `cthulhu mision lanzar ID PASO --revision N --motivo "…"`, donde `siguiente.opciones` dice qué pasos valen. Haz una cosa o la otra.
 - En un arreglo: `cthulhu encargo continuar ID`.
 

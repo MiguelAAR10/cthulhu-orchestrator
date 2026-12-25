@@ -58,6 +58,7 @@ func hookPrompt(stdin io.Reader, stdout io.Writer) {
 		}
 		return
 	}
+	reanudarAlHablar(stdout)
 	id, err := app.RegistrarSi(p)
 	switch {
 	case err != nil:

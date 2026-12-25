@@ -31,6 +31,7 @@ func TestHookSoloDesdeUnaSesionInteractiva(t *testing.T) {
 
 // Un panel de agente, o un proceso que imita el aviso, no aprueba y lo dice.
 func TestHookRechazaAgentes(t *testing.T) {
+	t.Chdir(t.TempDir()) // el hook retoma lo parado del proyecto en que está
 	aviso := `{"hook_event_name":"UserPromptSubmit","prompt":"sí","prompt_id":"p1","cwd":"` + t.TempDir() + `"}`
 	corre := func() string {
 		var out strings.Builder
