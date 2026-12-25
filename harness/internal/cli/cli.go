@@ -49,7 +49,7 @@ func uso() string {
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
 		u = strings.Replace(u, "  orq contexto ", "  orq2 contexto --route meeting|learning|research|fix|feature  guía por riesgo y Brain opcional\n  orq contexto ", 1)
 		u = strings.Replace(u, "  orq check ", "  orq2 check --business CASOS RESULTADOS [--record SHA REV] [--simulation]   compara acciones y evidencia por proyecto, emite JSON por ID\n  orq check ", 1)
-		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoEncargo+usoCola+usoEntrada+usoMision+usoHook+usoBrain+usoStudio+usoMedir+usoLimpiar+usoArquitectura+"  orq version\n", 1)
+		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoEncargo+usoCola+usoEntrada+usoMision+usoHook+usoBrain+usoHabilidades+usoStudio+usoMedir+usoLimpiar+usoArquitectura+"  orq version\n", 1)
 	}
 	return usage
 }
@@ -292,6 +292,9 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 	case "init":
 		return runInit(args[1:], stdout, stderr)
 	case "skills":
+		if identidad.EsOrq2() && esHabilidades(args[1:]) {
+			return runHabilidades(args[1:], stdin, crudo, stderr)
+		}
 		return runSkills(args[1:], stdout, stderr)
 	case "check":
 		if identidad.EsOrq2() && slices.ContainsFunc(args[1:], func(s string) bool { return strings.HasPrefix(s, "--business") }) {
@@ -681,7 +684,7 @@ func permitidoAWorker(args []string) bool {
 	case "slice":
 		return slices.Contains([]string{"", "estado", "recibo", "contrato"}, subcomando(args[1:]))
 	case "skills":
-		return en("", "ver")
+		return en("", "ver", "lista", "comprobar")
 	}
 	return false
 }

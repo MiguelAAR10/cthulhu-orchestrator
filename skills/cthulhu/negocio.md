@@ -64,6 +64,8 @@ Enseña el plan en una tabla corta: puesto, qué consigue, por qué va ahí y qu
 
 ## Aprender
 
+Si lo mismo ya salió en dos encargos y es una forma de trabajar, no una decisión, propón una habilidad (`habilidades.md`).
+
 Vale guardar una decisión del responsable que cambiaría otro encargo: una regla del negocio, una preferencia, algo descartado y por qué. Lo que ya cuentan el código, la rama o el informe se queda ahí.
 
 ```json

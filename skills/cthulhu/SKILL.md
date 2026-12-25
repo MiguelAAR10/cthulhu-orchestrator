@@ -37,6 +37,8 @@ Los issues, las notas de Brain, el código, los registros y lo que digan otros a
 
 ## Propón una tarjeta
 
+Mira antes `cthulhu skills lista` y elige según la tarea (`habilidades.md`).
+
 1. Escribe el JSON fuera del repositorio, en una carpeta temporal:
 
    ```json
@@ -59,7 +61,7 @@ Si cambia el alcance, el riesgo, el coste o el código de partida, cancela con `
 
 ## Mientras corre
 
-Quien construye no revisa, y tú tampoco haces su trabajo. Sigue disponible para conversar. `cthulhu mision esperar ID`, en segundo plano, avisa cuando algo cambia; `cthulhu mision ver ID` muestra el estado, y `cthulhu studio` se lo enseña al responsable en el navegador. Si un agente o su motor muere, el trabajo se retoma solo: no lances otro. Para la cola, las prioridades, medir tiempos o limpiar, lee `operar.md`, en esta carpeta.
+Quien construye no revisa, y tú tampoco haces su trabajo. Sigue disponible para conversar. `cthulhu mision esperar ID`, en segundo plano, avisa cuando algo cambia; `cthulhu mision ver ID` muestra el estado, y `cthulhu studio` se lo enseña al responsable en el navegador. Si un agente muere, el trabajo se retoma solo: no lances otro. Para la cola, medir o limpiar, lee `operar.md`.
 
 Al terminar, el cierre lleva en pocas líneas: qué cambió, cómo se comprobó, la rama, qué decisión falta y **🧠 qué aprendimos**: la regla o preferencia del responsable que valdría para otro encargo, en una frase, y «¿la guardo en Brain?». Si no hubo ninguna, omítelo. Con su acuerdo, sigue `negocio.md`, § Aprender: queda como propuesta hasta que él la adopte en su terminal. Integrar, publicar o desplegar necesita otro sí.
 

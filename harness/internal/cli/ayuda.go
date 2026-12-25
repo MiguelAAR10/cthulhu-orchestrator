@@ -21,6 +21,8 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu brain crear ID [DIR]          memoria de decisiones de este proyecto, fuera del repositorio
   cthulhu brain anotar < nota.json | ver [NOTA] | buscar 'NECESIDAD' | adoptar NOTA [--reemplaza OTRA] | retirar NOTA
 
+  cthulhu skills lista | comprobar [--json]   skills del proyecto, personales y aprendidas, y qué les falla
+  cthulhu skills proponer ARCHIVO.json | ver HUELLA | adoptar HUELLA | retirar NOMBRE
   cthulhu arquitectura [--json]         componentes, relaciones y funciones del último commit
   cthulhu medir [ID] [--json]           tiempo, esperas, intentos y tus minutos; ID --minutos N los corrige
   cthulhu medir ID --a-mano N [--tarea T] | --aceptar
