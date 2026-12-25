@@ -2,10 +2,11 @@
 import { $, el, glifo, icon, api, proyecto, known, say, plural, hora, DESCONOCIDO } from './v4-util.js'
 import { mascota, hojaDe, animDe, listas } from './v4-mascotas.js'
 import { crearMapa } from './v4-mapa.js'
+import { crearKanban } from './v4-kanban.js'
 
 const MODOS = {
   negocio: { n: 'Negocio', num: '01', tabs: [['mapa', 'Mapa'], ['vision', 'Visión C4', 3], ['evolucion', 'Evolución', 3]] },
-  builder: { n: 'Builder', num: '02', tabs: [['kanban', 'Kanban', 2], ['respuestas', 'Respuestas', 3]] },
+  builder: { n: 'Builder', num: '02', tabs: [['kanban', 'Kanban'], ['respuestas', 'Respuestas', 3]] },
   startup: { n: 'Startup', num: '03', tabs: [['competidores', 'Competidores y señales', 4]] },
 }
 const ESTADO = { trabajando: ['run', 'Trabajando'], esperando: ['ask', 'Esperando'], descansando: ['ok', 'Descansando'], conectado: ['ok', 'Conectada'], desconectado: ['bad', 'Desconectada'] }
@@ -14,6 +15,15 @@ const estado = (e) => ESTADO[e] || ['', 'Desconocido']
 const D = { proyectos: null, mapa: null, agentes: null, conexiones: null }
 const main = $('#main')
 const mapa = crearMapa({ alNavegar: (id) => navegar(`negocio/mapa/${encodeURIComponent(id)}`), alPreguntar: preguntar })
+const leerFicha = (id) => api('ficha/' + encodeURIComponent(id)).catch((e) => ({ datos: null, fallo: e.message }))
+const kanban = crearKanban({ alNavegar: navegar, alPreguntar: preguntar, leerFicha })
+const leer = (n) => api(n).catch((e) => ({ dato: n, datos: null, fallo: e.message }))
+const proyectoActual = () => (D.proyectos || []).find((x) => x.id === proyecto())
+
+// Cada pestaña hecha: qué pinta, cómo lee sus datos y cómo recibe el resto del enlace.
+const VISTAS = {
+  'builder/kanban': { obj: kanban, leer: async () => { const [t, e] = await Promise.all([leer('tablero'), leer('equipo')]); kanban.cargar({ tablero: t, equipo: e, proyecto: proyectoActual() }) }, mostrar: (resto) => kanban.mostrar(resto) },
+}
 
 // ---------- rutas: #modo/pestaña/nodo ----------
 function ruta() {
@@ -22,7 +32,7 @@ function ruta() {
   const tab = MODOS[modo].tabs.find((x) => x[0] === t) ? t : MODOS[modo].tabs[0][0]
   let nodo = 'p'
   try { nodo = resto.length ? decodeURIComponent(resto.join('/')) : 'p' } catch { nodo = 'p' }
-  return { modo, tab, nodo }
+  return { modo, tab, nodo, resto: t === tab ? resto : [] }
 }
 const navegar = (h) => { if (location.hash.slice(1) !== h) location.hash = h }
 
@@ -35,6 +45,10 @@ function mostrar() {
   if (clave === 'negocio/mapa') {
     if (vistaActual !== clave) main.replaceChildren(mapa.raiz)
     mapa.enfocar(r.nodo)
+  } else if (VISTAS[clave]) {
+    const v = VISTAS[clave]
+    if (vistaActual !== clave) { main.replaceChildren(v.obj.raiz); v.leer().then(() => v.mostrar?.(ruta().resto)) }
+    else v.mostrar?.(r.resto)
   } else {
     const [, n, etapa] = MODOS[r.modo].tabs.find((x) => x[0] === r.tab)
     main.replaceChildren(el('section.pronto', {}, mascota('edge-octo', 'build', 88), el('div', {},
@@ -148,7 +162,11 @@ let revision = ''
 async function vigilar() {
   const s = await api('estado').catch(() => null)
   const r = s?.datos?.revision
-  if (r && revision && r !== revision) { await elegirProyecto(); await leerMapa(false) }
+  if (r && revision && r !== revision) {
+    await elegirProyecto(); await leerMapa(false)
+    const x = ruta(), v = VISTAS[x.modo + '/' + x.tab]
+    if (v) { await v.leer(); v.mostrar?.(x.resto) }
+  }
   if (r) revision = r
 }
 
@@ -171,7 +189,8 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (!$('#island-p').hidden) { $('#island-p').hidden = true; $('#island-b').setAttribute('aria-expanded', 'false'); $('#island-b').focus(); return }
     if (escribiendo) { e.target.blur(); return }
-    if (ruta().modo === 'negocio' && ruta().tab === 'mapa' && mapa.escape()) e.preventDefault()
+    const r = ruta(), clave = r.modo + '/' + r.tab
+    if (clave === 'negocio/mapa' ? mapa.escape() : VISTAS[clave]?.obj.escape?.()) e.preventDefault()
     return
   }
   if (escribiendo || e.altKey || e.ctrlKey || e.metaKey) return
