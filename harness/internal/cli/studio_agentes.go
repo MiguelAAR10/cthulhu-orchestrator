@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"orq/internal/app"
-	"orq/internal/terminal/herdr"
 )
 
 type sesionStudio struct{ Nombre, Tipo, Estado, Tono, Carpeta, Proyecto, id string }
@@ -40,7 +39,7 @@ func (p *paginaStudio) leerAgentes(ctx context.Context) {
 	ms := p.misiones()
 	hay := slices.ContainsFunc(p.Proyectos, func(x proyectoStudio) bool { return x.Registrado })
 	if hay {
-		lista, err := herdr.Nuevo().Agentes(ctx)
+		lista, err := app.SesionesHerdr(ctx)
 		if err != nil {
 			p.SinHerdr = "Ahora no se pueden leer las sesiones de Herdr."
 		}
