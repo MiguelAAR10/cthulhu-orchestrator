@@ -31,7 +31,7 @@ func consumoTexto(cs []ConsumoModelo, parcial bool) []string {
 		out = append(out, c.Texto())
 	}
 	if parcial && len(out) > 0 {
-		out = append(out, "Es parcial: otros agentes no lo dejaron escrito.")
+		out = append(out, "Es parcial: falta el de algún agente, cortado o aún sin terminar.")
 	}
 	return out
 }
