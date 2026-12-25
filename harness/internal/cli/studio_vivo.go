@@ -41,7 +41,7 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 	}
 	fs := flag.NewFlagSet("studio", flag.ContinueOnError)
 	fs.SetOutput(errs)
-	puerto := fs.Int("puerto", 13150, "puerto local")
+	puerto := fs.Int("puerto", puertoStudio, "puerto local")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *puerto < 0 || *puerto > 65535 {
 		fmt.Fprint(errs, usoStudio+usoStudioDatos)
 		return 2
@@ -128,6 +128,7 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 		defer turno.Unlock()
 		var page, errs bytes.Buffer
 		v := paginaStudio{Nombre: nombre, Titulo: nombre, Hora: time.Now().Format("15:04:05"), Cada: 4}
+		v.puerto, _ = strconv.Atoi(puerto)
 		if !v.elegir(s, nombre, r.URL.Query().Get("p")) {
 			http.NotFound(w, r)
 			return
