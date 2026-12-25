@@ -6,6 +6,7 @@ body{max-width:96rem}
 .barra .aviso{padding:0 .8rem;background:var(--alert);color:var(--paper)}
 #aviso:empty{display:none}
 #tema{min-width:8.6rem}
+@media(min-width:40.01rem){#vivo{flex:1 1 calc(100% - 12rem);order:1}#tema{order:2}}
 @media(max-width:40rem){.marca{flex-basis:auto;padding:0}.barra{gap:0 1rem}#tema{order:-1}.marca{order:-2}.marca+*{order:0}#aviso{flex-basis:100%}#aviso a{width:100%}#tema{min-width:0;padding:0 .5rem;font-size:.875rem}.marca{gap:.5rem;font-size:1.05rem}.marca img{width:2.4rem}}
 
 .planta{display:grid;grid-template-columns:minmax(17rem,22rem) minmax(0,1fr);gap:clamp(1.5rem,3vw,2.6rem);align-items:start;padding-top:1.6rem}

@@ -10,7 +10,7 @@
 <main id="contenido" tabindex="-1">
 {{if .Varios}}<nav class="proyectos" id="proyectos" aria-label="Proyectos"><a href="/hoy"{{if not .Sel.ID}} aria-current="true"{{end}}>Todos</a>{{range .Proyectos}}<a href="{{ruta "/hoy" .ID}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}}</a>{{end}}</nav>{{end}}
 {{template "rotulo" .}}
-<div class="titular" id="titular"><h1>Hoy</h1></div>
+<div class="titular" id="titular"><h1>Hoy</h1>{{if .Sel.Ejemplo}}<p>Aquí no salen las misiones de ejemplo: solo cuenta lo que ocurrió de verdad.</p>{{end}}</div>
 {{if .Error}}<p class="causa" id="f-error">{{.Error}}</p>{{end}}
 {{range .Grupos}}<section id="{{.Clave}}" aria-labelledby="t-{{.Clave}}"><h2 id="t-{{.Clave}}">{{.Nombre}}</h2>
 {{if .Cosas}}<ul id="l-{{.Clave}}">{{range .Cosas}}<li><strong>{{if .Mision}}<a href="{{ruta (print "/mision/" .Mision) .DeProyecto}}">{{.Titulo}}</a>{{else}}{{.Titulo}}{{end}}</strong><br>{{.Estado}}<br><span class="suave">{{.Proyecto}} · {{.Cita}}</span></li>{{end}}</ul>{{else}}<p class="suave">{{.Vacio}}</p>{{end}}</section>
