@@ -1,0 +1,181 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"orq/internal/diario"
+	"orq/internal/orqdir"
+	"orq/internal/sysinfo"
+)
+
+func pasoStudio(t *testing.T, v MisionStudio, clave string) PasoStudio {
+	t.Helper()
+	for _, p := range v.Pasos {
+		if p.Clave == clave {
+			return p
+		}
+	}
+	t.Fatalf("sin paso %s: %+v", clave, v.Pasos)
+	return PasoStudio{}
+}
+
+func agenteStudio(t *testing.T, v MisionStudio, rol string) AgenteStudio {
+	t.Helper()
+	for _, a := range v.Agentes {
+		if a.Rol == rol {
+			return a
+		}
+	}
+	t.Fatalf("sin agente %s: %+v", rol, v.Agentes)
+	return AgenteStudio{}
+}
+
+func studioDe(t *testing.T, s Encargos, id string) MisionStudio {
+	t.Helper()
+	v, err := s.StudioDe(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// Un fallo se explica, conserva su registro y no deja en verde lo que hay que repetir.
+func TestStudioCuentaElRecorridoConSuFallo(t *testing.T) {
+	s, id := misionPrueba(t, "una", rutaMision)
+	v := studioDe(t, s, id)
+	if p := pasoStudio(t, v, "aprobar"); p.Estado != EtapaEnEspera || len(v.Ordenes) == 0 || !strings.Contains(v.Ordenes[1].Texto, "encargo aprobar "+id) {
+		t.Fatalf("%+v %+v", p, v.Ordenes)
+	}
+	e, err := s.leer(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aprobarPrueba(t, s, e)
+	if err := s.Ejecutar(id); err != nil {
+		t.Fatal(err)
+	}
+	pasoMision(t, s, id, "construir")
+	pasoMision(t, s, id, "comprobar")
+	v = studioDe(t, s, id)
+	ultima := v.Historia[len(v.Historia)-1]
+	if ultima.Estado != EtapaFallida || ultima.Causa != "La comprobación acordada no pasó." || !strings.Contains(ultima.Tecnico, "falló la prueba") ||
+		ultima.Por != "toca comprobar" || ultima.Fin.IsZero() || v.Fallos != 1 || v.Causa != ultima.Causa {
+		t.Fatalf("%+v", ultima)
+	}
+	pasoMision(t, s, id, "construir")
+	v = studioDe(t, s, id)
+	if c := pasoStudio(t, v, "construir"); c.Estado != EtapaHecha || c.Veces != 2 || pasoStudio(t, v, "comprobar").Estado != EtapaPendiente {
+		t.Fatalf("%+v", v.Pasos)
+	}
+	for _, paso := range []string{"comprobar", "revisar", "entregar"} {
+		pasoMision(t, s, id, paso)
+	}
+	v = studioDe(t, s, id)
+	for _, p := range v.Pasos {
+		if p.Estado != EtapaHecha {
+			t.Fatalf("%+v", v.Pasos)
+		}
+	}
+	if v.Cierre.IsZero() || v.Trabajo <= 0 || v.Construcciones != 2 || !strings.Contains(v.Ordenes[1].Texto, "encargo/"+id) {
+		t.Fatalf("%+v", v.DetalleStudio)
+	}
+	// Lo que nadie ha medido no se inventa.
+	if v.Prioridad != Desconocido || v.Puesto != Desconocido || v.Minutos != Desconocido {
+		t.Fatalf("%q %q %q", v.Prioridad, v.Puesto, v.Minutos)
+	}
+}
+
+// Con el motor muerto a mitad de un paso, nadie figura trabajando ni se inventa una duración.
+func TestStudioNoMuestraTrabajandoAQuienSeCorto(t *testing.T) {
+	s, id := misionLista(t, "")
+	r, err := s.Relevo(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.LanzarPaso(id, "construir", "empezar", "", r.Revision); err != nil {
+		t.Fatal(err)
+	}
+	e, err := s.leer(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.anotar(diario.Evento{Paso: "inicio"}); err != nil {
+		t.Fatal(err)
+	}
+	vivo, err := e.candado(1) // el motor vivo
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := studioDe(t, s, id); agenteStudio(t, v, "Constructor").Estado != AgenteTrabaja || pasoStudio(t, v, "construir").Estado != EtapaEnCurso {
+		t.Fatalf("%+v", v.Agentes)
+	}
+	vivo.Close()
+	v := studioDe(t, s, id)
+	if a := agenteStudio(t, v, "Constructor"); a.Estado != AgenteDetenido || !v.TuTurno {
+		t.Fatalf("%+v", a)
+	}
+	if h := v.Historia[len(v.Historia)-1]; h.Estado != EtapaInterrumpida || h.Duracion() != 0 || v.SinMedir != 1 {
+		t.Fatalf("%+v sin medir %d", h, v.SinMedir)
+	}
+}
+
+// Esperar turno no es trabajar, y se dice por qué.
+func TestStudioDistingueEsperarDeTrabajar(t *testing.T) {
+	s, id := misionPrueba(t, "", rutaArreglo)
+	e, err := s.leer(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aprobarPrueba(t, s, e)
+	var visto MisionStudio
+	medidas := 0
+	s.machine = func() (sysinfo.Maquina, error) {
+		m := sysinfo.Maquina{MemDisponibleGB: 32, CPUs: 16}
+		if medidas++; medidas <= 3 {
+			m.Carga1 = 99
+		}
+		if medidas == 3 {
+			visto, _ = s.StudioDe(id)
+		}
+		return m, nil
+	}
+	if err := s.Ejecutar(id); err != nil {
+		t.Fatal(err)
+	}
+	if a := agenteStudio(t, visto, "Constructor"); a.Estado != AgenteEspera || visto.Causa != "La máquina está ocupada." || !strings.Contains(visto.Tecnico, "99") {
+		t.Fatalf("%+v causa %q", a, visto.Causa)
+	}
+	v := studioDe(t, s, id)
+	if v.Espera <= 0 || len(v.Pasos) != 5 {
+		t.Fatalf("espera %s, pasos %+v", v.Espera, v.Pasos)
+	}
+}
+
+// Otra versión puede escribir pasos que esta no conoce, o faltar el encargo entero.
+func TestStudioToleraLoQueNoConoce(t *testing.T) {
+	ahora := time.Now()
+	h := historia([]diario.Evento{{Paso: "proponer", TS: ahora}, {Paso: "algo-nuevo", TS: ahora}, {Paso: "aprobar", TS: ahora.Add(time.Minute)}, {Paso: "fin", TS: ahora}}, EstadoEncargo{})
+	if len(h) != 1 || h[0].Estado != EtapaHecha || h[0].Duracion() != time.Minute {
+		t.Fatalf("%+v", h)
+	}
+	s, _ := misionPrueba(t, "", rutaMision)
+	for _, id := range []string{"../../etc", "ffffffffffff", ""} {
+		if _, err := s.StudioDe(id); err == nil {
+			t.Fatalf("aceptó %q", id)
+		}
+	}
+	malo := s.dir("aaaaaaaaaaaa")
+	if err := os.MkdirAll(malo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := orqdir.WriteAtomic(filepath.Join(malo, "propuesta.json"), []byte("{")); err != nil {
+		t.Fatal(err)
+	}
+	if v := studioDe(t, s, "aaaaaaaaaaaa"); !v.Ilegible || len(v.Agentes) != 0 || v.Tecnico == "" && v.Causa == "" {
+		t.Fatalf("%+v", v)
+	}
+}

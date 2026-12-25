@@ -18,6 +18,7 @@ type MisionStudio struct {
 	Cambios, Commit, Rama, Informe, Proxima           string
 	TuTurno, Terminada                                bool
 	Ultimo                                            time.Time
+	DetalleStudio
 }
 
 const maxStudio = 30
@@ -29,10 +30,12 @@ func (s Encargos) Studio() ([]MisionStudio, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	runs, _ := s.readRuns() // sin registro de agentes, ninguno figura trabajando
 	var out []MisionStudio
 	for _, e := range lista {
 		v := s.vista(e)
 		v.integrada(s.root)
+		s.detallar(&v, e, runs)
 		out = append(out, v)
 	}
 	out, sobran := elegirStudio(out)
@@ -127,13 +130,20 @@ func (v *MisionStudio) cambios(root string) {
 	if v.Commit == "" {
 		return
 	}
+	clave := claveCambios(root, base, v.Commit)
+	if leido, ok := cambiosLeidos.Load(clave); ok {
+		v.Cambios = leido.(string)
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	stat, err := gitx.Principal(ctx, root, "diff", "--stat", base, v.Commit, "--")
 	if err != nil {
-		stat = "No se pudo leer el cambio en Git"
+		v.Cambios = "No se pudo leer el cambio en Git"
+		return
 	}
 	v.Cambios = strings.TrimRight(stat, "\n")
+	cambiosLeidos.Store(clave, v.Cambios)
 }
 
 // integrada mira si lo entregado ya está en la rama actual del proyecto.
