@@ -1,6 +1,6 @@
 {{define "general"}}
 <div class="planta">
-<aside class="toca{{if not .Esperan}} libre{{end}}" id="toca" aria-labelledby="t-toca"><h1 id="t-toca">{{if .Esperan}}Te toca <span class="cuantos">{{len .Esperan}}</span>{{else}}Nada te espera{{end}}</h1>
+<aside class="toca{{if not .Esperan}} libre{{end}}" id="toca" aria-labelledby="t-toca"><h1 id="t-toca">{{if .Esperan}}Te toca <span class="cuantos">{{len .Esperan}}</span>{{else}}{{.Titular}}{{end}}</h1>
 {{if .Esperan}}<ul id="l-toca">
 {{range .Esperan}}<li id="m-{{.ID}}"><div class="pide">
 <span class="etiqueta {{tono .}}">{{palabra .}}</span>
@@ -9,7 +9,7 @@
 {{if .Ordenes}}<div class="ordenes">{{template "orden" (index .Ordenes 0)}}</div>{{end}}
 <p class="datos suave">{{if $.Varios}}<span>{{.Proyecto}}</span>{{end}}{{if not .Creada.IsZero}}<span>Propuesta {{cuando .Creada}}</span>{{end}}</p>
 </div></li>{{end}}</ul>
-{{else}}<p>{{if .Vacio}}Aún no hay misiones. Lo que necesite tu decisión saldrá aquí.{{else}}Lo que necesite tu decisión saldrá aquí.{{end}}</p>{{end}}</aside>
+{{else}}<p>Lo que necesite tu decisión saldrá aquí.</p>{{end}}</aside>
 <div class="salas" id="salas">
 {{range .Salas}}{{template "sala" .}}{{end}}
 {{if .Cerradas}}<section id="terminadas" aria-labelledby="t-fin"><h2 id="t-fin">Terminadas</h2><ul class="fin" id="l-fin">

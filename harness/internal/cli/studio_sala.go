@@ -171,7 +171,7 @@ func cinta(m app.MisionStudio) cintaStudio {
 		c.Ultimo = e.De + " → " + e.A + ". " + e.Texto
 		c.Viajes = append(c.Viajes, viajeStudio{cmp.Or(de, a), a, c.Ultimo})
 	}
-	if n, h := len(c.Viajes), len(m.Historia); n > 0 && h > 0 && m.Historia[h-1].Clave == "comprobar" && m.Historia[h-1].Fin.IsZero() && c.Viajes[n-1].A != "cthulhu" {
+	if n := len(c.Viajes); n > 0 && motor.Estado == app.AgenteTrabaja && m.Estado == "En comprobar" && c.Viajes[n-1].A != "cthulhu" {
 		c.Viajes = append(c.Viajes, aComprobar(c.Viajes[n-1].A, jefe))
 		c.Ultimo = c.Viajes[n].Texto
 	}

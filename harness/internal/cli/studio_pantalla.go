@@ -25,7 +25,6 @@ type paginaStudio struct {
 	Vista, Nombre, Titulo, Hora, Error string
 	Cada                               int // segundos entre lecturas
 	Titular                            string
-	Cuenta                             []string
 	Esperan, Vivas, Cerradas           []app.MisionStudio
 	Omitidas                           int
 	Vacio                              bool
@@ -57,7 +56,6 @@ func plural(n int, uno, varios string) string {
 
 // repartir ordena la vista general: lo que espera al responsable, lo vivo y lo terminado.
 func (p *paginaStudio) repartir(ms []app.MisionStudio) {
-	trabajan, turno, paradas := 0, 0, 0
 	for _, m := range ms {
 		switch {
 		case m.TuTurno:
@@ -66,17 +64,6 @@ func (p *paginaStudio) repartir(ms []app.MisionStudio) {
 			p.Cerradas = append(p.Cerradas, m)
 		default:
 			p.Vivas = append(p.Vivas, m)
-		}
-		if m.Detenida && !m.Terminada {
-			paradas++
-		}
-		if m.PorTurno {
-			turno++
-		}
-		for _, a := range m.Agentes {
-			if a.Estado == app.AgenteTrabaja && a.Rol != "Cthulhu" {
-				trabajan++
-			}
 		}
 	}
 	// Lo detenido no avanza sin él, lo propuesto no empieza y lo entregado ya está a salvo.
@@ -101,13 +88,6 @@ func (p *paginaStudio) repartir(ms []app.MisionStudio) {
 		p.Titular = "Nada espera tu decisión"
 	default:
 		p.Titular = "Todo está cerrado"
-	}
-	p.Cuenta = append(p.Cuenta, plural(len(p.Vivas), "misión en marcha", "misiones en marcha"), plural(trabajan, "agente trabajando", "agentes trabajando"))
-	if turno > 0 {
-		p.Cuenta = append(p.Cuenta, plural(turno, "espera turno", "esperan turno"))
-	}
-	if paradas > 0 {
-		p.Cuenta = append(p.Cuenta, plural(paradas, "detenida", "detenidas"))
 	}
 }
 
