@@ -1,5 +1,6 @@
-// cthulhu is the Owner's single entry. Alone, or with only flags, it opens Mission Control, the
-// read-only terminal app. With a command it runs the same engine as orq2.
+// cthulhu is the Owner's single entry. Alone it answers «hoy»: what waits for the Owner in every
+// project. With a command it runs the same engine as orq2. «cthulhu mission-control», or only flags,
+// opens the earlier read-only panel over slices and tickets.
 package main
 
 import (
@@ -154,7 +155,12 @@ func printVersion(stdout io.Writer) {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+	if len(args) == 0 {
+		args = []string{"hoy"}
+	}
+	if args[0] == "mission-control" {
+		args = args[1:]
+	} else if !strings.HasPrefix(args[0], "-") {
 		if args[0] == "ayuda" || args[0] == "help" {
 			fmt.Fprint(stdout, cli.UsoCthulhu)
 			return 0

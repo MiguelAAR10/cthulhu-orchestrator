@@ -343,7 +343,7 @@ intención  ──▶  <span class="hi">ticket</span> <span class="bl">«aprobad
   <h3>Lo que existe hoy</h3>
   <div class="tblwrap"><table>
     <tr><th>Capacidad</th><th>Ticket</th><th>Estado</th><th>Límite real</th></tr>
-    <tr><td>Mission Control, TUI de solo lectura (<code>cthulhu</code>)</td><td>01</td><td><span class="st pa">R12 parcial</span></td><td>TUI no reinspeccionada el 2026-12-10</td></tr>
+    <tr><td>Mission Control, TUI de solo lectura (<code>cthulhu mission-control</code>)</td><td>01</td><td><span class="st pa">R12 parcial</span></td><td>TUI no reinspeccionada el 2026-12-10</td></tr>
     <tr><td>Guardas de entrega y merge del SHA exacto (<code>orq2 deliver</code>)</td><td>02</td><td><span class="st ok">R07 pass</span></td><td>03, 04 y 08 integrados por <code>deliver</code>; el 02 mismo entró como PR #6</td></tr>
     <tr><td>Fuentes del panel: tickets, corridas, evidencia</td><td>03</td><td><span class="st pa">R12 parcial</span></td><td><code>orq2 panel --json</code> responde con fuente por valor</td></tr>
     <tr><td><code>orq2 metrics</code> desde los recaps</td><td>04</td><td><span class="st ok">integrado</span></td><td>Necesita red y un login de <code>gh</code>; minutos del Owner <i>pending</i></td></tr>
@@ -704,7 +704,7 @@ costo por slice y tiempo humano: n/d (orq2 no los registra todavía)</pre><figca
   <p class="lede">El harness es un módulo Go, <code>orq</code>, con dos binarios y cuatro capas que solo importan hacia abajo. Importa porque las garantías (no integrar otro SHA, no dejar procesos vivos, no perder eventos) están en código con tests, no en instrucciones a un modelo.</p>
   <div class="grid2">
     <div class="card"><h4>Por qué Go y la biblioteca estándar</h4><p>Un binario estático sin runtime ni servicio (no hay demonio: ADR 0001 y 0003), arranque instantáneo, <code>os/exec</code> con grupos de procesos y <code>syscall.Flock</code> para candados de archivo. <code>orq2</code> usa solo la biblioteca estándar. La TUI <code>cthulhu</code> sí usa Bubble Tea, Bubbles y Lip Gloss (charmbracelet): solo la importan <code>./cmd/cthulhu, ./internal/missioncontrol</code>.</p></div>
-    <div class="card"><h4>Dos binarios</h4><ul><li><code>orq2</code> ← <code>harness/cmd/orq</code>: tickets, corridas, entrega, métricas, panel.</li><li><code>cthulhu</code> ← <code>harness/cmd/cthulhu</code>: Mission Control, TUI de solo lectura.</li></ul><p style="margin-top:8px">Los dos se instalan en <code>~/bin</code> con <code>make cthulhu</code>. <code>go version go1.25.8 linux/amd64</code>.</p></div>
+    <div class="card"><h4>Dos binarios</h4><ul><li><code>orq2</code> ← <code>harness/cmd/orq</code>: tickets, corridas, entrega, métricas, panel.</li><li><code>cthulhu</code> ← <code>harness/cmd/cthulhu</code>: la entrada del responsable; sin argumentos, <code>cthulhu hoy</code>. Mission Control, TUI de solo lectura, con <code>cthulhu mission-control</code>.</li></ul><p style="margin-top:8px">Los dos se instalan en <code>~/bin</code> con <code>make cthulhu</code>. <code>go version go1.25.8 linux/amd64</code>.</p></div>
   </div>
   <figure class="fig">
   <svg class="dg" viewBox="0 0 1000 470" role="img" aria-labelledby="g-t">
@@ -1002,7 +1002,7 @@ func Leer(orqDir string) (Fuentes, []string) {</pre><figcaption>panel · El pane
   <h3>Cómo empiezo mañana</h3>
   <ol class="steps">
     <li><h4>Comprueba la instalación</h4><p><code>make cthulhu</code> en el repo y luego <code>orq2 version</code>: la revisión debe ser la del checkout. Si sale 2, lee qué skill falta (hueco R01).</p></li>
-    <li><h4>Mira el estado</h4><p><code>cthulhu</code> para Mission Control, o <code>orq2 panel --json</code>. Lo que no se sabe dice <code>null</code> con su fuente.</p></li>
+    <li><h4>Mira el estado</h4><p><code>cthulhu mission-control</code> para Mission Control, o <code>orq2 panel --json</code>. Lo que no se sabe dice <code>null</code> con su fuente.</p></li>
     <li><h4>Haz una pregunta (Learning)</h4><p>En Claude Code: <code>/cthulhu explícame …</code>. No cambia nada; sirve para probar el primer viaje de las tres pruebas del Owner.</p></li>
     <li><h4>Decide algo (Architect)</h4><p><code>/cthulhu compara … y dime qué decidir</code>. Lee el borrador y responde «aprobado» solo si el ticket dice lo que quieres.</p></li>
     <li><h4>Mide una entrega (Factory)</h4><p>Apunta la hora al empezar y cada minuto que dedicas. Esa entrega, con tus minutos, es lo que falta para el Release Candidate.</p></li>

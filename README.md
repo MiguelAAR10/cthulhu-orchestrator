@@ -109,7 +109,8 @@ Then, in your product repo:
 orq2 ticket check --ready tickets/NN.md               # the contract is approved at its current revision
 orq2 run list                                         # headless runs and their state
 orq2 metrics                                          # hours, size, risk and repair rounds per delivery
-cthulhu                                               # Mission Control, read-only TUI
+cthulhu                                               # what waits for you in every project, same as `cthulhu hoy`
+cthulhu mission-control                               # the earlier read-only TUI, over slices and tickets
 ```
 
 ## Learn more
@@ -151,7 +152,7 @@ docs/         product, architecture, ADRs, deliveries, manual, history
 
 Para un cambio acotado, `orq2 encargo proponer ARCHIVO.json` muestra la tarjeta y `orq2 encargo aprobar ID` la ejecuta en segundo plano tras tu «sí»: construye, comprueba, revisa, repara una vez si hace falta y deja `informe.md`. No hace push ni merge. Si la máquina está cargada, espera turno. Puedes aprobar varios: esperan en una cola por `prioridad` (alta, normal o baja), van `a_la_vez` como mucho (2) y dos que tocan lo mismo nunca construyen juntos. `orq2 encargo cola` dice quién espera y por qué; `orq2 encargo prioridad ID alta` lo adelanta, y tras `espera_s` pasa delante por antigüedad. Si muere un agente o su motor, se retoma solo hasta dos veces seguidas. Tras reiniciar la máquina sigue al escribir a Claude en el proyecto, o con `orq2 encargo reanudar`. Tras un fallo, `orq2 encargo continuar ID`. Modelos, plazos y slice están en la clave `encargo` de `config.json`.
 
-`cthulhu` acepta las mismas órdenes y es la entrada recomendada. Ningún agente se lanza fuera del límite de memoria y CPU (`cthulhu.slice`): si systemd no puede crearlo, el paso no arranca y dice por qué. La clave `ruta` de la tarjeta ajusta el esfuerzo: `"arreglo"` construye y comprueba, sin revisor. `"mision"` abre una sesión de Claude que elige los pasos con `cthulhu mision …`, siempre dentro de lo aprobado: Go comprueba en cada paso el sí, el alcance, la copia limpia y el commit exacto. `cthulhu retomar` devuelve objetivo, decisiones, lo hecho y el siguiente paso.
+`cthulhu` acepta las mismas órdenes y es la entrada recomendada. Sin argumentos enseña lo mismo que `cthulhu hoy`; el panel antiguo, que solo lee slices y tickets, se abre con `cthulhu mission-control`. Ningún agente se lanza fuera del límite de memoria y CPU (`cthulhu.slice`): si systemd no puede crearlo, el paso no arranca y dice por qué. La clave `ruta` de la tarjeta ajusta el esfuerzo: `"arreglo"` construye y comprueba, sin revisor. `"mision"` abre una sesión de Claude que elige los pasos con `cthulhu mision …`, siempre dentro de lo aprobado: Go comprueba en cada paso el sí, el alcance, la copia limpia y el commit exacto. `cthulhu retomar` devuelve objetivo, decisiones, lo hecho y el siguiente paso.
 
 Una necesidad puede dar un plan de una a cinco tarjetas: `cthulhu encargo proponer` acepta también `{"necesidad":"…","tarjetas":[…]}`. Se guardan juntas o ninguna, `cthulhu encargo plan` dice qué espera cada una, y cada una lleva su propio sí. La que depende de otra no se puede aprobar hasta que el commit de la primera está en la rama actual; entonces `cthulhu encargo renovar ID` la pone sobre ese commit, con otro ID y sin aprobar. Si se integra con squash o rebase, Cthulhu lo reconoce cuando el cambio es exactamente el mismo; si se retocó al integrarlo, no. `limpiar` sigue exigiendo los commits originales.
 

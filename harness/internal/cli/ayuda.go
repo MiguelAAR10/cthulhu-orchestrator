@@ -3,7 +3,7 @@ package cli
 // UsoCthulhu is what the Owner sees: the few commands of the 0.1 journey, not the whole engine.
 const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
 
-  cthulhu                               abre Mission Control
+  cthulhu                               lo mismo que «cthulhu hoy»: qué te espera en todos tus proyectos
   cthulhu encargo proponer ARCHIVO.json | aprobar ID [--chat] | ver [ID] [--json] | esperar ID | continuar ID
   cthulhu encargo cola [--json] | prioridad ID alta|normal|baja | reanudar   quién va, quién espera y por qué
   cthulhu encargo plan [ID] [--json]    las tarjetas de una necesidad, en orden, y qué espera cada una
@@ -52,6 +52,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu limpiar aplicar HUELLA        en tu terminal: borra esa lista exacta
   cthulhu servicio ver | instalar [--studio [--puerto N]] | quitar   retomar lo aprobado al encender la máquina, y abrir Studio
 
+  cthulhu mission-control [--once]      el panel antiguo, de slices y tickets con PR. No ve tus misiones
   cthulhu ayuda                         este texto
   Los demás comandos de orq2 también funcionan aquí. Su lista completa sale con «orq2».
 `
