@@ -769,7 +769,7 @@ func permitidoAWorker(args []string) bool {
 	case "retomar":
 		return en("", "--guardar") // solo su propio relevo, ver runRetomar
 	case "brain":
-		return en("ver", "buscar")
+		return en("ver", "buscar", "impacto")
 	case "slice":
 		return slices.Contains([]string{"", "estado", "recibo", "contrato"}, subcomando(args[1:]))
 	case "skills":

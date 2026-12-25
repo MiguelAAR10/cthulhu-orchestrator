@@ -111,3 +111,12 @@ Vale guardar una decisión del responsable que cambiaría otro encargo: una regl
 `obligacion` va solo si es una regla. Si él no puso fecha, propón un año y dilo.
 
 Pásala por la entrada estándar: `cthulhu brain anotar < ARCHIVO`. Sin Brain en el proyecto, pregunta antes de `cthulhu brain crear ID`. Dale la orden exacta para adoptarla.
+
+## Discovery: de una reunión a una decisión
+
+El responsable sube el original en su terminal: `cthulhu brain subir ARCHIVO --tipo reunion|daily|idea|research|entrevista|senal [--etiquetas a,b]`. Se guarda de solo lectura con su huella, fuera del repo. El Escriba saca afirmaciones con cita a líneas, clase y horizonte; Go descarta las que no cuadran y dice por qué.
+
+- `cthulhu brain resumen HUELLA`: qué llegó, qué afecta, qué contradice, qué falta saber y una recomendación. `--borrador` guarda una tarjeta sin proponerla.
+- `cthulhu brain impacto ID`: qué capacidades, reglas y componentes dependen de ese nodo. Si dice «grafo incompleto», dilo.
+- Lo que contradice una decisión queda «en disputa» con las dos fuentes. La decisión no cambia: para cambiarla hace falta una nota nueva y `brain adoptar NUEVA --reemplaza VIEJA`.
+- Los vínculos los acepta el responsable: `cthulhu brain vincular AFIRMACION`. Una misión entregada que declara su función se propone en `cthulhu mapa`; cuenta tras `cthulhu mapa vincular MISION FUNCION`.

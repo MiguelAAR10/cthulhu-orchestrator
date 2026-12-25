@@ -47,6 +47,7 @@ type ProductReport struct {
 	BrainDigest  string          `json:"brain_digest,omitempty"`
 	BrainContext string          `json:"brain_context,omitempty"`
 	Previous     string          `json:"previous,omitempty"`
+	BrainChanged []string        `json:"brain_changed,omitempty"` // fichas que entraron, salieron o cambiaron desde la lectura guardada
 	Pending      []string        `json:"pending,omitempty"`
 	Review       []ProductReview `json:"review,omitempty"`
 	blobs        map[string]string
@@ -67,7 +68,11 @@ var productID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
 
 // ReadProduct inspects committed objects only. Even a "reviewed" report proves
 // citation availability, never that the interpretation or running product is correct.
-func ReadProduct(model *ProductModel) (ProductReport, error) {
+func ReadProduct(model *ProductModel) (ProductReport, error) { return ReadProductBrain(model, nil) }
+
+// ReadProductBrain also accepts the selected Brain cards (path → content digest), so a claim can
+// cite one with kind "brain" and line 1. Then only claims that depend on a changed card go stale.
+func ReadProductBrain(model *ProductModel, brain map[string]string) (ProductReport, error) {
 	var report ProductReport
 	head, err := WorkflowHead()
 	if err != nil {
@@ -114,6 +119,9 @@ func ReadProduct(model *ProductModel) (ProductReport, error) {
 	for _, sha := range strings.Fields(string(history)) {
 		report.Sources = append(report.Sources, ProductSource{sha, "history", 1})
 		blobs[sha] = "history"
+	}
+	for p, digest := range brain {
+		blobs[brainKey(p)] = digest
 	}
 	report.blobs = blobs
 	if model != nil {
@@ -181,6 +189,14 @@ func checkClaims(ctx context.Context, claims []ProductClaim, blobs map[string]st
 		seen := map[ProductSource]bool{}
 		kinds := map[string]bool{}
 		for _, ref := range c.Sources {
+			if ref.Kind == "brain" {
+				if blobs[brainKey(ref.Path)] == "" || seen[ref] || ref.Line != 1 {
+					return fmt.Errorf("ficha de Brain no seleccionada o repetida en %s: %q", c.ID, ref.Path)
+				}
+				seen[ref] = true
+				kinds[ref.Kind] = true
+				continue
+			}
 			oid, ok := blobs[ref.Path]
 			if !ok || seen[ref] || ref.Line < 1 {
 				return fmt.Errorf("fuente ausente o repetida en %s: %q línea %d", c.ID, ref.Path, ref.Line)
@@ -231,32 +247,70 @@ type ProductSnapshot struct {
 	Model       ProductModel
 	BrainDigest string
 	Cited       map[string]string
+	BrainCards  map[string]string `json:",omitempty"` // selected card → digest; absent in older saves
+}
+
+// brainKey keeps Brain cards apart from repository paths in the same table.
+func brainKey(p string) string { return "brain:" + p }
+
+func sourceKey(ref ProductSource) string {
+	if ref.Kind == "brain" {
+		return brainKey(ref.Path)
+	}
+	return ref.Path
 }
 
 func (r ProductReport) Snapshot() ProductSnapshot {
-	s := ProductSnapshot{Model: r.ProductModel, BrainDigest: r.BrainDigest, Cited: map[string]string{}}
+	s := ProductSnapshot{Model: r.ProductModel, BrainDigest: r.BrainDigest, Cited: map[string]string{}, BrainCards: map[string]string{}}
 	for _, c := range r.Claims {
 		for _, ref := range c.Sources {
-			s.Cited[ref.Path] = r.blobs[ref.Path]
+			s.Cited[sourceKey(ref)] = r.blobs[sourceKey(ref)]
+		}
+	}
+	for k, v := range r.blobs {
+		if p, ok := strings.CutPrefix(k, "brain:"); ok {
+			s.BrainCards[p] = v
 		}
 	}
 	return s
 }
 
-// Resume drops changed claims and any claim depending on them. A topic
-// applies to the entire reading. New files may still add contrary evidence.
+// Resume drops changed claims and any claim depending on them through related. A changed Brain
+// card only drops the claims that cite it; a save without card digests loses the whole topic.
+// New files may still add contrary evidence.
 func (r *ProductReport) Resume(s ProductSnapshot) error {
 	m := s.Model
 	if m.Schema != r.Schema || m.Project != r.Project || len(m.Claims) < 1 || len(m.Claims) > 64 || !revisionID.MatchString(m.Revision) {
 		return fmt.Errorf("mapa guardado incompatible")
 	}
+	legacy := s.BrainDigest != r.BrainDigest && s.BrainCards == nil
+	if s.BrainDigest != r.BrainDigest && !legacy {
+		now := map[string]string{}
+		for k, v := range r.blobs {
+			if p, ok := strings.CutPrefix(k, "brain:"); ok {
+				now[p] = v
+			}
+		}
+		for p, v := range s.BrainCards {
+			if now[p] != v {
+				r.BrainChanged = append(r.BrainChanged, p)
+			}
+		}
+		for p := range now {
+			if _, ok := s.BrainCards[p]; !ok {
+				r.BrainChanged = append(r.BrainChanged, p)
+			}
+		}
+		slices.Sort(r.BrainChanged)
+	}
 	stale := map[string]bool{}
 	for _, c := range m.Claims {
-		if s.BrainDigest != r.BrainDigest {
+		if legacy {
 			stale[c.ID] = true
 		}
 		for _, ref := range c.Sources {
-			if s.Cited[ref.Path] == "" || r.blobs[ref.Path] != s.Cited[ref.Path] {
+			k := sourceKey(ref)
+			if s.Cited[k] == "" || r.blobs[k] != s.Cited[k] {
 				stale[c.ID] = true
 			}
 		}
@@ -280,11 +334,11 @@ func (r *ProductReport) Resume(s ProductSnapshot) error {
 		if stale[c.ID] {
 			r.Status = "partial"
 			r.Pending = append(r.Pending, c.ID)
-			if s.BrainDigest == r.BrainDigest { // with other Brain sources the whole reading is void
+			if !legacy { // a save without card digests cannot say which claim depended on what
 				v := ProductReview{ID: c.ID, Kind: c.Kind, Text: c.Text, Sources: c.Sources}
 				for _, ref := range c.Sources {
-					if r.blobs[ref.Path] != s.Cited[ref.Path] && !slices.Contains(v.Changed, ref.Path) {
-						v.Changed = append(v.Changed, ref.Path)
+					if k := sourceKey(ref); r.blobs[k] != s.Cited[k] && !slices.Contains(v.Changed, k) {
+						v.Changed = append(v.Changed, k)
 					}
 				}
 				for _, id := range c.Related {

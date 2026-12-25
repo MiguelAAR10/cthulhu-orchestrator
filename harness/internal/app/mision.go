@@ -587,6 +587,8 @@ type RelevoMision struct {
 	Prioridad    string      `json:"prioridad"`
 	Puesto       int         `json:"puesto,omitempty"`
 	SeRetoma     bool        `json:"se_retoma_solo,omitempty"`
+	// Discovery resume lo que llegó al Brain y espera. Lo pone «retomar».
+	Discovery any `json:"discovery,omitempty"`
 	// Relevos es lo que dejaron escrito sesiones interactivas en esta carpeta. Lo pone «retomar».
 	Relevos []SesionContexto `json:"relevos_de_sesion,omitempty"`
 }

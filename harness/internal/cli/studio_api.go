@@ -218,6 +218,9 @@ func (p *paginaStudio) responder(ctx context.Context, ruta string) (sobreStudio,
 
 // servirDato contesta /api/…. Sin cambios responde 304 y ningún cuerpo.
 func (p *paginaStudio) servirDato(w http.ResponseWriter, r *http.Request, ruta string) {
+	if nodo := r.URL.Query().Get("nodo"); nodo != "" && !strings.Contains(nodo, "/") { // /api/impacto?nodo=ID
+		ruta = strings.TrimSuffix(ruta, "/") + "/" + nodo
+	}
 	s, err := p.responder(r.Context(), ruta)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)

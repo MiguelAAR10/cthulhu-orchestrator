@@ -18,7 +18,7 @@ var comandos = map[string][]string{
 	"proyecto":      {"alta", "lista", "ver", "baja"},                                                                                        // orq2 only
 	"cola":          nil,                                                                                                                     // orq2 only
 	"hook":          {"prompt", "instalar"},                                                                                                  // orq2 only
-	"brain":         {"crear", "anotar", "ver", "buscar", "adoptar", "retirar"},                                                              // orq2 only
+	"brain":         {"crear", "anotar", "ver", "buscar", "adoptar", "retirar", "subir", "extraer", "resumen", "impacto", "vincular"},        // orq2 only
 	"studio":        nil,                                                                                                                     // orq2 only
 	"calidad":       {"detectar", "guardar", "ver"},                                                                                          // orq2 only
 	"arquitectura":  nil,                                                                                                                     // orq2 only
@@ -51,9 +51,9 @@ var comandos = map[string][]string{
 	"run":      {"list", "cancel", "answer"},
 	"skill":    {"eval", "notas", "comparar", "atena", "orquestador", "planificador", "astra", "scout", "worker", "verificador"},
 
-	"demo":                nil,                                  // orq2 only
-	"revisar-instalacion": nil,                                  // orq2 only
-	"mapa":                {"c4", "proponer", "ver", "adoptar"}, // orq2 only
+	"demo":                nil,                                              // orq2 only
+	"revisar-instalacion": nil,                                              // orq2 only
+	"mapa":                {"c4", "proponer", "ver", "adoptar", "vincular"}, // orq2 only
 }
 
 // removidos son flags que ya no existen: ninguna guía ni skill de orq2 los ofrece.

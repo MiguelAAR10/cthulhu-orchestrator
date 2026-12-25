@@ -1,0 +1,112 @@
+package discovery
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Numerar presenta el original al Escriba con el número de cada línea, que es como cita.
+func Numerar(lineas []string) string {
+	var b strings.Builder
+	for i, l := range lineas {
+		fmt.Fprintf(&b, "L%d: %s\n", i+1, l)
+	}
+	return b.String()
+}
+
+// propuesta es una línea JSONL del Escriba, antes de comprobarla.
+type propuesta struct {
+	Texto      string `json:"texto"`
+	Desde      int    `json:"desde"`
+	Hasta      int    `json:"hasta"`
+	Cita       string `json:"cita"`
+	Clase      string `json:"clase"`
+	Horizonte  string `json:"horizonte"`
+	Relaciones []struct {
+		Tipo string `json:"tipo"`
+		A    string `json:"a"`
+	} `json:"relaciones"`
+}
+
+func normal(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
+
+func corto(s string) string {
+	if r := []rune(strings.TrimSpace(s)); len(r) > 120 {
+		return string(r[:120]) + "…"
+	}
+	return strings.TrimSpace(s)
+}
+
+// Validar se queda con lo que cuadra y descarta lo demás diciendo por qué. Exige que el original
+// siga siendo el de su huella: sobre un texto cambiado no se cita nada. nodos son los IDs a los
+// que se puede vincular (los del mapa adoptado y nota/SLUG de las decisiones).
+func Validar(o Original, lineas []string, intacto bool, salida, modelo string, nodos map[string]string) (Extraccion, error) {
+	x := Extraccion{Original: o.Huella, Modelo: modelo, Fecha: time.Now().UTC(), Afirmaciones: []Afirmacion{}, Descartadas: []Descartada{}}
+	if !intacto {
+		return x, fmt.Errorf("el original %s ya no coincide con su huella: no se extrae nada", o.Huella[:12])
+	}
+	descarta := func(linea, motivo string) { x.Descartadas = append(x.Descartadas, Descartada{corto(linea), motivo}) }
+	vistas := map[string]bool{}
+	sc := bufio.NewScanner(strings.NewReader(salida))
+	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	for sc.Scan() {
+		linea := strings.TrimSpace(sc.Text())
+		if !strings.HasPrefix(linea, "{") {
+			continue
+		}
+		var p propuesta
+		if err := json.Unmarshal([]byte(linea), &p); err != nil {
+			descarta(linea, "no es JSON legible")
+			continue
+		}
+		p.Texto = strings.TrimSpace(p.Texto)
+		switch {
+		case p.Texto == "" || len(p.Texto) > 400 || !EsTexto([]byte(p.Texto)) || strings.Contains(p.Texto, "\n"):
+			descarta(linea, "el texto debe ser una línea de hasta 400 bytes")
+			continue
+		case !slices.Contains(Clases, p.Clase):
+			descarta(linea, fmt.Sprintf("clase %q desconocida", p.Clase))
+			continue
+		case !slices.Contains(Horizontes, p.Horizonte):
+			descarta(linea, fmt.Sprintf("horizonte %q desconocido", p.Horizonte))
+			continue
+		case p.Desde < 1 || p.Hasta < p.Desde || p.Hasta > len(lineas) || p.Hasta-p.Desde > 20:
+			descarta(linea, fmt.Sprintf("cita L%d-%d fuera del original (tiene %d líneas)", p.Desde, p.Hasta, len(lineas)))
+			continue
+		case len([]rune(normal(p.Cita))) < 8 || len(p.Cita) > 400 || !strings.Contains(normal(strings.Join(lineas[p.Desde-1:p.Hasta], " ")), normal(p.Cita)):
+			descarta(linea, fmt.Sprintf("la cita no aparece literal en L%d-%d", p.Desde, p.Hasta))
+			continue
+		case vistas[normal(p.Texto)]:
+			descarta(linea, "repetida")
+			continue
+		}
+		vistas[normal(p.Texto)] = true
+		a := Afirmacion{ID: fmt.Sprintf("%s-%d", o.Huella[:8], len(x.Afirmaciones)+1), Original: o.Huella, Texto: p.Texto,
+			Cita: Cita{p.Desde, p.Hasta, strings.TrimSpace(p.Cita)}, Clase: p.Clase, Horizonte: p.Horizonte, Relaciones: []Relacion{}}
+		procedencia := fmt.Sprintf("escriba %s · %s:L%d-%d", modelo, o.Huella[:12], p.Desde, p.Hasta)
+		for _, r := range p.Relaciones {
+			switch {
+			case !slices.Contains(TiposRelacion, r.Tipo):
+				descarta(linea, fmt.Sprintf("relación %q desconocida hacia %s", r.Tipo, r.A))
+			case nodos[r.A] == "":
+				descarta(linea, fmt.Sprintf("relación con %q, que no está en el mapa ni entre las decisiones", r.A))
+			case slices.ContainsFunc(a.Relaciones, func(x Relacion) bool { return x.Tipo == r.Tipo && x.A == r.A }):
+			default:
+				a.Relaciones = append(a.Relaciones, Relacion{r.Tipo, r.A, procedencia})
+			}
+		}
+		if len(x.Afirmaciones) == 64 {
+			descarta(linea, "más de 64 afirmaciones por original")
+			continue
+		}
+		x.Afirmaciones = append(x.Afirmaciones, a)
+	}
+	if len(x.Afirmaciones) == 0 {
+		return x, fmt.Errorf("el Escriba no dejó ninguna afirmación válida (%d descartadas)", len(x.Descartadas))
+	}
+	return x, nil
+}

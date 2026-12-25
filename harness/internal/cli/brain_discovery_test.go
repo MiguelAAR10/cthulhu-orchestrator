@@ -1,0 +1,146 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"orq/internal/mapa"
+	"orq/internal/orqdir"
+)
+
+const mapaAvisos = `{"producto":{"nombre":"Avisos","que":"Avisa a recepción","citas":["avisos.go:1"]},
+"componentes":[{"id":"avisos","nombre":"Avisos","proposito":"Envía avisos","rutas":["avisos.go"]}],
+"reglas":[{"id":"acuse-obligatorio","texto":"Un aviso exige acuse","componente":"avisos","codigo":["avisos.go:2"]}],
+"funciones":[{"id":"avisar-recepcion","nombre":"Avisar a recepción","proposito":"Que recepción sepa","componentes":["avisos"],"reglas":["acuse-obligatorio"]},
+ {"id":"panel","nombre":"Panel","proposito":"Ver avisos","componentes":["avisos"],"depende_de":["avisar-recepcion"]}]}`
+
+const reunionAvisos = `Reunión con recepción, 24 de diciembre.
+Marta: queremos que el aviso cuente como entregado aunque nadie lo confirme.
+Pablo: no sabemos cuántos avisos se pierden hoy.
+`
+
+// De una reunión a una decisión: lo que contradice una decisión adoptada queda en disputa con las dos
+// fuentes y la decisión no cambia; una cita inventada se descarta; si el original cambia, sus
+// afirmaciones quedan pendientes; y una sesión nueva lo ve todo con brain ver y retomar.
+func TestBrainDeUnaReunionAUnaDecision(t *testing.T) {
+	brain := entornoBrain(t)
+	dir := repoConBrain(t, "demo")
+	debe := func(want int, entrada string, args ...string) string {
+		t.Helper()
+		out, code := brain(entrada, args...)
+		if code != want {
+			t.Fatalf("%v: exit %d %s", args, code, out)
+		}
+		return out
+	}
+	raiz, err := orqdir.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("avisos.go", []byte("package avisos\nfunc Acuse() bool { return true }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, ".", "add", ".")
+	gitT(t, ".", "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "avisos")
+	archivoMapa := filepath.Join(t.TempDir(), "mapa.json")
+	os.WriteFile(archivoMapa, []byte(mapaAvisos), 0o600)
+	v, err := mapa.Proponer(context.Background(), raiz, archivoMapa)
+	if err == nil {
+		_, err = mapa.Adoptar(raiz, v.Huella)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	debe(0, notaValida, "anotar")
+	debe(0, "sí\n", "adoptar", "acuse")
+	nota, _ := os.ReadFile(filepath.Join(dir, "notes", "acuse.md"))
+
+	var prompt string
+	antes := preguntarEscriba
+	t.Cleanup(func() { preguntarEscriba = antes })
+	preguntarEscriba = func(modelo, p string, _ map[string]string, tope string) (string, error) {
+		prompt = p
+		return strings.Join([]string{
+			`{"texto":"Recepción quiere dar el aviso por entregado sin confirmación","desde":2,"hasta":2,"cita":"el aviso cuente como entregado aunque nadie lo confirme","clase":"dicho","horizonte":"ahora","relaciones":[{"tipo":"contradice","a":"nota/acuse"},{"tipo":"implementa","a":"avisar-recepcion"}]}`,
+			`{"texto":"No se sabe cuántos avisos se pierden","desde":3,"hasta":3,"cita":"no sabemos cuántos avisos se pierden","clase":"desconocido","horizonte":"senal","relaciones":[{"tipo":"depende_de","a":"avisos"}]}`,
+			`{"texto":"Recepción pidió un aviso por SMS","desde":1,"hasta":2,"cita":"queremos un aviso por SMS","clase":"dicho","horizonte":"ahora","relaciones":[]}`,
+		}, "\n"), nil
+	}
+	reunion := filepath.Join(t.TempDir(), "reunion.md")
+	os.WriteFile(reunion, []byte(reunionAvisos), 0o600)
+
+	t.Setenv("ORQ_ROL", "builder")
+	debe(1, "", "subir", reunion, "--tipo", "reunion") // solo el responsable sube
+	t.Setenv("ORQ_ROL", "")
+	out := debe(0, "", "subir", reunion, "--tipo", "reunion", "--etiquetas", "avisos")
+	for _, want := range []string{"L2: Marta: queremos", "nota/acuse: decision", "avisar-recepcion: funcion"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("el Escriba no recibió %q:\n%s", want, prompt)
+		}
+	}
+	for _, want := range []string{"la cita no aparece literal en L1-2", "2 afirmaciones comprobadas, 1 descartadas", "En disputa", "contra nota/acuse", "La decisión sigue como estaba",
+		"panel «Panel»", "Contradice 1 decisiones"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("falta %q:\n%s", want, out)
+		}
+	}
+	debe(1, "", "subir", reunion, "--tipo", "reunion") // el original no se pisa
+	if ahora, _ := os.ReadFile(filepath.Join(dir, "notes", "acuse.md")); !bytes.Equal(ahora, nota) {
+		t.Fatal("una contradicción cambió la decisión adoptada")
+	}
+	if out := debe(0, "", "buscar", "aviso a recepción"); !strings.Contains(out, "acuse.md") {
+		t.Fatal("la decisión dejó de estar vigente:", out)
+	}
+	huellas, _ := filepath.Glob(filepath.Join(dir, "discovery", "originales", "*.txt"))
+	if len(huellas) != 1 {
+		t.Fatal(huellas)
+	}
+	h := strings.TrimSuffix(filepath.Base(huellas[0]), ".txt")
+	disputada, senal := h[:8]+"-1", h[:8]+"-2"
+	if out := debe(1, "sí\n", "vincular", disputada); !strings.Contains(out, "contradice una decisión vigente") {
+		t.Fatal(out)
+	}
+	if out := debe(0, "", "impacto", "avisos"); !strings.Contains(out, "avisar-recepcion") || !strings.Contains(out, "acuse-obligatorio") || !strings.Contains(out, senal) {
+		t.Fatal(out)
+	}
+	debe(0, "", "resumen", h[:12], "--borrador")
+	if raw, err := os.ReadFile(filepath.Join(dir, "discovery", "borradores", h+".json")); err != nil || !strings.Contains(string(raw), `"estado": "borrador"`) {
+		t.Fatal(err, string(raw))
+	}
+
+	// Una sesión nueva lo ve todo.
+	if out := debe(0, "", "ver"); !strings.Contains(out, "Discovery · 1 originales") || !strings.Contains(out, "En disputa: "+disputada) || !strings.Contains(out, "senal 1") {
+		t.Fatal(out)
+	}
+	var r bytes.Buffer
+	Run([]string{"retomar"}, strings.NewReader(""), &r, &r)
+	if !strings.Contains(r.String(), `"discovery"`) || !strings.Contains(r.String(), `"originales": 1`) {
+		t.Fatal(r.String())
+	}
+	datos, err := datosStudio["brain"].Leer(consultaStudio{Ctx: context.Background()})
+	if raw, _ := json.Marshal(datos); err != nil || !strings.Contains(string(raw), `"en_disputa":[{"afirmacion":"`+disputada) || !strings.Contains(string(raw), `"por_etiqueta":{"avisos":1}`) {
+		t.Fatal(err, string(raw))
+	}
+	datos, err = datosStudio["impacto"].Leer(consultaStudio{Ctx: context.Background(), Resto: []string{"acuse-obligatorio"}})
+	if raw, _ := json.Marshal(datos); err != nil || !strings.Contains(string(raw), `"id":"avisar-recepcion"`) {
+		t.Fatal(err, string(raw))
+	}
+
+	// Un original modificado deja pendientes sus afirmaciones.
+	os.Chmod(huellas[0], 0o600)
+	os.WriteFile(huellas[0], []byte(reunionAvisos+"Añadido después.\n"), 0o600)
+	if out := debe(0, "", "ver"); !strings.Contains(out, "el original cambió: pendiente") || !strings.Contains(out, "2 afirmaciones pendientes") {
+		t.Fatal(out)
+	}
+	if out := debe(1, "sí\n", "vincular", senal); !strings.Contains(out, "pendiente") {
+		t.Fatal(out)
+	}
+	if out := debe(0, "", "impacto", "avisos"); strings.Contains(out, senal) {
+		t.Fatal("una afirmación pendiente sigue en el grafo:", out)
+	}
+}
