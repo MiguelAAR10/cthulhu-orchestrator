@@ -15,7 +15,7 @@ import (
 	"orq/internal/orqdir"
 )
 
-const usoHabilidades = `  orq2 skills lista [--json] | comprobar [--json] | ver HUELLA | proponer ARCHIVO.json
+const usoHabilidades = `  orq2 skills lista [--json] | comprobar [--json] | uso [--json] | ver HUELLA | proponer ARCHIVO.json
   orq2 skills adoptar HUELLA | retirar NOMBRE      los decide el responsable, en su terminal
 `
 
@@ -61,7 +61,7 @@ func ordenesRotas(texto string) []string {
 	return malas
 }
 
-var ordenesHabilidades = []string{"lista", "comprobar", "ver", "proponer", "adoptar", "retirar"}
+var ordenesHabilidades = []string{"lista", "comprobar", "ver", "proponer", "adoptar", "retirar", "uso"}
 
 // esHabilidades dice si la orden es de aquí o de las skills del perfil, que siguen igual.
 func esHabilidades(args []string) bool {
@@ -88,6 +88,9 @@ func ordenHabilidades(args []string, in io.Reader, out io.Writer) error {
 			return errors.New(strings.ReplaceAll(strings.TrimSpace(usoHabilidades), "orq2", identidad.Comando()))
 		}
 		return listarHabilidades(raiz, cmd == "comprobar", len(args) == 1, out)
+	}
+	if cmd == "uso" {
+		return usoDeSkills(args, out)
 	}
 	if len(args) != 1 {
 		return errors.New(strings.ReplaceAll(strings.TrimSpace(usoHabilidades), "orq2", identidad.Comando()))

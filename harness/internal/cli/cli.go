@@ -275,6 +275,12 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 		}
 		fmt.Fprint(stderr, uso())
 		return 1
+	case "integraciones":
+		if identidad.EsOrq2() {
+			return runIntegraciones(args[1:], crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
 	case "avisos":
 		if identidad.EsOrq2() {
 			return runAvisos(args[1:], stdin, crudo, stderr)

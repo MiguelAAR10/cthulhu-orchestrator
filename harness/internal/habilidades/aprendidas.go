@@ -342,7 +342,7 @@ func listarAprendidas(raiz string) ([]Habilidad, error) {
 	var out []Habilidad
 	for _, v := range vs {
 		h := Habilidad{Nombre: v.Nombre, Descripcion: v.Descripcion, Origen: "aprendida", Ruta: v.archivo(dir), Version: fmt.Sprintf("v%d %s", v.Version, v.Huella[:min(12, len(v.Huella))]),
-			Estado: v.Estado, Motivo: "sale de " + strings.Join(v.Origen, ", ")}
+			Estado: v.Estado, Motivo: "sale de " + strings.Join(v.Origen, ", "), Casos: v.Origen}
 		if sabido {
 			n := cuenta[v.Huella]
 			h.Usos = &n

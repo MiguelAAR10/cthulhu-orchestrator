@@ -25,6 +25,7 @@ const (
 
 var (
 	ErrSinClave     = errors.New("falta la variable " + Clave + ". El responsable la crea en Linear (Settings, Security & access, Personal API keys, solo lectura) y la exporta en su terminal. Sin ella, cuéntame la necesidad aquí y seguimos igual")
+	ErrClave        = errors.New("Linear no acepta la clave de " + Clave + ": está mal copiada, caducó o se retiró")
 	ErrSinRespuesta = errors.New("Linear no respondió. No se sabe si hay cambios, inténtalo luego")
 	ErrNoExiste     = errors.New("Linear no encuentra eso: no existe o la clave no tiene permiso para verlo")
 )
@@ -104,7 +105,7 @@ func Consultar(ctx context.Context, plazo time.Duration, consulta string, vars m
 	case r.StatusCode == http.StatusTooManyRequests || codigo == "RATELIMITED":
 		return errors.New("Linear pide esperar: se alcanzó su límite de consultas. Inténtalo más tarde")
 	case r.StatusCode == http.StatusUnauthorized || r.StatusCode == http.StatusForbidden || codigo == "AUTHENTICATION_ERROR":
-		return errors.New("Linear no acepta la clave de " + Clave + ": está mal copiada, caducó o se retiró")
+		return ErrClave
 	case len(v.Errors) > 0 && strings.HasPrefix(v.Errors[0].Message, "Entity not found"):
 		return ErrNoExiste
 	case len(v.Errors) > 0:

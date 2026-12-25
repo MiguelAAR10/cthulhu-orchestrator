@@ -29,13 +29,12 @@ type paginaStudio struct {
 	Esperan, Vivas, Cerradas           []app.MisionStudio
 	Omitidas                           int
 	Vacio                              bool
-	Pendientes                         int
-	SinContar                          bool // algún proyecto no se pudo leer
-	Salas                              []salaStudio
-	Reposo                             []salaStudio // salas sin nada en marcha, en pequeño cuando hay varias
-	Resumen                            []string
-	M                                  app.MisionStudio
-	Saber                              saberStudio
+	recuentoStudio
+	Salas   []salaStudio
+	Reposo  []salaStudio // salas sin nada en marcha, en pequeño cuando hay varias
+	Resumen []string
+	M       app.MisionStudio
+	Saber   saberStudio
 	proyectosStudio
 	Equipos       []equipoStudio
 	Sesiones      []sesionStudio

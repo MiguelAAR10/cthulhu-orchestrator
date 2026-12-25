@@ -289,14 +289,6 @@ func aComprobar(de, jefe string) viajeStudio {
 func (p *paginaStudio) contarPendientes() {
 	c := *p
 	c.Proyectos = slices.Clone(p.Proyectos)
-	for _, m := range c.misiones() {
-		if m.TuTurno {
-			p.Pendientes++
-		}
-	}
-	for _, x := range c.Proyectos {
-		if x.Leido && x.Fallo != "" {
-			p.SinContar = true
-		}
-	}
+	ms := c.misiones()
+	p.recuentoStudio = recontar(c.Proyectos, ms)
 }
