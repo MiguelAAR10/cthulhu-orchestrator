@@ -53,7 +53,7 @@ De una a cinco tarjetas que salen de una misma necesidad, con orden y dependenci
 _Evitar_: lote. Un sí nunca vale para varias.
 
 **Entregada** e **integrada**.
-Entregada: el cambio está comprobado en su propia rama. Integrada: su commit ya está en la rama principal, local o de origin. Una tarjeta que depende de ella puede empezar cuando ese commit está en la rama actual, de la que parte.
+Entregada: el cambio está comprobado en su propia rama. Integrada: su commit ya está en la rama principal, local o de origin, o está allí exactamente el mismo cambio tras un squash o un rebase. Una tarjeta que depende de ella puede empezar cuando ese trabajo está en la rama actual, de la que parte. Para borrar carpetas y ramas, `limpiar` exige los commits.
 
 **Encargo**.
 Una tarjeta con su estado, su rama y su registro. Puede ser un arreglo pequeño o una misión.
