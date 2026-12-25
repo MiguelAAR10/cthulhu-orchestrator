@@ -31,7 +31,8 @@ const (
 // FuenteTarjeta enlaza la tarjeta con lo que se leyó. Quien propone da tipo, número y huella.
 type FuenteTarjeta struct {
 	Tipo        string   `json:"tipo"`
-	Numero      int      `json:"numero"`
+	Numero      int      `json:"numero,omitempty"`
+	Clave       string   `json:"clave,omitempty"` // de Linear, como ENG-12
 	Huella      string   `json:"huella"`
 	Repetida    string   `json:"repetida,omitempty"` // por qué hace falta otra tarjeta del mismo issue
 	URL         string   `json:"url,omitempty"`      // desde aquí lo pone Go
@@ -43,13 +44,24 @@ type FuenteTarjeta struct {
 var urlIssue = regexp.MustCompile(`^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+/issues/[1-9][0-9]*$`)
 
 func (f FuenteTarjeta) validar() error {
-	if f.Tipo != "github" || f.Numero < 1 || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(f.Huella) {
-		return fmt.Errorf(`fuente: usa {"tipo":"github","numero":N,"huella":"…"} con la huella de %s entrada github N`, identidad.Comando())
+	github := f.Tipo == "github" && f.Numero > 0 && f.Clave == ""
+	linear := f.Tipo == "linear" && f.Numero == 0 && claveLinear.MatchString(f.Clave)
+	if !github && !linear || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(f.Huella) {
+		c := identidad.Comando()
+		return fmt.Errorf(`fuente: usa {"tipo":"github","numero":N,"huella":"…"} con la huella de %s entrada github N, o {"tipo":"linear","clave":"ENG-12","huella":"…"} con la de %s entrada linear ENG-12`, c, c)
 	}
 	if f.Repetida != "" && !lineaVisible(f.Repetida) {
 		return errors.New("fuente.repetida: una sola línea sin caracteres de control")
 	}
 	return nil
+}
+
+// nombre es lo que se escribe detrás de «entrada TIPO» para leerlo.
+func (f FuenteTarjeta) nombre() string {
+	if f.Tipo == "linear" {
+		return f.Clave
+	}
+	return strconv.Itoa(f.Numero)
 }
 
 func (f FuenteTarjeta) linea() string {
@@ -65,6 +77,7 @@ func (f FuenteTarjeta) linea() string {
 
 type IssueGitHub struct {
 	Numero      int          `json:"numero"`
+	Clave       string       `json:"clave,omitempty"` // solo en Linear
 	URL         string       `json:"url"`
 	Estado      string       `json:"estado"`
 	Autor       string       `json:"autor"`
@@ -97,6 +110,7 @@ type LecturaIssues struct {
 }
 
 type issueGH struct {
+	Clave              string `json:"-"`
 	Number             int
 	Title, Body, State string
 	URL, UpdatedAt     string
@@ -167,7 +181,7 @@ func visible(s string, tope int) (string, bool) {
 }
 
 func (g issueGH) issue() IssueGitHub {
-	i := IssueGitHub{Numero: g.Number, URL: g.URL, Estado: strings.ToLower(g.State), Autor: g.Author.Login, Actualizado: g.UpdatedAt, Etiquetas: []string{}, Tarjetas: []UsoIssue{}}
+	i := IssueGitHub{Numero: g.Number, Clave: g.Clave, URL: g.URL, Estado: strings.ToLower(g.State), Autor: g.Author.Login, Actualizado: g.UpdatedAt, Etiquetas: []string{}, Tarjetas: []UsoIssue{}}
 	i.Titulo, _ = visible(g.Title, 512)
 	for _, l := range g.Labels {
 		n, _ := visible(l.Name, 128)
@@ -232,11 +246,17 @@ func (s Encargos) verGitHub(n int, plazo time.Duration) (issueGH, error) {
 }
 
 func (s Encargos) LeerGitHub(n int) (LecturaIssues, error) {
-	out := LecturaIssues{Aviso: avisoIssue, Issues: []IssueGitHub{}}
 	g, err := s.verGitHub(n, 0)
 	if err != nil {
-		return out, err
+		return LecturaIssues{Aviso: avisoIssue, Issues: []IssueGitHub{}}, err
 	}
+	return s.lectura(g)
+}
+
+// lectura da el issue entero, recortado para la pantalla, con su huella y las tarjetas que ya tiene.
+func (s Encargos) lectura(g issueGH) (LecturaIssues, error) {
+	out := LecturaIssues{Aviso: avisoIssue, Issues: []IssueGitHub{}}
+	var err error
 	i := g.issue()
 	i.Huella = g.huella()
 	i.Contenido, i.Recortado = visible(g.Body, maxTextoIssue)
@@ -260,12 +280,12 @@ func (s Encargos) LeerGitHub(n int) (LecturaIssues, error) {
 
 // comprobarFuente vuelve a leer el issue: la tarjeta se ata a lo que dice ahora, no a lo que se recuerda.
 func (s Encargos) comprobarFuente(f *FuenteTarjeta, sustituidas []string) error {
-	g, err := s.verGitHub(f.Numero, 0)
+	g, err := s.verFuente(*f, 0)
 	if err != nil {
 		return err
 	}
 	if g.huella() != f.Huella {
-		return fmt.Errorf("el issue %d cambió desde que se leyó. Vuelve a leerlo con %s entrada github %d y revisa la propuesta", f.Numero, identidad.Comando(), f.Numero)
+		return fmt.Errorf("el issue %s cambió desde que se leyó. Vuelve a leerlo con %s entrada %s %s y revisa la propuesta", f.nombre(), identidad.Comando(), f.Tipo, f.nombre())
 	}
 	f.URL, f.Actualizado, f.Cerrado, f.Otras = g.URL, g.UpdatedAt, !strings.EqualFold(g.State, "open"), nil
 	usos, err := s.usosDe(g.URL, g.UpdatedAt, f.Huella)
@@ -278,7 +298,7 @@ func (s Encargos) comprobarFuente(f *FuenteTarjeta, sustituidas []string) error 
 		}
 	}
 	if len(f.Otras) > 0 && f.Repetida == "" {
-		return fmt.Errorf("el issue %d ya tiene tarjeta: %s. Si de verdad hace falta otra, explica por qué en fuente.repetida", f.Numero, strings.Join(f.Otras, ", "))
+		return fmt.Errorf("el issue %s ya tiene tarjeta: %s. Si de verdad hace falta otra, explica por qué en fuente.repetida", f.nombre(), strings.Join(f.Otras, ", "))
 	}
 	return nil
 }
@@ -291,7 +311,7 @@ func (s Encargos) CambioFuente(id string) (cambio bool, aviso string) {
 		return false, ""
 	}
 	f := e.Propuesta.Fuente
-	g, err := s.verGitHub(f.Numero, 15*time.Second)
+	g, err := s.verFuente(*f, 15*time.Second)
 	switch {
 	case err != nil:
 		return false, "No se sabe si el issue cambió después de la tarjeta: " + err.Error()

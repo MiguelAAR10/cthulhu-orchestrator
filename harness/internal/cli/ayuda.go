@@ -11,6 +11,8 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
 
   cthulhu producto [--retomar]          mapa del producto con citas comprobadas; --modelo F|- [--guardar] lo revisa o conserva
   cthulhu entrada github [N]            issues abiertos del repositorio, o uno entero. Solo lee
+  cthulhu entrada linear [ID]           lo mismo con tus tareas de Linear. La clave, en LINEAR_API_KEY
+  cthulhu avisos [--todos] [--json]     lo que te necesita en todos tus proyectos | visto ID en tu terminal
 
   cthulhu proyecto alta [CARPETA] --nombre N --proposito P | lista | ver [ID] | baja ID   tus proyectos
   cthulhu cola [--todos] [--json]       quién va y quién espera, aquí o en todos tus proyectos

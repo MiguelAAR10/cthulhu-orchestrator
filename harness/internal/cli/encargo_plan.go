@@ -91,7 +91,7 @@ func avisarFuente(s app.Encargos, id string, out io.Writer, chat bool) error {
 	cambio, aviso := s.CambioFuente(id)
 	if cambio && chat {
 		c := identidad.Comando()
-		return fmt.Errorf("%s. Sin aprobación: vuelve a leerlo con %s entrada github N y usa %s encargo renovar %s ARCHIVO.json. Si la tarjeta sigue valiendo, el responsable puede aprobarla en su terminal", aviso, c, c, id)
+		return fmt.Errorf("%s. Sin aprobación: vuelve a leerlo con %s entrada github N, o entrada linear ID, y usa %s encargo renovar %s ARCHIVO.json. Si la tarjeta sigue valiendo, el responsable puede aprobarla en su terminal", aviso, c, c, id)
 	}
 	if aviso != "" {
 		fmt.Fprintln(out, "⚠️ "+aviso)
@@ -115,12 +115,15 @@ func runEntrada(args []string, out, errs io.Writer) int {
 }
 
 func entrada(args []string) (any, error) {
+	if len(args) > 0 && args[0] == "linear" {
+		return entradaLinear(args[1:])
+	}
 	n := 0
 	if len(args) == 2 {
 		n, _ = strconv.Atoi(strings.TrimPrefix(args[1], "#"))
 	}
 	if len(args) < 1 || len(args) > 2 || args[0] != "github" || len(args) == 2 && n < 1 {
-		return nil, errors.New("uso: " + identidad.Comando() + " entrada github [N]")
+		return nil, errors.New("uso: " + identidad.Comando() + " entrada github [N] | linear [ID]")
 	}
 	s, err := app.AbrirEncargos()
 	if err != nil {
