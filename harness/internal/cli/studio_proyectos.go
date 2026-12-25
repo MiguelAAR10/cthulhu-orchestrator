@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -96,13 +97,16 @@ func (p *paginaStudio) elegir(s app.Encargos, nombre, id string) bool {
 // a la vez. Si la carpeta resulta ser de otro proyecto, no se lee nada.
 func (x proyectoStudio) abrir() (app.Encargos, error) {
 	if err := os.Chdir(x.Ruta); err != nil {
-		return app.Encargos{}, err
+		return app.Encargos{}, errors.New("su carpeta no existe o no se puede abrir")
 	}
 	s, err := app.AbrirEncargos()
-	if err == nil && s.Raiz() != x.Ruta {
-		return app.Encargos{}, os.ErrInvalid
+	if err != nil {
+		return app.Encargos{}, errors.New("su carpeta no es la principal de un repositorio de Git")
 	}
-	return s, err
+	if s.Raiz() != x.Ruta {
+		return app.Encargos{}, errors.New("su carpeta pertenece a otro proyecto")
+	}
+	return s, nil
 }
 
 // cada recorre el proyecto elegido, o todos. Uno que no se puede leer no oculta a los demás.
