@@ -36,11 +36,14 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 		fmt.Fprintln(errs, identidad.Comando()+" studio:", err)
 		return 1
 	}
+	if len(args) > 0 && args[0] == "datos" {
+		return runStudioDatos(args[1:], out, errs)
+	}
 	fs := flag.NewFlagSet("studio", flag.ContinueOnError)
 	fs.SetOutput(errs)
 	puerto := fs.Int("puerto", 13150, "puerto local")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *puerto < 0 || *puerto > 65535 {
-		fmt.Fprint(errs, usoStudio)
+		fmt.Fprint(errs, usoStudio+usoStudioDatos)
 		return 2
 	}
 	s, err := app.AbrirEncargosDe("")
@@ -105,12 +108,28 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			http.ServeContent(w, r, archivo, time.Time{}, bytes.NewReader(raw))
 			return
 		}
+		if archivo, ok := strings.CutPrefix(r.URL.Path, "/estudio/"); ok {
+			raw, nombre, ok := archivoEstudio(archivo)
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			h.Set("Content-Security-Policy", csp+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+			h.Set("Cache-Control", "no-cache")
+			h.Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(raw)))
+			http.ServeContent(w, r, nombre, time.Time{}, bytes.NewReader(raw))
+			return
+		}
 		turno.Lock()
 		defer turno.Unlock()
 		var page, errs bytes.Buffer
 		v := paginaStudio{Nombre: nombre, Titulo: nombre, Hora: time.Now().Format("15:04:05"), Cada: 4}
 		if !v.elegir(s, nombre, r.URL.Query().Get("p")) {
 			http.NotFound(w, r)
+			return
+		}
+		if dato, ok := strings.CutPrefix(r.URL.Path, "/api/"); ok {
+			v.servirDato(w, r, dato)
 			return
 		}
 		id, esMision := strings.CutPrefix(r.URL.Path, "/mision/")
