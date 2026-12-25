@@ -15,25 +15,40 @@ type casoSkill struct {
 	Enlace string `json:"-"`
 }
 
+type ordenSkill struct {
+	Donde string `json:"donde"` // Terminal o Chat
+	Texto string `json:"texto"`
+	Para  string `json:"para"`
+}
+
 type fichaSkill struct {
 	habilidades.Habilidad
-	Clave, Proyecto, Origenes, Numero, Huella, Ensena string
-	Casos                                             []casoSkill
-	Orden                                             app.OrdenStudio
+	Clave    string      `json:"clave"`
+	Proyecto string      `json:"proyecto,omitempty"`
+	Origenes string      `json:"origen_claro"`
+	Numero   string      `json:"numero"` // versión corta
+	Huella   string      `json:"huella,omitempty"`
+	Ensena   string      `json:"ensena,omitempty"` // el texto que reciben los agentes
+	Casos    []casoSkill `json:"casos"`
+	Orden    *ordenSkill `json:"orden"` // null: nada que hacer
 }
 
 // grupoSkills es una de las tres preguntas: qué se usa, qué espera al responsable y qué falla.
 type grupoSkills struct {
-	Clave, Nombre, Explica, Vacio string
-	Fichas                        []fichaSkill
+	Clave   string       `json:"clave"`
+	Nombre  string       `json:"nombre"`
+	Explica string       `json:"explica"`
+	Vacio   string       `json:"vacio"`
+	Fichas  []fichaSkill `json:"fichas"`
 }
 
 type vistaSkills struct {
-	Grupos        []grupoSkills
-	Retiradas     []fichaSkill
-	Personales    []fichaSkill
-	PersonalesMal int
-	Errores       []string
+	Grupos        []grupoSkills `json:"grupos"`
+	Retiradas     []fichaSkill  `json:"retiradas"`
+	Personales    []fichaSkill  `json:"personales"`
+	PersonalesMal int           `json:"personales_con_problemas"`
+	Errores       []string      `json:"errores"`
+	Uso           *usoSkills    `json:"uso"` // null: no se pudo leer
 }
 
 func (p *paginaStudio) verSkills() vistaSkills {
@@ -42,7 +57,10 @@ func (p *paginaStudio) verSkills() vistaSkills {
 		{Clave: "esperan", Nombre: "Esperan tu decisión", Explica: "Ningún agente las recibe hasta que las adoptes.", Vacio: "Ninguna propuesta espera tu decisión."},
 		{Clave: "uso", Nombre: "En uso", Explica: "Los agentes de este proyecto las siguen.", Vacio: "El proyecto no tiene ninguna en uso todavía."},
 		{Clave: "problemas", Nombre: "Con problemas", Explica: "Conviene arreglarlas o retirarlas.", Vacio: "Ninguna del proyecto falla."},
-	}, PersonalesMal: p.PersonalesMal}
+	}, PersonalesMal: p.PersonalesMal, Retiradas: []fichaSkill{}, Personales: []fichaSkill{}, Errores: []string{}}
+	for i := range v.Grupos {
+		v.Grupos[i].Fichas = []fichaSkill{}
+	}
 	for _, g := range p.Skills {
 		if g.Fallo != "" {
 			v.Errores = append(v.Errores, g.Proyecto+": "+g.Fallo)
@@ -81,7 +99,7 @@ func (p *paginaStudio) verSkills() vistaSkills {
 }
 
 func nuevaFicha(h habilidades.Habilidad, x proyectoStudio, titulos map[string]string) fichaSkill {
-	f := fichaSkill{Habilidad: h, Proyecto: x.Nombre, Numero: h.Version, Clave: strings.Join([]string{x.ID, h.Origen, h.Nombre, h.Version}, "-")}
+	f := fichaSkill{Habilidad: h, Casos: []casoSkill{}, Proyecto: x.Nombre, Numero: h.Version, Clave: strings.Join([]string{x.ID, h.Origen, h.Nombre, h.Version}, "-")}
 	f.Clave = strings.NewReplacer(" ", "-", "/", "-").Replace(f.Clave)
 	f.Origenes = map[string]string{"proyecto": "Escrita en el proyecto", "personal": "Tuya, para todos tus proyectos", "aprendida": "Aprendida trabajando"}[h.Origen]
 	if f.Origenes == "" {
@@ -109,13 +127,13 @@ func nuevaFicha(h habilidades.Habilidad, x proyectoStudio, titulos map[string]st
 	}
 	switch {
 	case h.Estado == habilidades.Propuesta:
-		f.Orden = app.OrdenStudio{Donde: "Terminal", Texto: cmd + " skills adoptar " + f.Huella, Para: "Si te convence, adóptala en la carpeta del proyecto"}
+		f.Orden = &ordenSkill{Donde: "Terminal", Texto: cmd + " skills adoptar " + f.Huella, Para: "Si te convence, adóptala en la carpeta del proyecto"}
 	case h.Estado == habilidades.Retirada:
-		f.Orden = app.OrdenStudio{Donde: "Terminal", Texto: cmd + " skills adoptar " + f.Huella, Para: "Para volver a usarla"}
+		f.Orden = &ordenSkill{Donde: "Terminal", Texto: cmd + " skills adoptar " + f.Huella, Para: "Para volver a usarla"}
 	case h.Estado == habilidades.Activa && h.Origen == "aprendida":
-		f.Orden = app.OrdenStudio{Donde: "Terminal", Texto: cmd + " skills retirar " + h.Nombre, Para: "Si ya no te sirve, retírala"}
+		f.Orden = &ordenSkill{Donde: "Terminal", Texto: cmd + " skills retirar " + h.Nombre, Para: "Si ya no te sirve, retírala"}
 	case h.Estado != habilidades.Activa:
-		f.Orden = app.OrdenStudio{Donde: "Chat", Texto: "/cthulhu Revisa la skill " + h.Nombre + " y propónme cómo arreglarla", Para: "Pide que la revisen"}
+		f.Orden = &ordenSkill{Donde: "Chat", Texto: "/cthulhu Revisa la skill " + h.Nombre + " y propónme cómo arreglarla", Para: "Pide que la revisen"}
 	}
 	return f
 }

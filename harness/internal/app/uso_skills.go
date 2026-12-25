@@ -24,7 +24,7 @@ type SkillMision struct {
 	Nombre  string `json:"nombre"`
 	Version int    `json:"version"`
 	Huella  string `json:"huella"`
-	Entrega string `json:"entrega"` // recibida, no recibida o desconocido
+	Entrega string `json:"entrega"` // recibida, todavía no, no recibida o desconocido
 }
 
 type MisionSkills struct {
@@ -85,6 +85,8 @@ func (s Encargos) UsoSkills() ([]MisionSkills, error) {
 				v.Entrega = "no recibida"
 				if usos[e.ID][h.Huella] {
 					v.Entrega = "recibida"
+				} else if !e.definitivo && e.Commit == "" {
+					v.Entrega = "todavía no" // el constructor aún no ha entregado nada
 				}
 			}
 			m.Skills = append(m.Skills, v)
