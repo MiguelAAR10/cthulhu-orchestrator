@@ -357,6 +357,9 @@ var errRenovar = errors.New("lo anterior ya está integrado y esta tarjeta parte
 // puedeEmpezar dice qué le falta a una tarjeta para admitir el sí.
 func (s Encargos) puedeEmpezar(e EstadoEncargo) error {
 	p := e.Propuesta
+	if err := s.controlesVigentes(e); err != nil {
+		return err
+	}
 	lista, err := s.propuestas()
 	if err != nil {
 		return err
