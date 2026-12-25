@@ -72,6 +72,8 @@ Enseña el plan en una tabla corta: puesto, qué consigue, por qué va ahí y qu
 - `cambio: "sí"`: el issue cambió después de esa tarjeta. Cuéntaselo y relee antes de seguir. `"posible"`: léelo para saberlo.
 - `recortado: true`: no lo viste entero. Dilo.
 
+**Linear** sigue las mismas reglas: `cthulhu entrada linear` y `cthulhu entrada linear ENG-12`. La fuente es `"fuente":{"tipo":"linear","clave":"ENG-12","huella":"…"}`. Si falta la clave de acceso, el responsable la pone en su terminal: nunca la pidas en el chat.
+
 ## Aprender
 
 Si lo mismo ya salió en dos encargos y es una forma de trabajar, no una decisión, propón una habilidad (`habilidades.md`).

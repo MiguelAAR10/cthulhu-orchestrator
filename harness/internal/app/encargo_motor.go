@@ -19,6 +19,7 @@ import (
 	"orq/internal/diario"
 	"orq/internal/gitx"
 	"orq/internal/identidad"
+	"orq/internal/linearx"
 )
 
 // Ejecutar es el motor. Lo llama la unidad de systemd que lanzan Aprobar y Continuar.
@@ -174,7 +175,7 @@ func (o *ordenEncargo) arrancar(signals chan<- os.Signal) func() {
 // El agente se sabe worker. La comprobación aprobada corre como en la terminal del proyecto.
 func (o *ordenEncargo) entorno(rol string) []string {
 	env := slices.DeleteFunc(withoutBusinessContext(os.Environ()), func(v string) bool {
-		return strings.HasPrefix(v, "ORQ_NOMBRE=") || strings.HasPrefix(v, "ORQ_ROL=")
+		return strings.HasPrefix(v, linearx.Clave+"=") || strings.HasPrefix(v, "ORQ_NOMBRE=") || strings.HasPrefix(v, "ORQ_ROL=")
 	})
 	if rol == rolOrquestador {
 		return append(env, "ORQ_ROL="+rolSesion, "ORQ_NOMBRE=orq2", "BASH_DEFAULT_TIMEOUT_MS=600000", "BASH_MAX_TIMEOUT_MS=600000")
