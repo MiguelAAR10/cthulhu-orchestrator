@@ -21,3 +21,11 @@ Si el responsable dice que ya no quiere algo entregado: `cthulhu encargo descart
 ## Varios proyectos
 
 `cthulhu cola --todos` enseña la cola de cada proyecto dado de alta, por separado. El alta (`cthulhu proyecto alta`) y la baja las hace el responsable en su terminal. Nunca mezcles tarjetas, decisiones ni archivos de un proyecto en otro.
+
+## Publicar en GitHub
+
+Solo si el responsable lo pide y el encargo está entregado: `cthulhu publicar preparar ID` enseña la tarjeta exacta (repositorio, si es público, rama, commits, archivos y texto) y no sube nada. Copia su salida completa. El sí lo da él en su terminal, con la orden que muestra. Nunca la ejecutes por él ni subas la rama por otro camino. `cthulhu publicar ver ID` dice cómo va el PR.
+
+## Avisos
+
+`cthulhu avisos` dice qué espera al responsable en todos sus proyectos. Solo él los marca como vistos.
