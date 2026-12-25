@@ -159,6 +159,10 @@ Lo entregado que ya no quieres se cierra con `cthulhu encargo descartar ID MOTIV
 
 `cthulhu entrada github [N]` lee issues con el `gh` ya instalado y no escribe nada en GitHub. La tarjeta guarda el enlace y la huella de lo leído, nunca el texto. Avisa si ese issue ya tiene tarjeta o si cambió después; con un cambio, el sí del chat no vale hasta renovarla.
 
+`cthulhu entrada linear [ID]` hace lo mismo con las tareas de Linear que ve tu clave. La clave sale solo de `LINEAR_API_KEY`: no se guarda, no se imprime y no pasa a los agentes de un encargo. Si la clave caduca, no se sabe si la tarea cambió y se avisa.
+
+`cthulhu avisos` reúne lo que te necesita en todos tus proyectos: un sí pendiente, un trabajo detenido, un tope o algo entregado. Sale de los diarios, así que sobrevive a un reinicio. `cthulhu avisos visto ID`, en tu terminal, lo quita de la lista sin resolverlo. No envía nada fuera.
+
 Con `cthulhu hook instalar`, en la carpeta donde conversas con Claude Code, un «sí» tecleado como respuesta directa a la tarjeta la aprueba. La tarjeta tiene que verse exacta, carácter por carácter, y cualquier otro mensaje posterior anula el sí mientras la tarjeta no esté aprobada. Después, para pararla: `cthulhu mision cancelar ID`. El aviso de Claude Code no dice quién escribió, así que se confirma en la transcripción de la sesión, con una marca que Anthropic no documenta: si falta, no se aprueba y queda `cthulhu encargo aprobar ID` en la terminal. No distingue a otro programa que teclee en esa misma terminal, ni a un proceso de tu mismo usuario que falsifique los archivos de la sesión o de una nota: esa protección no existe en la 0.1.
 
 `cthulhu brain crear ID` da a cada proyecto su propia memoria de decisiones, fuera del repositorio. Una nota lleva decisión, motivo, fuente, estado y vigencia. `brain anotar` solo guarda propuestas: cuentan cuando el responsable ejecuta `brain adoptar NOTA` en su terminal.
