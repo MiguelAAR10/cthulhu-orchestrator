@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"orq/internal/app"
+	"orq/internal/habilidades"
 	"orq/internal/identidad"
 )
 
@@ -30,6 +31,18 @@ type paginaStudio struct {
 	Vacio                              bool
 	M                                  app.MisionStudio
 	Saber                              saberStudio
+	proyectosStudio
+	Equipos       []equipoStudio
+	Sesiones      []sesionStudio
+	SinHerdr      string
+	Filtro        string
+	Filtros       []filtroStudio
+	Sucesos       []sucesoStudio
+	Mas           int
+	Plano         planoStudio
+	Skills        []skillsStudio
+	Personales    []habilidades.Habilidad
+	PersonalesMal int
 }
 
 func plural(n int, uno, varios string) string {
@@ -223,6 +236,7 @@ var pantallaTemplate = template.Must(template.New("studio").Funcs(template.FuncM
 	"orden": func(donde, texto, para string) app.OrdenStudio {
 		return app.OrdenStudio{Donde: donde, Texto: texto, Para: para}
 	},
+	"ruta":       func(ruta, p string) string { return enlace(ruta, "p", p) },
 	"afirmacion": func(estado string) string { return cmp.Or(studioMap{}.StateLabel(estado), "Sin determinar") },
 }).Parse(misionesPage))
 
@@ -232,6 +246,7 @@ type notaStudio struct {
 }
 
 type saberStudio struct {
+	Sitio                         string // enlace a la ficha técnica de este proyecto
 	SinBrain                      bool
 	Crear                         app.OrdenStudio
 	FalloBrain, FalloMapa         string

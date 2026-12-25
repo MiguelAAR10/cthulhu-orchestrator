@@ -22,6 +22,7 @@ import (
 
 	"orq/internal/app"
 	"orq/internal/identidad"
+	"orq/internal/proyectos"
 )
 
 const usoStudio = `  orq2 studio [--puerto N]                                       misiones en vivo, solo en 127.0.0.1
@@ -43,8 +44,10 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 		return 2
 	}
 	s, err := app.AbrirEncargosDe("")
-	if err != nil {
-		return fallo(err)
+	if err != nil { // fuera de un proyecto aún se pueden ver los registrados
+		if ps, e := proyectos.Listar(); e != nil || len(ps) == 0 {
+			return fallo(err)
+		}
 	}
 	ln, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(*puerto)))
 	if err != nil {
@@ -73,6 +76,7 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 // studioHandler solo lee. Exige el nombre local para que otra web no pueda llegar por DNS.
 func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 	_, puerto, _ := net.SplitHostPort(addr)
+	planos := &planosStudio{}
 	var turno sync.Mutex // una lectura a la vez: muchas pestañas no cargan la máquina
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != "127.0.0.1:"+puerto && r.Host != "localhost:"+puerto {
@@ -102,29 +106,48 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 		defer turno.Unlock()
 		var page, errs bytes.Buffer
 		v := paginaStudio{Nombre: nombre, Titulo: nombre, Hora: time.Now().Format("15:04:05"), Cada: 4}
+		if !v.elegir(s, nombre, r.URL.Query().Get("p")) {
+			http.NotFound(w, r)
+			return
+		}
 		id, esMision := strings.CutPrefix(r.URL.Path, "/mision/")
 		switch {
 		case r.URL.Path == "/":
 			v.Vista = "misiones"
-			ms, omitidas, err := s.Studio()
-			if err != nil {
-				v.Error = err.Error()
-			}
-			v.Omitidas = omitidas
+			ms := v.misiones()
 			v.repartir(ms)
 		case esMision:
 			v.Vista = "mision"
-			m, err := s.StudioDe(id)
-			if err != nil {
+			if !v.mision(id) {
 				http.NotFound(w, r)
 				return
 			}
-			v.M, v.Titulo = m, m.Titulo
+		case r.URL.Path == "/agentes":
+			v.Vista, v.Titulo = "agentes", "Agentes"
+			v.leerAgentes(r.Context())
+		case r.URL.Path == "/historia":
+			v.Vista, v.Titulo, v.Cada = "historia", "Historia", 10
+			v.leerHistoria(r.URL.Query().Get("ver"))
 		case r.URL.Path == "/conocimiento":
-			v.Vista, v.Titulo, v.Cada = "conocimiento", "Conocimiento de "+nombre, 20
-			v.Saber = leerSaber(time.Now().Format(time.DateOnly))
+			v.Vista, v.Titulo, v.Cada = "conocimiento", "Producto", 20
+			if v.uno() {
+				v.Saber = leerSaber(time.Now().Format(time.DateOnly))
+				v.Saber.Sitio = v.sitio("/producto")
+			}
+		case r.URL.Path == "/arquitectura":
+			v.Vista, v.Titulo, v.Cada = "arquitectura", "Arquitectura", 60
+			if v.uno() {
+				v.Plano = planos.leer(r.Context(), v.Sel.Ruta, r.URL.Query().Get("c"))
+			}
+		case r.URL.Path == "/skills":
+			v.Vista, v.Titulo, v.Cada = "skills", "Skills", 20
+			v.leerSkills()
 		case r.URL.Path == "/producto":
 			csp = "default-src 'none'; style-src 'unsafe-inline'"
+			if !v.uno() {
+				http.Error(w, "elige un proyecto", http.StatusNotFound)
+				return
+			}
 			if runStudio(nil, &page, &errs) != 0 {
 				http.Error(w, errs.String(), http.StatusServiceUnavailable)
 				return

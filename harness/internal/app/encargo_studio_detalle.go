@@ -50,8 +50,12 @@ type DetalleStudio struct {
 	Trabajo, Espera                    time.Duration
 	Construcciones, Fallos, SinMedir   int
 	Detenida, PorTurno, Ilegible, Viva bool
-	EsperaIncompleta                   bool // hubo esperas que nadie anotó
+	EsperaIncompleta                   bool   // hubo esperas que nadie anotó
+	Proyecto, DeProyecto               string // nombre visible, e ID para los enlaces; los pone la pantalla
 }
+
+// Raiz es la carpeta del proyecto. Vacía si no se abrió ninguno.
+func (s Encargos) Raiz() string { return s.root }
 
 type PasoStudio struct {
 	Clave, Nombre, Estado string
