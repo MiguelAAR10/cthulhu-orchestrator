@@ -44,6 +44,7 @@ type Hoy struct {
 	Paradas     []CosaHoy `json:"paradas"`
 	Vencen      []CosaHoy `json:"decisiones_que_vencen"`
 	Desconocido []string  `json:"desconocido"`
+	SinLeer     int       `json:"proyectos_sin_decisiones_leidas"`
 }
 
 // leerHoy recorre lo que eligió la página: un proyecto o todos. Solo lee. Cambia de carpeta, así
@@ -81,6 +82,7 @@ func (p *paginaStudio) leerHoy(ahora time.Time) Hoy {
 		}
 		if falla != "" {
 			h.Desconocido = append(h.Desconocido, x.Nombre+": "+falla)
+			h.SinLeer++
 		}
 		return err
 	})
@@ -168,6 +170,9 @@ func (h Hoy) lineas() []string {
 	var out []string
 	for i, g := range grupos {
 		cabeza := fmt.Sprintf("%s: %d", g.nombre, len(g.cosas))
+		if i == 3 && h.SinLeer > 0 { // un cero sin haber leído no es un cero
+			cabeza += " conocidas, " + plural(h.SinLeer, "proyecto sin leer del todo", "proyectos sin leer del todo")
+		}
 		if n := len(g.cosas) - ver[i]; n > 0 {
 			cabeza += fmt.Sprintf(" (faltan %d por enseñar)", n)
 		}
