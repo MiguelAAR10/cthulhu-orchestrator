@@ -1,19 +1,32 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio</title>
+<html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cthulhu Studio</title>
 <link rel="icon" href="octo.png">
-<link rel="stylesheet" href="flow.css"><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="night.css"><link rel="stylesheet" href="journey.css"><link rel="stylesheet" href="atlas.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="estudio.css">
-<script defer src="datos.js"></script><script defer src="atlas.js"></script><script defer src="flow.js"></script></head>
-<body><template id="octo"><picture><source media="(prefers-reduced-motion: reduce)" srcset="octo.png"><img src="octo.webp" alt=""></picture></template>
-<header><div class="brand"><img alt="AI Edge Runners" src="aie.png"><strong id="name">Cthulhu</strong><select id="projects" aria-label="Proyecto" hidden></select><span>Studio</span></div>
-<nav aria-label="Panel"><button data-area="producto">Producto</button><button data-area="ejecucion">Ejecución</button></nav>
-<div class="end"><span id="sync" role="status">Conectando</span></div></header>
-<div class="subnav" role="group" aria-label="Historia del producto"><button data-tab="atlas">Visión y C4</button><button data-tab="map">Mapa</button><button data-tab="board">Kanban</button><button data-tab="time">Evolución</button><button data-tab="answers">Respuestas</button></div>
-<main><div hidden id="atlas"></div><div hidden id="answers"></div><section hidden id="team" aria-label="Ejecución de agentes"></section>
-<section id="map" aria-label="Mapa del producto"><div class="tools"><div class="legend"><i></i>Con código <i class="orange"></i>Prevista <i class="blue"></i>En curso</div>
-<div id="mapstate" class="mapstate" hidden></div>
-<div><button id="minus" aria-label="Alejar">−</button><button id="fit">Ajustar</button><button id="plus" aria-label="Acercar">+</button></div></div>
-<div id="viewport"><div id="world"></div></div></section>
-<section id="board" aria-label="Kanban" hidden></section><section id="time" aria-label="Evolución" hidden></section>
-<noscript>Studio necesita JavaScript. Todo lo que enseña está también en la terminal: cthulhu mapa, cthulhu tablero y cthulhu ejecucion.</noscript>
-</main><footer id="stats"></footer>
-<dialog id="sheet" aria-label="Detalle"><div class="handle"><strong id="crumb"></strong><button id="close" aria-label="Cerrar">✕</button></div><div id="detail"></div></dialog></body></html>
+<script src="v4-tema.js"></script>
+<link rel="preload" href="jersey10.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="v4.css">
+<script type="module" src="v4.js"></script></head>
+<body>
+<a class="skip" href="#main">Ir al contenido</a>
+<header class="bar-top">
+ <a class="brand" href="#negocio/mapa" aria-label="Cthulhu Studio, inicio"><i aria-hidden="true"></i><span>Cthulhu</span></a>
+ <nav id="modes" aria-label="Modo"></nav>
+ <div id="island"><button id="island-b" type="button" aria-expanded="false" aria-controls="island-p"></button><div id="island-p" hidden></div></div>
+ <button id="theme" class="icon-btn" type="button"></button>
+</header>
+<div class="sub">
+ <label class="proy" hidden><span class="sr">Proyecto</span><select id="proyecto"></select></label>
+ <nav id="tabs" aria-label="Secciones"></nav>
+ <button id="espera" class="alerta" type="button" hidden></button>
+</div>
+<section class="crew" aria-label="Equipo"><p class="k">Equipo</p><ul id="crew-l"></ul></section>
+<main id="main" tabindex="-1"></main>
+<footer id="cifras" aria-label="Cifras del proyecto"></footer>
+<div id="dock">
+ <form id="ask" aria-label="Hablar con Atena">
+  <span id="dock-m" aria-hidden="true"></span>
+  <div class="dock-t"><label class="sr" for="say">Escribe a Atena</label><textarea id="say" rows="1" maxlength="4000" placeholder="Cuéntale algo a Atena"></textarea><p id="dock-e" class="dock-e" aria-live="polite"></p></div>
+  <button class="btn ink" type="button" disabled title="Enviar desde aquí aún no está autorizado">Pendiente de tu sí</button>
+ </form>
+</div>
+<noscript>Studio necesita JavaScript. Lo mismo está en la terminal: cthulhu mapa.</noscript>
+</body></html>
