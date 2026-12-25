@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -99,6 +100,11 @@ func TestRunInterruptBeforeRelease(t *testing.T) {
 func TestRunInterruptAfterRelease(t *testing.T) {
 	// Se prueba que un hijo que sale con 0 no oculta la interrupción. Con el margen real, una
 	// máquina cargada lo mata antes de que pueda contestar: aquí se espera a que salga.
+	// Lanzada con «&» desde un script, la prueba nace con SIGINT ignorada. El sh la heredaría así y
+	// su trap no valdría. Atenderla aquí, como hace el motor, se la devuelve normal al hijo.
+	atiende := make(chan os.Signal, 1)
+	signal.Notify(atiende, syscall.SIGINT)
+	t.Cleanup(func() { signal.Stop(atiende) })
 	grace, limit := runTermGrace, runCleanupLimit
 	runTermGrace, runCleanupLimit = time.Minute, time.Minute
 	t.Cleanup(func() { runTermGrace, runCleanupLimit = grace, limit })
