@@ -155,7 +155,7 @@ func (d *Diagnostico) producto(mejora anotarMejora, riesgo anotarRiesgo, duda an
 		duda("No hay mapa del producto guardado: qué hace sale solo del README")
 	}
 	if len(r.Claims) == 0 {
-		mejora(mejoraMapa, HechoDiagnostico{Citas: []string{"README.md:1"}}, "Pedir a Atena el mapa del producto y guardarlo", "Sin él, cada pregunta sobre el producto se responde desde cero", identidad.Comando()+" producto --retomar devuelve «reviewed»")
+		mejora(mejoraMapa, HechoDiagnostico{Citas: []string{identidad.Comando() + " producto --retomar"}}, "Pedir a Atena el mapa del producto y guardarlo", "Sin él, cada pregunta sobre el producto se responde desde cero", identidad.Comando()+" producto --retomar devuelve «reviewed»")
 	}
 }
 
@@ -262,7 +262,7 @@ func runDiagnostico(args []string, out, errs io.Writer) int {
 	var d Diagnostico
 	var err error
 	if len(args) > 0 && !enJSON {
-		err = errors.New(strings.ReplaceAll(strings.TrimSpace(usoDiagnostico), "orq2", identidad.Comando()))
+		err = errors.New("solo admite --json")
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()

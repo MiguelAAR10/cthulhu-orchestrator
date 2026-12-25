@@ -55,6 +55,7 @@ func (p *paginaStudio) leerHoy(ahora time.Time) Hoy {
 		h.Desconocido = append(h.Desconocido, "registro de proyectos: "+p.FalloLista)
 	}
 	cmd := identidad.Comando()
+	leidas := map[string]bool{} // proyectos cuyas decisiones se leyeron enteras
 	p.cada(func(x *proyectoStudio, s app.Encargos) error {
 		ms, _, err := s.Studio()
 		for _, m := range ms {
@@ -82,13 +83,17 @@ func (p *paginaStudio) leerHoy(ahora time.Time) Hoy {
 		}
 		if falla != "" {
 			h.Desconocido = append(h.Desconocido, x.Nombre+": "+falla)
-			h.SinLeer++
+		} else {
+			leidas[x.ID] = true
 		}
 		return err
 	})
 	for _, x := range p.Proyectos {
 		if x.Leido {
 			h.Proyectos++
+			if !leidas[x.ID] {
+				h.SinLeer++
+			}
 		}
 		if x.Fallo != "" {
 			h.Desconocido = append(h.Desconocido, x.Nombre+": "+x.Fallo)
@@ -205,7 +210,7 @@ func runHoy(args []string, out, errs io.Writer) int {
 	enJSON := slices.Equal(args, []string{"--json"})
 	err := noEsResponsable() // un agente trabaja en un solo proyecto y no sabe de los demás
 	if len(args) > 0 && !enJSON {
-		err = errors.New(strings.ReplaceAll(strings.TrimSpace(usoHoy), "orq2", identidad.Comando()))
+		err = errors.New("solo admite --json")
 	}
 	if err == nil {
 		var p paginaStudio
