@@ -87,7 +87,7 @@ if [ "$MODO" = dos ] || { [ "$MODO" = una ] && [ "$(cat dato)" = uno ]; }; then
     exit 42
 fi
 `)
-	write("entrada.json", `{"titulo":"Ejemplo","para_que":"Probar","instrucciones":"Actualiza dato","toca":["dato"],"no_toca":["otro"],"termina_cuando":"Pasa","comando":["prueba","un argumento"],"clase":"test"}`)
+	write("entrada.json", `{"titulo":"Ejemplo","para_que":"Probar","instrucciones":"Actualiza dato","toca":["dato"],"no_toca":["otro"],"termina_cuando":"Pasa","comando":["prueba","un argumento"],"clase":"test","respaldos":{"comprobación":["Pasa"]}}`)
 	e, err := s.Proponer("entrada.json")
 	if err != nil {
 		t.Fatal(err)

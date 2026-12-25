@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -94,4 +96,50 @@ func (p ramaPrincipal) integra(ctx context.Context, root, sha string) (bool, err
 		}
 	}
 	return false, nil
+}
+
+// Lo comprobado sobre un destino fijo tampoco cambia.
+var cambiosPresentes sync.Map
+
+// sigueEn dice si el cambio base..sha sigue en destino. La historia no basta: un revert deja el
+// commit en la ascendencia y quita su cambio. Se deshace el cambio sobre destino, sin tocar
+// ningún archivo: si sigue, cada archivo que tocó cambiaría; si se revirtió, ninguno. Un archivo
+// que después cambió otra vez y choca al deshacerlo cuenta como presente.
+func sigueEn(ctx context.Context, root, base, sha, destino string) (bool, error) {
+	fijo, err := gitx.Principal(ctx, root, "rev-parse", "--verify", destino+"^{commit}")
+	if err != nil {
+		return false, err
+	}
+	clave := [4]string{root, base, sha, fijo}
+	if v, ok := cambiosPresentes.Load(clave); ok {
+		return v.(bool), nil
+	}
+	rutas, err := gitx.Bytes(ctx, root, "diff", "--name-only", "--no-renames", "-z", base, sha, "--")
+	if err != nil {
+		return false, err
+	}
+	ok := true
+	if len(rutas) > 0 {
+		out, code, err := gitx.Codigo(ctx, root, "merge-tree", "--write-tree", "--no-messages", "--name-only", "--merge-base="+sha, fijo, base)
+		if err != nil {
+			return false, err
+		}
+		lineas := strings.Split(out, "\n")
+		if (code != 0 && code != 1) || !deliverySHA.MatchString(lineas[0]) {
+			return false, fmt.Errorf("git merge-tree: %s", out)
+		}
+		cambia, err := gitx.Bytes(ctx, root, "diff", "--name-only", "--no-renames", "-z", fijo, lineas[0], "--")
+		if err != nil {
+			return false, err
+		}
+		tocadas := append(strings.Split(strings.TrimSuffix(string(cambia), "\x00"), "\x00"), lineas[1:]...)
+		for _, r := range strings.Split(strings.TrimSuffix(string(rutas), "\x00"), "\x00") {
+			if !slices.Contains(tocadas, r) {
+				ok = false
+				break
+			}
+		}
+	}
+	cambiosPresentes.Store(clave, ok)
+	return ok, nil
 }

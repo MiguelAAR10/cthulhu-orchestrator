@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -148,19 +149,23 @@ func (e EstadoEncargo) verificar(ctx context.Context, dir string, limpio bool) e
 }
 
 type ordenEncargo struct {
-	estado  *EstadoEncargo
-	plazo   time.Duration
-	agotado atomic.Bool
-	corrio  bool
-	rol     string
-	salida  []byte
-	vigilar func(agente sysinfo.ProcesoID, fin <-chan struct{}, cortar func()) // solo el orquestador
-	renovar atomic.Bool                                                        // se cierra por contexto, no por un fallo
+	estado     *EstadoEncargo
+	plazo      time.Duration
+	agotado    atomic.Bool
+	corrio     bool
+	rol        string
+	salida     []byte
+	vigilar    func(agente sysinfo.ProcesoID, fin <-chan struct{}, cortar func()) // solo el orquestador
+	renovar    atomic.Bool                                                        // se cierra por contexto, no por un fallo
+	alArrancar func()                                                             // lo que solo cuenta si el agente llegó a correr
 }
 
 // arrancar cuenta el plazo de la etapa desde que el agente corre, sin el tiempo de espera.
 func (o *ordenEncargo) arrancar(agente sysinfo.ProcesoID, signals chan<- os.Signal) func() {
 	o.corrio = true
+	if o.alArrancar != nil {
+		o.alArrancar()
+	}
 	if o.rol != rolOrquestador && o.estado.Resultado == esperandoTurno {
 		// Si no se pudo guardar, vigente lo detecta al cerrar la etapa.
 		_ = o.estado.anotar(diario.Evento{Paso: "turno"})
@@ -278,7 +283,7 @@ func comandoAgente(c config.AgenteEncargo, base ...string) []string {
 	return append(base, c.Args...)
 }
 
-const esquemaDictamen = `{"type":"object","properties":{"veredicto":{"type":"string","enum":["aprobar","corregir"]},"hallazgos":{"type":"array","items":{"type":"string"},"description":"solo problemas que obligan a corregir, vacío al aprobar"},"observaciones":{"type":"array","items":{"type":"object","properties":{"criterio":{"type":"integer"},"control":{"type":"string"},"evidencia":{"type":"string"}},"required":["criterio","evidencia"],"additionalProperties":false},"description":"qué comprobaste de cada criterio numerado"}},"required":["veredicto","hallazgos"],"additionalProperties":false}`
+const esquemaDictamen = `{"type":"object","properties":{"veredicto":{"type":"string","enum":["aprobar","corregir"]},"hallazgos":{"type":"array","items":{"type":"string"},"description":"solo problemas que obligan a corregir, vacío al aprobar"},"observaciones":{"type":"array","items":{"type":"object","properties":{"obligacion":{"type":"string"},"control":{"type":"string"},"evidencia":{"type":"string"}},"required":["obligacion","evidencia"],"additionalProperties":false},"description":"qué comprobaste de cada obligación, por su id"}},"required":["veredicto","hallazgos"],"additionalProperties":false}`
 
 // --restricted deja las herramientas de archivos dentro de la carpeta y excluye la terminal
 // y los ajustes del usuario. Ninguno de los dos papeles puede pedir más permisos.
@@ -324,7 +329,7 @@ func (s Encargos) ejecutar(e *EstadoEncargo, fin *diario.Evento) error {
 	case "construir", "reparar":
 		plazo = p.Config.ConstruirS
 		spec.Role, spec.Provider, spec.Command = "build", "claude", comandoConstructor(p.Config.Constructor)
-		prompt = e.presentar("constructor") + "Haz este encargo en la carpeta actual. Edita solo lo que está en «Toca». No tienes terminal: el motor corre la comprobación y hace el commit.\n\n" + p.Tarjeta() + s.textoHabilidades(*e)
+		prompt = e.presentar("constructor") + "Haz este encargo en la carpeta actual. Edita solo lo que está en «Toca». No tienes terminal: el motor corre la comprobación y hace el commit.\n\n" + p.Tarjeta() + s.prepararHabilidades(*e, o)
 		if e.indicaciones != "" {
 			prompt += "\nIndicaciones del orquestador para este paso, dentro de lo aprobado arriba:\n" + e.indicaciones + "\n"
 		}
@@ -477,6 +482,36 @@ func dictamen(raw []byte, fin *diario.Evento) error {
 	}
 }
 
+// mensajeCommit identifica el commit que hace el motor al cerrar construir o reparar.
+func (e EstadoEncargo) mensajeCommit() string {
+	return e.Rama + " · " + e.Etapa + " · " + e.Propuesta.Titulo
+}
+
+// commitHecho da el commit que el motor hizo en la etapa abierta sin llegar a anotar el fin, o
+// vacío. Tiene que ser el único commit nuevo sobre el último anotado, con el mensaje del motor
+// para esta etapa, hecho después de que empezara este intento, y sin nada pendiente encima.
+func (e EstadoEncargo) commitHecho(ctx context.Context) (string, error) {
+	git := func(args ...string) (string, error) { return gitx.Principal(ctx, e.Carpeta, args...) }
+	if ref, err := git("symbolic-ref", "HEAD"); err != nil || ref != "refs/heads/"+e.Rama {
+		return "", nil // apartar lo explica
+	}
+	datos, err := git("log", "-1", "--no-show-signature", "--format=%H%x00%P%x00%ct%x00%s", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	c := strings.Split(datos, "\x00")
+	if len(c) != 4 || c[0] == e.head() || c[1] != e.head() || c[3] != e.mensajeCommit() {
+		return "", nil
+	}
+	if cuando, err := strconv.ParseInt(c[2], 10, 64); err != nil || cuando < e.inicio.Unix() {
+		return "", nil // de antes de este intento
+	}
+	if status, err := git("status", "--porcelain", "--untracked-files=all"); err != nil || status != "" {
+		return "", err
+	}
+	return c[0], nil
+}
+
 func (e EstadoEncargo) commit(ctx context.Context) (string, error) {
 	git := func(args ...string) (string, error) { return gitx.Principal(ctx, e.Carpeta, args...) }
 	if _, err := git("add", "-A", "--", "."); err != nil {
@@ -502,7 +537,7 @@ func (e EstadoEncargo) commit(ctx context.Context) (string, error) {
 	if males := buscarClaves(nuevo); len(males) > 0 {
 		return "", errors.New("no se hizo el commit:\n" + strings.Join(males, "\n"))
 	}
-	if _, err = git("commit", "--no-gpg-sign", "-m", e.Rama+" · "+e.Etapa+" · "+e.Propuesta.Titulo); err != nil {
+	if _, err = git("commit", "--no-gpg-sign", "-m", e.mensajeCommit()); err != nil {
 		return "", err
 	}
 	return git("rev-parse", "HEAD")

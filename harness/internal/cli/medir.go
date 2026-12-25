@@ -187,12 +187,18 @@ func mostrarMedicion(out io.Writer, m app.MedicionMision) {
 
 func mostrarResumen(out io.Writer, p app.MedicionProyecto) {
 	r := p.Resumen
-	porCambio := desconocido
-	if r.MinutosPorAceptada != nil {
-		porCambio = strconv.FormatFloat(*r.MinutosPorAceptada, 'f', -1, 64)
+	cifra := func(v *float64) string {
+		if v == nil {
+			return desconocido
+		}
+		return strconv.FormatFloat(*v, 'f', -1, 64)
 	}
-	fmt.Fprintf(out, "Tus minutos por cambio aceptado: %s (casos con minutos: %d de %d aceptados)\n", porCambio, r.ConMinutos, r.Aceptadas)
+	fmt.Fprintf(out, "Tus minutos totales por cambio aceptado, con lo fallido, cancelado y sin asignar: %s\n", cifra(r.MinutosTotalesPorAceptada))
+	fmt.Fprintf(out, "Tus minutos propios por cambio aceptado: %s (casos con minutos: %d de %d aceptados)\n", cifra(r.MinutosPropiosPorAceptada), r.ConMinutos, r.Aceptadas)
 	fmt.Fprintln(out, "Tus minutos en lo que no está aceptado:", entero(r.OtrasMin))
+	if r.SinAsignar > 0 {
+		fmt.Fprintf(out, "Mensajes sin asignar, se referían a varias misiones: %d (%s min)\n", r.SinAsignar, entero(r.SinAsignarMin))
+	}
 	if r.Comparadas > 0 {
 		fmt.Fprintf(out, "Comparadas con hacerlo a mano: %d · con Cthulhu %s min · a mano %s min\n", r.Comparadas, entero(r.ConCthulhuMin), entero(r.AManoMin))
 	}

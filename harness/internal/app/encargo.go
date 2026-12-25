@@ -38,6 +38,9 @@ type TarjetaEncargo struct {
 	Reglas        []string `json:"reglas,omitempty"`  // lo que no se puede romper, lo recibe también el revisor
 	Ruta          string   `json:"ruta,omitempty"`
 	Prioridad     string   `json:"prioridad,omitempty"` // alta, normal o baja. Vacía es normal
+	// Respaldos dice qué obligaciones demuestra cada control, por su texto o su id. Sin él, un
+	// control que pasa no respalda ninguna en concreto.
+	Respaldos map[string][]string `json:"respaldos,omitempty"`
 	OrigenTarjeta
 }
 
@@ -80,7 +83,7 @@ func (p propuestaEncargo) Tarjeta() string {
 		proyecto = "🏷️ Proyecto: " + p.Proyecto.Nombre + "\n"
 	}
 	return proyecto + fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n%s📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Prioridad %s · Base %s\n",
-		p.Titulo, p.Instrucciones, p.ParaQue, p.origen(), strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, p.lineaControles()+quien, cmp.Or(p.Prioridad, "normal"), p.Base)
+		p.Titulo, p.Instrucciones, p.ParaQue, p.origen(), strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, p.lineaControles()+p.lineaRespaldos()+quien, cmp.Or(p.Prioridad, "normal"), p.Base)
 }
 
 func (p propuestaEncargo) revisor() (string, config.AgenteEncargo) {
@@ -150,6 +153,9 @@ func (p propuestaEncargo) validar() error {
 		return err
 	}
 	if err := p.OrigenTarjeta.validar(); err != nil {
+		return err
+	}
+	if err := p.validarRespaldos(); err != nil {
 		return err
 	}
 	c := p.Config

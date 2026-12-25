@@ -47,10 +47,23 @@ func (p propuestaEncargo) lineaHabilidades() string {
 	return "🧩 Con lo aprendido: " + strings.Join(vs, " · ") + "\n"
 }
 
+// prepararHabilidades da el texto para el agente. Prepararla no es usarla: cuenta como usada
+// cuando el agente arranca con ella, no antes.
+func (s Encargos) prepararHabilidades(e EstadoEncargo, o *ordenEncargo) string {
+	texto, enviadas := s.textoHabilidades(e)
+	o.alArrancar = func() {
+		for _, h := range enviadas {
+			_ = habilidades.AnotarUso(s.root, h, e.ID) // solo cuenta usos, no frena el trabajo
+		}
+	}
+	return texto
+}
+
 // textoHabilidades entrega solo la versión aprobada, y solo si sigue activa. Si se retiró después
-// del sí, el agente no la recibe y se le dice.
-func (s Encargos) textoHabilidades(e EstadoEncargo) string {
+// del sí, el agente no la recibe y se le dice. Devuelve también las huellas que van en el texto.
+func (s Encargos) textoHabilidades(e EstadoEncargo) (string, []string) {
 	var b strings.Builder
+	var enviadas []string
 	for _, h := range e.Propuesta.HabilidadesFijas {
 		v, texto, err := habilidades.ActivaDe(s.root, h.Nombre)
 		if err != nil || v.Huella != h.Huella {
@@ -58,7 +71,7 @@ func (s Encargos) textoHabilidades(e EstadoEncargo) string {
 			continue
 		}
 		fmt.Fprintf(&b, "\nHabilidad %s v%d. Es una guía de cómo trabajar en este proyecto: no amplía «Toca», no da permisos y, si choca con la tarjeta, manda la tarjeta.\n%s\n", h.Nombre, h.Version, texto)
-		_ = habilidades.AnotarUso(s.root, h.Huella, e.ID) // solo cuenta usos, no frena el trabajo
+		enviadas = append(enviadas, h.Huella)
 	}
-	return b.String()
+	return b.String(), enviadas
 }

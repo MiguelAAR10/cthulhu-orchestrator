@@ -303,6 +303,9 @@ func (e *EstadoEncargo) transicion(v diario.Evento) error {
 			if !deliverySHA.MatchString(e.Commit) {
 				return invalido
 			}
+			if v.Datos["recuperado"] == true {
+				e.Duraciones = append(e.Duraciones, fmt.Sprintf("%s: el commit %s ya estaba hecho al cortarse el motor; se recuperó sin relanzar al constructor", e.Etapa, e.Commit[:12]))
+			}
 			e.Etapa, e.Comprobacion, e.Veredicto = "comprobar", "", ""
 		case "comprobar":
 			e.Etapa, e.Comprobacion = "revisar", "exit 0"
@@ -360,7 +363,11 @@ func (e *EstadoEncargo) anotar(v diario.Evento) error {
 		}
 		v.Datos["informe"] = e.HuellaInforme
 	}
-	return diario.Anotar(diario.Ruta(e.dir), v)
+	if err := diario.Anotar(diario.Ruta(e.dir), v); err != nil {
+		return err
+	}
+	marcarCola(filepath.Dir(filepath.Dir(e.dir)))
+	return nil
 }
 
 // candado da el turno de ejecutor único. Quien ejecuta insiste un momento,
@@ -591,6 +598,20 @@ func (s Encargos) retomar(id, quien string) error {
 		return err
 	}
 	datos := map[string]any{}
+	if (e.Etapa == "construir" || e.Etapa == "reparar") && !e.inicio.IsZero() {
+		// El commit pudo hacerse justo antes del corte: entonces la etapa terminó y no se repite.
+		if sha, err := e.commitHecho(context.Background()); err != nil {
+			return err
+		} else if sha != "" {
+			if err = e.anotar(diario.Evento{Paso: "fin", Resultado: "ok", Detalle: "el motor se cortó tras hacer el commit; se recupera sin relanzar al constructor",
+				Datos: map[string]any{"commit": sha, "recuperado": true}}); err != nil {
+				return err
+			}
+			if e, err = s.leer(id); err != nil {
+				return err
+			}
+		}
+	}
 	if (e.Etapa == "construir" || e.Etapa == "reparar") && !e.inicio.IsZero() {
 		ref, err := e.apartar(context.Background())
 		if err != nil {

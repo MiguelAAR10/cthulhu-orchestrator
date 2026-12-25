@@ -37,11 +37,14 @@ func TestUnionPrioridadNoSaltaLaDependencia(t *testing.T) {
 	if err = s.Ejecutar(uno); err != nil {
 		t.Fatal(err)
 	}
-	// Se integra sin tocar lo citado: así renovar no pide revisar «hoy».
-	gitPrueba(t, s.root, "merge", "-q", "--no-ff", "--no-commit", "encargo/"+uno)
-	gitPrueba(t, s.root, "checkout", "-q", "HEAD", "--", "dato")
-	gitPrueba(t, s.root, "commit", "--no-gpg-sign", "-q", "--allow-empty", "-m", "integra")
-	nueva, err := s.Renovar(dos, "")
+	// Se integra de verdad: un merge que descarta el cambio ya no cuenta como integrado. Lo citado
+	// cambió, así que la renovación trae la tarjeta revisada.
+	gitPrueba(t, s.root, "merge", "-q", "--ff-only", "encargo/"+uno)
+	archivo := filepath.Join(t.TempDir(), "dos.json")
+	if err = os.WriteFile(archivo, []byte(strings.Replace(tarjetaPrueba("dos", "Avisar a quien toca", ""), `"clave":"dos","motivo":"Va aquí por dos",`, "", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	nueva, err := s.Renovar(dos, archivo)
 	if err != nil {
 		t.Fatal(err)
 	}

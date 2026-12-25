@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"orq/internal/config"
@@ -70,8 +71,15 @@ func repartir(todos []EstadoEncargo, aLaVez int, ahora time.Time) map[string]cup
 	})
 	dentro := len(delante)
 	out := map[string]cupo{}
+	indice := nuevoIndiceToca()
+	for _, d := range delante {
+		indice.poner(d)
+	}
 	for i, e := range cola {
-		c := cupo{puesto: i + 1, motivo: choque(e, delante)}
+		c := cupo{puesto: i + 1}
+		if j := indice.primero(e); j >= 0 {
+			c.motivo = choque(e, delante[j:j+1])
+		}
 		if c.motivo == "" {
 			if dentro++; dentro > aLaVez {
 				c.motivo = fmt.Sprintf("caben %d a la vez y hay %d por delante", aLaVez, len(delante))
@@ -79,6 +87,7 @@ func repartir(todos []EstadoEncargo, aLaVez int, ahora time.Time) map[string]cup
 		}
 		out[e.ID] = c
 		delante = append(delante, e)
+		indice.poner(e)
 	}
 	return out
 }
@@ -112,8 +121,12 @@ func (s Encargos) aLaVez() (int, error) {
 	return cfg.Encargo.ALaVez, nil
 }
 
+// lecturasCola cuenta las veces que se leen todos los diarios: con muchos encargos es lo caro.
+var lecturasCola atomic.Int64
+
 // todos lee cada encargo una vez. Del que no se puede leer solo se sabe si alguien trabaja en él.
 func (s Encargos) todos() ([]EstadoEncargo, error) {
+	lecturasCola.Add(1)
 	ds, err := os.ReadDir(s.dir(""))
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
@@ -199,15 +212,13 @@ func (s Encargos) entrar(e *EstadoEncargo) (bool, error) {
 		return false, err
 	}
 	defer soltar()
-	todos, err := s.todos()
+	// Primero lo barato: su propio diario y la proyección de la vuelta. Solo quien puede entrar
+	// lee todos los diarios otra vez y calcula los choques al momento.
+	yo, err := s.leer(e.ID)
 	if err != nil {
-		return false, err
-	}
-	i := slices.IndexFunc(todos, func(v EstadoEncargo) bool { return v.ID == e.ID })
-	if i < 0 || todos[i].ilegible {
 		return false, fmt.Errorf("no se pudo leer el encargo %s", e.ID)
 	}
-	*e = todos[i]
+	*e = yo
 	switch {
 	case e.definitivo:
 		return false, errors.New("encargo cerrado (" + e.Resultado + ") mientras esperaba")
@@ -220,8 +231,22 @@ func (s Encargos) entrar(e *EstadoEncargo) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if repartir(todos, n, time.Now())[e.ID].motivo != "" {
-		return false, nil
+	puede, todos, err := s.candidato(e.ID, n, time.Now())
+	if err != nil || !puede {
+		return false, err
+	}
+	if todos == nil {
+		if todos, err = s.todos(); err != nil {
+			return false, err
+		}
+	}
+	i := slices.IndexFunc(todos, func(v EstadoEncargo) bool { return v.ID == e.ID })
+	if i < 0 || todos[i].ilegible {
+		return false, fmt.Errorf("no se pudo leer el encargo %s", e.ID)
+	}
+	*e = todos[i]
+	if e.definitivo || e.turno || e.espera.IsZero() || repartir(todos, n, time.Now())[e.ID].motivo != "" {
+		return e.turno, nil
 	}
 	if ocupada, err := s.cabe(*e); err != nil || ocupada != "" {
 		return false, err
