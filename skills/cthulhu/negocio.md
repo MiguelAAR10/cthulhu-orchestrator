@@ -35,6 +35,28 @@ Al final ofrece en una línea guardar el mapa para la próxima vez. Con su sí, 
 
 Si la pregunta se contesta entera con un mapa `reviewed`, responde ya: los pasos 2 y 3 son para lo nuevo o lo cambiado.
 
+### El mapa por funciones
+
+`cthulhu mapa` enseña qué es el producto, sus componentes, sus reglas y sus funciones, con las misiones de cada una. Es lo que ve el responsable en Studio. Si pide crearlo o corregirlo:
+
+1. Parte de `cthulhu mapa ver HUELLA` si ya hay uno. Si no, de `cthulhu arquitectura` y del código.
+2. Escribe el JSON fuera del repositorio:
+
+   ```json
+   {"producto":{"nombre":"…","que":"…","para_quien":"…","citas":["README.md:1"]},
+    "componentes":[{"id":"pagos","nombre":"…","proposito":"…","rutas":["src/pagos"]}],
+    "reglas":[{"id":"un-cobro","texto":"…","componente":"pagos","codigo":["ruta:línea"],"pruebas":["ruta:línea"]}],
+    "funciones":[{"id":"cobrar","nombre":"…","proposito":"…","componentes":["pagos"],"reglas":["un-cobro"],
+      "depende_de":[],"misiones":["ID"],"codigo":["ruta:línea"],"pruebas":["ruta:línea"]}],
+    "personas":[{"id":"…","nombre":"…","que":"…"}],"sistemas":[{"id":"…","nombre":"…","que":"…"}],
+    "contenedores":[{"id":"…","nombre":"…","tecnologia":"…","que":"…","componentes":["pagos"],"usa":[],"citas":["ruta:línea"]}]}
+   ```
+
+   Escribe para quien no programa. Una función sin código citado queda como «prevista». Abre cada línea que cites: Go comprueba que existe, no que diga lo que afirmas. No escribas porcentajes: salen de las misiones.
+3. `cthulhu mapa proponer ARCHIVO.json`. Enseña su resumen y la orden de adoptar. La ejecuta el responsable en su terminal, nunca tú.
+
+Cuando se entregue una misión de una función, propón el mapa con su ID añadido.
+
 Una pregunta abierta termina aquí: respuesta, tu recomendación con su motivo y «¿lo preparo en tarjetas?». Sin tarjetas todavía.
 
 ## Repartir en tarjetas
