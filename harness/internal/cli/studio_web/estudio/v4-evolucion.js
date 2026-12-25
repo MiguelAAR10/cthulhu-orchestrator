@@ -56,7 +56,7 @@ export function crearEvolucion() {
   }
 }
 
-const ESTADO_R = { pendiente: ['espera', 'Te espera'], respondida: ['probada', 'Respondida'], decidida: ['probada', 'Decidida'] }
+const ESTADO_R = { pendiente: ['espera', 'Te espera'], en_equipo: ['marcha', 'Espera a otro agente'], respondida: ['probada', 'Respondida'], propuesta: ['prevista', 'Propuesta'], vencida: ['parada', 'Vencida'], retirada: ['desc', 'Retirada'], perdida: ['parada', 'Respuesta perdida'] }
 export function crearRespuestas({ alPreguntar }) {
   const raiz = el('section.hoja', { 'aria-label': 'Respuestas' })
   return {
