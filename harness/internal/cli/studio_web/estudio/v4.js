@@ -3,10 +3,12 @@ import { $, el, glifo, icon, api, proyecto, known, say, plural, hora, DESCONOCID
 import { mascota, hojaDe, animDe, listas } from './v4-mascotas.js'
 import { crearMapa } from './v4-mapa.js'
 import { crearKanban } from './v4-kanban.js'
+import { crearC4 } from './v4-c4.js'
+import { crearEvolucion, crearRespuestas } from './v4-evolucion.js'
 
 const MODOS = {
-  negocio: { n: 'Negocio', num: '01', tabs: [['mapa', 'Mapa'], ['vision', 'Visión C4', 3], ['evolucion', 'Evolución', 3]] },
-  builder: { n: 'Builder', num: '02', tabs: [['kanban', 'Kanban'], ['respuestas', 'Respuestas', 3]] },
+  negocio: { n: 'Negocio', num: '01', tabs: [['mapa', 'Mapa'], ['vision', 'Visión C4'], ['evolucion', 'Evolución']] },
+  builder: { n: 'Builder', num: '02', tabs: [['kanban', 'Kanban'], ['respuestas', 'Respuestas']] },
   startup: { n: 'Startup', num: '03', tabs: [['competidores', 'Competidores y señales', 4]] },
 }
 const ESTADO = { trabajando: ['run', 'Trabajando'], esperando: ['ask', 'Esperando'], descansando: ['ok', 'Descansando'], conectado: ['ok', 'Conectada'], desconectado: ['bad', 'Desconectada'] }
@@ -18,10 +20,16 @@ const mapa = crearMapa({ alNavegar: (id) => navegar(`negocio/mapa/${encodeURICom
 const leerFicha = (id) => api('ficha/' + encodeURIComponent(id)).catch((e) => ({ datos: null, fallo: e.message }))
 const kanban = crearKanban({ alNavegar: navegar, alPreguntar: preguntar, leerFicha })
 const leer = (n) => api(n).catch((e) => ({ dato: n, datos: null, fallo: e.message }))
+const c4 = crearC4({ alNavegar: navegar, alPreguntar: preguntar })
+const evolucion = crearEvolucion()
+const respuestas = crearRespuestas({ alPreguntar: preguntar })
 const proyectoActual = () => (D.proyectos || []).find((x) => x.id === proyecto())
 
 // Cada pestaña hecha: qué pinta, cómo lee sus datos y cómo recibe el resto del enlace.
 const VISTAS = {
+  'negocio/vision': { obj: c4, leer: async () => c4.cargar(D.mapa || await leer('mapa')), mostrar: (resto) => c4.mostrar(resto) },
+  'negocio/evolucion': { obj: evolucion, leer: async () => evolucion.cargar(await leer('tablero')) },
+  'builder/respuestas': { obj: respuestas, leer: async () => respuestas.cargar(await leer('respuestas')) },
   'builder/kanban': { obj: kanban, leer: async () => { const [t, e] = await Promise.all([leer('tablero'), leer('equipo')]); kanban.cargar({ tablero: t, equipo: e, proyecto: proyectoActual() }) }, mostrar: (resto) => kanban.mostrar(resto) },
 }
 

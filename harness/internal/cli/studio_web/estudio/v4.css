@@ -202,3 +202,42 @@ main{flex:none;min-height:0}.nota{bottom:auto;top:40px}
 .pasos-txt{padding-left:20px;display:grid;gap:6px;font-size:14px}
 .linea{display:grid;gap:0;border-left:2px solid var(--ink);margin-left:5px}.linea li{display:grid;gap:2px;padding:6px 0 10px 14px;position:relative}.linea li::before{content:"";position:absolute;left:-6px;top:11px;width:10px;height:10px;background:var(--paper-2);box-shadow:inset 0 0 0 2px var(--ink)}.linea li.vigente::before{background:var(--olive)}.linea b{font:19px/1.1 var(--hd);font-weight:400}.linea small{font-size:13px;color:var(--meta)}
 @media(max-width:860px){.tablero,.tablero.con-panel{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.tab-cuerpo{max-height:none;overflow:visible}.columnas{grid-auto-flow:row;grid-auto-columns:auto}.columna{border-right:0;border-bottom:1px solid var(--rule)}.carril{grid-template-columns:1fr}.quien{border-right:0;border-bottom:1px solid var(--rule)}.tarjeta.mini{width:100%}.tablero .panel{display:none}.tablero.con-panel .panel{display:flex;border-left:0;border-top:1px solid var(--ink)}.tab-cab{gap:10px}}
+
+/* Negocio · Visión C4 */
+.c4{flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0;background:var(--paper-2);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--hard);min-width:0}
+.c4.con-panel{grid-template-columns:minmax(0,1fr) 340px}
+.c4-izq{display:flex;flex-direction:column;min-width:0;min-height:0}
+.c4-dice{align-self:center;font-size:14px;color:var(--meta)}
+.c4-lienzo{position:relative;flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:56px;padding:40px 24px;background:radial-gradient(var(--rule) .75px,transparent 1px) 0 0/20px 20px,var(--paper)}
+.c4-lineas{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}.c4-lineas path{fill:none;stroke:var(--ink);stroke-opacity:.35;stroke-width:1.5;shape-rendering:crispEdges}.c4-lineas path.on{stroke-opacity:.9;stroke-width:2}.c4-lineas text{font:15px var(--hd);fill:var(--meta)}
+.c4-fila{position:relative;z-index:1;display:flex;flex-wrap:wrap;justify-content:center;gap:28px}
+.c4-rejilla{position:relative;z-index:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,240px));justify-content:center;gap:44px 40px;width:100%}
+.c4-caja{display:grid;gap:5px;width:240px;padding:10px 13px 11px;text-align:left;background:var(--paper-2);border:1px solid var(--ink);box-shadow:3px 3px 0 var(--hard);transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
+.c4-caja:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--hard)}.c4-caja.foco{outline:2px solid var(--ink);outline-offset:3px;box-shadow:5px 5px 0 var(--olive)}
+.c4-caja .k{font-size:15px}.c4-caja .nm{font:22px/1.02 var(--hd)}.c4-caja .que{font-size:13px;line-height:1.35;color:var(--ink-2)}.c4-caja .meta{font-size:13px;color:var(--meta)}
+.c4-caja.t-producto{width:300px;background:var(--ink);color:var(--paper-2);box-shadow:5px 5px 0 var(--olive)}.c4-caja.t-producto .k,.c4-caja.t-producto .que,.c4-caja.t-producto .meta{color:var(--on-wall-2)}[data-theme=dark] .c4-caja.t-producto{color:var(--paper)}
+.c4-caja.t-persona{border-radius:0;background:var(--olive-t)}.c4-caja.t-sistema{border-style:dashed;box-shadow:none;background:var(--paper)}.c4-caja.t-componente{background:var(--olive-t)}
+.c4-borde{position:relative;z-index:1;padding:14px 22px 26px;border:2px dashed var(--ink);display:grid;gap:12px;justify-items:center}
+.c4-nota{position:relative;z-index:1}
+
+/* Evolución y Respuestas */
+.hoja{flex:1;overflow:auto;padding:22px 26px 30px;background:var(--paper-2);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--hard);display:grid;align-content:start;gap:16px;min-width:0}
+.hoja-cab{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.hoja h2{text-transform:uppercase}.hoja h3{font:22px/1 var(--hd);font-weight:400;margin-top:8px}
+.grafica{width:100%;max-width:900px;height:auto;border:1px solid var(--rule);background:var(--paper)}
+.grafica .rejilla{stroke:var(--rule);stroke-width:1}.grafica text{font:15px var(--hd);fill:var(--meta)}
+.grafica .serie{fill:none;stroke-width:3;shape-rendering:crispEdges}.grafica .serie.creadas{stroke:var(--meta);stroke-dasharray:6 4}.grafica .serie.integradas{stroke:var(--olive)}
+.grafica .etq.integradas{fill:var(--olive)}
+.leyenda-g{display:flex;gap:18px;font-size:13px}.leyenda-g span{display:flex;align-items:center;gap:7px}.leyenda-g .creadas::before,.leyenda-g .integradas::before{content:"";width:18px;height:3px;background:var(--olive)}.leyenda-g .creadas::before{background:repeating-linear-gradient(90deg,var(--meta) 0 6px,transparent 6px 10px)}
+.linea.ancha{max-width:760px}
+.respuestas{display:grid;gap:10px;max-width:820px}.respuestas li{display:grid;gap:5px;padding:10px 14px;background:var(--paper);border:1px solid var(--rule)}.respuestas li.roja{border-color:var(--red);box-shadow:3px 3px 0 var(--red)}
+.respuestas .k{display:flex;gap:8px;align-items:center;font-size:15px}.respuestas .k em{margin-left:auto;color:var(--meta)}.respuestas b{font:20px/1.1 var(--hd);font-weight:400}.respuestas small{font-size:13px;color:var(--meta)}.respuestas .resp{font-size:14px;padding-left:10px;border-left:3px solid var(--olive)}.respuestas .btn{justify-self:start}
+
+/* Startup */
+.startup .tab-cuerpo{padding:14px;display:grid;gap:22px;align-content:start}
+.rivales{display:grid;gap:22px}.grupo{display:grid;gap:8px}.grupo h3{display:flex;justify-content:space-between;align-items:baseline;max-width:none;font:22px/1 var(--hd);font-weight:400;padding-bottom:6px;border-bottom:2px solid var(--ink)}.grupo h3 em{color:var(--meta)}
+.grupo .pila{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.tarjeta .fecha{color:var(--meta);font-size:13px;font-family:var(--tx)}
+.senales{display:grid;gap:10px}.senales h3{display:flex;gap:8px;align-items:center;font:22px/1 var(--hd);font-weight:400}
+.enlace{display:inline-flex;align-items:center;gap:6px;color:var(--blue)}.enlace .ic{width:12px;height:12px}
+.sololectura{background:var(--olive-t)}b.fecha{font-size:19px}
+@media(max-width:860px){.c4,.c4.con-panel{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.c4 .panel{display:none}.c4.con-panel .panel{display:flex;border-left:0;border-top:1px solid var(--ink)}.c4-lienzo{gap:40px;padding:24px 12px}.c4-caja,.c4-caja.t-producto{width:min(300px,100%)}.hoja{padding:16px}.startup .panel{display:none}.startup.con-panel .panel{display:flex}}
