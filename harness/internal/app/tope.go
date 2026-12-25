@@ -83,9 +83,7 @@ func gastoConocido(dir string) float64 {
 	cs, _ := consumo(dir, 0)
 	total := 0.0
 	for _, c := range cs {
-		if c.USD != nil {
-			total += *c.USD
-		}
+		total += c.gastado
 	}
 	return total
 }
