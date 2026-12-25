@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -177,5 +178,26 @@ func TestStudioToleraLoQueNoConoce(t *testing.T) {
 	}
 	if v := studioDe(t, s, "aaaaaaaaaaaa"); !v.Ilegible || len(v.Agentes) != 0 || v.Tecnico == "" && v.Causa == "" {
 		t.Fatalf("%+v", v)
+	}
+}
+
+// Un orquestador sin hueco en la máquina todavía no elige nada, aunque su motor viva.
+func TestStudioNoDiceQueEligeQuienEsperaHueco(t *testing.T) {
+	s, id := misionLista(t, "")
+	e, err := s.leer(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(s.rutaDireccion(e), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	v := studioDe(t, s, id)
+	if a := agenteStudio(t, v, "Orquestador"); a.Estado != AgenteEspera || !v.PorTurno || !strings.Contains(v.Estado, "Espera") {
+		t.Fatalf("%+v estado %q", a, v.Estado)
 	}
 }

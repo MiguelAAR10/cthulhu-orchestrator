@@ -290,7 +290,10 @@ func (s Encargos) agentes(e EstadoEncargo, v *MisionStudio, runs []recordedRun) 
 		case sesion:
 			o.Estado, o.Haciendo = AgenteTrabaja, "Sigue la misión"
 		case s.dirigida(e):
-			o.Estado, o.Haciendo = AgenteEspera, "Está por empezar"
+			o.Estado, o.Haciendo = AgenteEspera, "Espera hueco para empezar"
+			if e.Etapa == "decidir" { // el motor no anota esta espera ni su motivo
+				v.Estado, v.Responsable, v.PorTurno = "Espera hueco en la máquina", "Cthulhu", true
+			}
 		case v.Detenida:
 			o.Estado, o.Haciendo = AgenteDetenido, "Nadie dirige ahora"
 		}
