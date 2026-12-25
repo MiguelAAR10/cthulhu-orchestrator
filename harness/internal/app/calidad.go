@@ -343,6 +343,7 @@ var opcionesDiff = []string{"-p", "-U0", "--text", "--no-color", "--no-renames",
 
 var (
 	archivoControl = regexp.MustCompile(`^(GNUmakefile|[Mm]akefile|.*\.mk|\.golangci\..*|staticcheck\.conf|\.eslintrc.*|eslint\.config\..*|\.eslintignore|biome\.jsonc?|tsconfig.*\.json|(jest|vitest|playwright)\.config\..*|\.?ruff\.toml|\.?mypy\.ini|pytest\.ini|tox\.ini|setup\.cfg|\.flake8|conftest\.py|\.npmrc)$`)
+	archivoScript  = regexp.MustCompile(`\.(sh|bash|py|[cm]?[jt]s|rb|pl)$`)
 	archivoPrueba  = regexp.MustCompile(`(_test\.go|\.(test|spec)\.[cm]?[jt]sx?|(^|/)test_[^/]*\.py|_test\.py)$`)
 	marcaSalto     = regexp.MustCompile(`\bt\.Skip(f|Now)?\(|\b(it|test|describe)\.(skip|only|todo)\b|\b(xit|xdescribe)\(|pytest\.mark\.(skip|xfail)|pytest\.skip\(|unittest\.skip|//\s*nolint|//\s*lint:ignore|eslint-disable|@ts-(ignore|nocheck|expect-error)|#\s*type:\s*ignore|#\s*noqa`)
 )
@@ -360,7 +361,12 @@ func (e EstadoEncargo) debilitados(ctx context.Context) ([]string, error) {
 		estado, ruta := campos[i], campos[i+1]
 		nombre := path.Base(ruta)
 		usado := slices.ContainsFunc(p.controles(), func(c Control) bool {
-			return slices.ContainsFunc(c.Comando, func(a string) bool { return path.Clean(a) == ruta })
+			for i, a := range c.Comando { // un script que se ejecuta, no un dato que se lee
+				if path.Clean(a) == ruta && (i == 0 || archivoScript.MatchString(ruta)) {
+					return true
+				}
+			}
+			return false
 		})
 		switch {
 		case usado && !archivoPrueba.MatchString(ruta) || archivoControl.MatchString(nombre):
