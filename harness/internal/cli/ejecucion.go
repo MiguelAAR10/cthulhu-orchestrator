@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -104,6 +105,9 @@ func ejecucion(args []string, out io.Writer) error {
 	sesiones := app.SesionesParaEjecucion()
 	if id != "" {
 		m, err := s.EjecucionMisionDe(id, sesiones)
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("no hay ninguna misión %q en este proyecto", id)
+		}
 		if err != nil {
 			return err
 		}

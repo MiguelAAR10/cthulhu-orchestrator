@@ -228,10 +228,15 @@ func (s Encargos) ejecucionDe(m MisionStudio, runs []recordedRun, atena RolEjecu
 	// Cthulhu no lanza un arquitecto: el criterio técnico es el que quedó acordado en la tarjeta.
 	x.Equipo = append(x.Equipo, RolEjecucion{Rol: "Arquitecto", Hace: "Fija el criterio técnico.", Estado: noParticipa, Modelo: Desconocido,
 		Ahora: "Aún no hay un arquitecto aparte. El criterio está en la tarjeta", Criterio: m.Reglas})
+	hizo := map[string]int{"Constructor": m.Construcciones, "Revisor": x.Revision.Veces, "Cthulhu": x.Pruebas.Pasadas + x.Pruebas.Fallidas}
 	orden := []string{"Atena", "Orquestador", "Arquitecto", "Constructor", "Cthulhu", "Revisor"}
 	slices.SortStableFunc(x.Equipo, func(a, b RolEjecucion) int { return slices.Index(orden, a.Rol) - slices.Index(orden, b.Rol) })
 	for i := range x.Equipo {
 		x.Equipo[i].medir(x.Linea)
+		// El diario dice que ese papel actuó, pero no queda su lanzamiento: es desconocido, no cero.
+		if n := hizo[x.Equipo[i].Rol]; x.Equipo[i].Veces == 0 && n > 0 {
+			x.Equipo[i].Veces, x.Equipo[i].SinMedir, x.Equipo[i].Segundos = n, n, nil
+		}
 		if x.Equipo[i].Herramientas == nil {
 			x.Equipo[i].Herramientas = []string{}
 		}
@@ -292,7 +297,7 @@ func (r *RolEjecucion) medir(linea []TramoEjecucion) {
 		}
 		total += *t.Segundos
 	}
-	if r.Veces > r.SinMedir || r.Veces == 0 && r.Estado != Desconocido && r.Rol != "Atena" {
+	if r.Veces > r.SinMedir || r.Veces == 0 && r.Estado != Desconocido && r.Estado != noParticipa && r.Rol != "Atena" {
 		r.Segundos = &total
 	}
 }
