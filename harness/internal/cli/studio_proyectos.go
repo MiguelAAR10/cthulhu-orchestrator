@@ -20,6 +20,7 @@ type proyectoStudio struct {
 	Fallo                       string
 	Esperan, Vivas              int
 	Leido                       bool
+	Ejemplo                     bool // la creó «cthulhu demo»
 }
 
 type proyectosStudio struct {
@@ -51,7 +52,7 @@ func (p paginaStudio) Ir(ruta string) string { return p.sitio(ruta) }
 
 // Aca cambia de proyecto sin cambiar de vista. Una misión pertenece a uno solo.
 func (p paginaStudio) Aca(id string) string {
-	return enlace(cmp.Or(map[string]string{"agentes": "/agentes", "historia": "/historia", "conocimiento": "/conocimiento", "arquitectura": "/arquitectura", "skills": "/skills"}[p.Vista], "/"), "p", id)
+	return enlace(cmp.Or(map[string]string{"agentes": "/agentes", "historia": "/historia", "conocimiento": "/conocimiento", "arquitectura": "/arquitectura", "skills": "/skills", "ayuda": "/ayuda"}[p.Vista], "/"), "p", id)
 }
 
 // Abrir enseña un componente de la arquitectura.
@@ -75,7 +76,7 @@ func (p *paginaStudio) elegir(s app.Encargos, nombre, id string) bool {
 		p.Proyectos = append(p.Proyectos, proyectoStudio{ID: r.ID, Nombre: cmp.Or(r.Nombre, r.ID), Ruta: ruta, Proposito: r.Proposito, Registrado: true})
 	}
 	if actual {
-		p.Proyectos = append([]proyectoStudio{{ID: aqui, Nombre: nombre, Ruta: s.Raiz()}}, p.Proyectos...)
+		p.Proyectos = append([]proyectoStudio{{ID: aqui, Nombre: nombre, Ruta: s.Raiz(), Ejemplo: app.EsEjemplo(s.Raiz())}}, p.Proyectos...)
 	}
 	if id == "" && len(p.Proyectos) == 1 {
 		id = p.Proyectos[0].ID
@@ -143,6 +144,9 @@ func (p *paginaStudio) misiones() []app.MisionStudio {
 	var out []app.MisionStudio
 	p.cada(func(x *proyectoStudio, s app.Encargos) error {
 		ms, omitidas, err := s.Studio()
+		if x.Ejemplo && x.Elegido { // nunca junto a las misiones reales de otros proyectos
+			ms = append(app.MisionesEjemplo(), ms...)
+		}
 		p.Omitidas += omitidas
 		for _, m := range ms {
 			m.Proyecto, m.DeProyecto = x.Nombre, x.ID
@@ -172,6 +176,9 @@ func (p *paginaStudio) mision(id string) bool {
 			return nil
 		}
 		m, err := s.StudioDe(id)
+		if i := slices.IndexFunc(ejemplos(x), func(m app.MisionStudio) bool { return m.ID == id }); i >= 0 {
+			m, err = ejemplos(x)[i], nil
+		}
 		if err != nil {
 			return nil
 		}
@@ -198,4 +205,11 @@ func dentro(ps []proyectoStudio, carpeta string) (proyectoStudio, bool) {
 		}
 	}
 	return mejor, mejor.ID != ""
+}
+
+func ejemplos(x *proyectoStudio) []app.MisionStudio {
+	if !x.Ejemplo || !x.Elegido {
+		return nil
+	}
+	return app.MisionesEjemplo()
 }

@@ -1,0 +1,28 @@
+{{define "ayuda"}}<div class="titular" id="titular"><h1>Cómo se usa</h1><p>Tú cuentas qué necesitas y decides. Cthulhu hace el resto y te lo enseña aquí.</p></div>
+<section id="pasos"><h2>En cinco pasos</h2><ol class="pasos-ayuda">
+<li><h3>Cuéntalo</h3><p>Abre Claude Code en la carpeta de tu proyecto y escribe <code>/cthulhu</code> seguido de lo que necesitas, con tus palabras.</p></li>
+<li><h3>Lee la tarjeta</h3><p>Atena mira el código, pregunta solo lo que falte y te enseña una tarjeta: qué cambia, qué no se toca y cómo se sabrá que está bien.</p></li>
+<li><h3>Di «sí»</h3><p>Responde solo «sí» y empieza. «Sí, pero…» es un cambio: verás otra tarjeta. Sin tu sí no se construye nada.</p></li>
+<li><h3>Sigue con lo tuyo</h3><p>Un agente construye en una copia aparte, se comprueba y, en las misiones, otro agente revisa. Si algo se corta, se retoma. Lo ves en Inicio.</p></li>
+<li><h3>Decide qué hacer con el resultado</h3><p>Cuando salga «Terminada», mira el cambio y di si se integra o se descarta. Nada llega solo a tu rama principal.</p></li></ol></section>
+<section id="papeles"><h2>Quién hace qué</h2><dl class="ficha">
+<dt>Tú</dt><dd>Decides qué se hace, dices sí y aceptas el resultado.</dd>
+<dt>Atena</dt><dd>Conversa contigo, entiende el problema y propone. No escribe el código.</dd>
+<dt>Orquestador</dt><dd>Elige el siguiente paso, dentro de lo que aprobaste.</dd>
+<dt>Constructor</dt><dd>Escribe el cambio en una copia aparte.</dd>
+<dt>Revisor</dt><dd>Examina el cambio en otra sesión, sin haberlo construido.</dd>
+<dt>Cthulhu</dt><dd>El programa que vigila permisos, alcance y versión exacta, y guarda lo ocurrido.</dd></dl></section>
+<section id="que-escribir"><h2>Qué escribir en cada caso</h2><div class="ordenes">
+{{template "orden" (orden "Chat" "/cthulhu ¿qué hace este proyecto y qué convendría mejorar?" "Quieres entender o elegir")}}
+{{template "orden" (orden "Chat" "/cthulhu los clientes no encuentran sus pedidos" "Tienes una necesidad")}}
+{{template "orden" (orden "Chat" "/cthulhu ¿cómo va lo que está en marcha?" "Quieres saber cómo va")}}
+{{template "orden" (orden "Chat" "/cthulhu descarta la última entrega, ya no la quiero" "Ya no quieres algo terminado")}}
+{{template "orden" (orden "Terminal" "cthulhu encargo reanudar" "Se reinició la máquina y hay trabajo parado")}}
+{{template "orden" (orden "Terminal" "cthulhu revisar-instalacion" "Algo no arranca")}}
+{{template "orden" (orden "Terminal" "cthulhu demo" "Quieres enseñarlo sin gastar tokens")}}</div></section>
+<section id="todavia"><h2>Qué no hace todavía</h2><ul class="lista">
+<li>No publica ni despliega. Integrar un cambio también necesita tu permiso.</li>
+<li>Studio solo enseña: las decisiones se toman en el chat o en la terminal.</li>
+<li>Que un cambio pase la comprobación y la revisión no garantiza que no tenga fallos.</li>
+<li>Los minutos que salen son estimados, salvo que los corrijas tú.</li>
+<li>Solo se ve desde esta máquina. Desde otra hace falta un túnel SSH.</li></ul></section>{{end}}

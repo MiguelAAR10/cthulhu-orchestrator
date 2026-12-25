@@ -50,6 +50,9 @@ func ordenProyecto(args []string, in io.Reader, out io.Writer) error {
 		if err := soloOwner(in); err != nil {
 			return err
 		}
+		if app.EsEjemplo(carpeta) {
+			return errors.New("es una carpeta de ejemplo: no se da de alta entre tus proyectos")
+		}
 		p, err := proyectos.Alta(carpeta, *nombre, *proposito)
 		if err != nil {
 			return err
