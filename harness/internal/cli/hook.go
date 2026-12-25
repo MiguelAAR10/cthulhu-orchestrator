@@ -58,6 +58,7 @@ func hookPrompt(stdin io.Reader, stdout io.Writer) {
 		}
 		return
 	}
+	app.AnotarHoras(p) // solo la hora, para «medir»
 	id, err := app.RegistrarSi(p)
 	switch {
 	case err != nil:
