@@ -223,6 +223,16 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 		}
 	}
 	mode, quota := readRunLog(a.log, a.logOffset)
+	renovada := false
+	if o := a.spec.encargo; o != nil {
+		renovada = o.renovar.Load()
+		if a.spec.Provider == "claude" {
+			anotarContexto(end.Datos, s.medirContexto(a.spec.Log), renovada)
+		}
+		if a.spec.Role == rolOrquestador && !strings.Contains(quota, `"type":"result"`) && strings.HasPrefix(quota, "{") {
+			quota = "" // es la conversación, que puede hablar de cualquier cosa
+		}
+	}
 	end.Datos["sandbox_observed"], end.Datos["approval_observed"] = mode.sandbox, mode.approval
 	if quota != "" {
 		end.Datos["error_class"] = quota
@@ -251,11 +261,11 @@ func (s runStore) finish(a *activeRun, completed, cleanupErr error, forced bool)
 	// child or the lock, even if the signal lost the race with Wait.
 	current, readErr := s.currentRun(a.start.Op)
 	cleanupErr = errors.Join(cleanupErr, readErr, s.closeRunLife(a.start.Op))
-	if forced || current.cancelled {
+	if forced && !renovada || current.cancelled {
 		end.Datos["interrupted"] = true
 		cleanupErr = errors.Join(fmt.Errorf("%w after release, effects may persist", errRunInterrupted), cleanupErr)
 	}
-	if code != 0 || cleanupErr != nil {
+	if code != 0 && !renovada || cleanupErr != nil {
 		end.Resultado = "fallo"
 	}
 	if cleanupErr != nil {

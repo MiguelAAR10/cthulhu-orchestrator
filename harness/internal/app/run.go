@@ -147,7 +147,7 @@ func (s runStore) runAgent(ctx context.Context, spec RunSpec, stdin io.Reader, s
 	}
 	defer a.close()
 	if spec.encargo != nil {
-		defer spec.encargo.arrancar(signals)()
+		defer spec.encargo.arrancar(a.agent, signals)()
 	}
 	fmt.Fprintf(stdout, "run %s pid %d\n", a.start.Op, a.agent.PID)
 	if a.start.Datos["log_ephemeral"] == true {

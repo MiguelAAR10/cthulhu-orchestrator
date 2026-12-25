@@ -12,6 +12,7 @@ type Agente struct {
 	Tipo    string `json:"agent"`
 	Estado  string `json:"agent_status"`
 	Carpeta string `json:"cwd"`
+	Panel   string `json:"pane_id"`
 }
 
 // Agentes lista las sesiones abiertas. Solo lee.

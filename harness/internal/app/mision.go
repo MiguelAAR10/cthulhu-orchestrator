@@ -418,10 +418,16 @@ func (s Encargos) esperarHuerfano(id string) error {
 		}
 		plazo := time.Duration(e.Propuesta.Config.OrquestarS) * time.Second
 		for _, r := range runs {
-			if dataString(r.start, "encargo") == e.Huella && !e.esPaso(r) && r.end == nil && sysinfo.Vivo(r.agent()) && time.Since(r.start.TS) > plazo {
-				if err = s.stopRecorded(r); err != nil {
-					return err
-				}
+			if dataString(r.start, "encargo") != e.Huella || e.esPaso(r) || r.end != nil || !sysinfo.Vivo(r.agent()) {
+				continue
+			}
+			if time.Since(r.start.TS) > plazo {
+				err = s.stopRecorded(r)
+			} else {
+				err = s.renovarHuerfano(id, r)
+			}
+			if err != nil {
+				return err
 			}
 		}
 		time.Sleep(s.pausa / 5)
@@ -456,6 +462,7 @@ func (s Encargos) orquestar(e EstadoEncargo) (bool, error) {
 		return false, s.pararMision(e.ID, err)
 	}
 	o := &ordenEncargo{estado: &e, plazo: time.Duration(e.Propuesta.Config.OrquestarS) * time.Second, rol: rolOrquestador}
+	o.vigilar = s.vigilarContexto(e.ID, base+".log", &o.renovar)
 	code, err := s.conTurno(RunSpec{Ticket: e.Rama + "/orquestador", Attempt: n, Role: rolOrquestador, Provider: "claude",
 		Worktree: base, Log: base + ".log", Command: comandoOrquestador(bin, e.Propuesta.Config.Orquestador), encargo: o}, prompt)
 	fin, readErr := s.leer(e.ID)
@@ -467,6 +474,9 @@ func (s Encargos) orquestar(e EstadoEncargo) (bool, error) {
 			_ = os.RemoveAll(base)
 		}
 		return false, cierreMision(fin)
+	case o.renovar.Load() && err == nil:
+		_ = os.RemoveAll(base)
+		return true, nil // no es una caída: otro sigue desde el diario
 	case o.agotado.Load():
 		return false, s.pararMision(e.ID, fmt.Errorf("el orquestador agotó su plazo (%s), consulta %s.log", o.plazo, base))
 	case apagado(err):
@@ -513,7 +523,8 @@ func (s Encargos) pararMision(id string, motivo error) error {
 // Su única terminal son las herramientas de misión. No edita, no usa Git y no aprueba.
 func comandoOrquestador(bin string, c config.AgenteEncargo) []string {
 	return comandoAgente(c, "claude", "-p", "--restricted", "--strict-mcp-config", "--no-session-persistence",
-		"--tools", "Bash,Read,Glob,Grep", "--allowedTools", "Bash("+bin+" mision *)", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--output-format", "json")
+		"--tools", "Bash,Read,Glob,Grep", "--allowedTools", "Bash("+bin+" mision *)", "--permission-mode", "dontAsk", "--permission-prompts", "none",
+		"--output-format", "stream-json", "--verbose") // mensaje a mensaje, para saber cuánto contexto lleva
 }
 
 func (e EstadoEncargo) promptOrquestador(bin string) string {
@@ -576,6 +587,8 @@ type RelevoMision struct {
 	Prioridad    string      `json:"prioridad"`
 	Puesto       int         `json:"puesto,omitempty"`
 	SeRetoma     bool        `json:"se_retoma_solo,omitempty"`
+	// Relevos es lo que dejaron escrito sesiones interactivas en esta carpeta. Lo pone «retomar».
+	Relevos []SesionContexto `json:"relevos_de_sesion,omitempty"`
 }
 
 // EnMarcha dice si queda algo que esperar: un paso o, para quien no la dirige, un orquestador que

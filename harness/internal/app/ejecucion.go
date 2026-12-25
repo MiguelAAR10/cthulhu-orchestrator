@@ -26,6 +26,16 @@ type Ejecucion struct {
 	Misiones   []EjecucionMision `json:"misiones"`
 	Antiguas   int               `json:"antiguas_sin_mostrar"`
 	Avisos     []string          `json:"desconocido"`
+	Sesiones   []SesionEjecucion `json:"sesiones"` // Atena y trabajadores en su terminal
+}
+
+// SesionEjecucion es una sesión abierta en Herdr de la que el aviso de Cthulhu midió el contexto.
+type SesionEjecucion struct {
+	Nombre   string    `json:"nombre"`
+	Estado   string    `json:"estado"` // como lo da Herdr
+	Contexto *Contexto `json:"contexto"`
+	Medido   time.Time `json:"medido"`
+	Relevo   bool      `json:"dejo_relevo"`
 }
 
 type EjecucionMision struct {
@@ -65,6 +75,8 @@ type RolEjecucion struct {
 	SinMedir     int        `json:"veces_sin_medir"`    // cortes sin hora de fin
 	Herramientas []string   `json:"herramientas"`       // las que se le permitieron, no las que usó
 	Criterio     []string   `json:"criterio,omitempty"` // solo del arquitecto: lo acordado en la tarjeta
+	Contexto     *Contexto  `json:"contexto"`           // de su última sesión, nulo si no la hubo
+	Renovaciones int        `json:"renovaciones"`       // sesiones que se cambiaron por otra al llenarse
 }
 
 type TramoEjecucion struct {
@@ -74,6 +86,8 @@ type TramoEjecucion struct {
 	Fin      *time.Time `json:"fin"`
 	Estado   string     `json:"estado"` // trabaja | termino | fallo | cortado | desconocido
 	Segundos *float64   `json:"segundos"`
+	Contexto *Contexto  `json:"contexto"` // nulo si no es un modelo
+	Renovada bool       `json:"renovada"` // se llenó y otra siguió desde el diario
 }
 
 type RevisionEjecucion struct {
@@ -107,7 +121,7 @@ const (
 // Ejecucion lee un proyecto. Las sesiones de Herdr son opcionales: sin ellas, de Atena no se sabe.
 func (s Encargos) Ejecucion(sesiones []herdr.Agente) (Ejecucion, error) {
 	ahora := time.Now()
-	out := Ejecucion{Leido: ahora, Momento: "noche", Ejemplo: EsEjemplo(s.root), Misiones: []EjecucionMision{}, Avisos: []string{}}
+	out := Ejecucion{Leido: ahora, Momento: "noche", Ejemplo: EsEjemplo(s.root), Misiones: []EjecucionMision{}, Avisos: []string{}, Sesiones: s.sesionesMedidas(sesiones)}
 	if h := ahora.Hour(); h >= 7 && h < 19 {
 		out.Momento = "dia"
 	}
@@ -148,7 +162,8 @@ func (s Encargos) EjecucionMisionDe(id string, sesiones []herdr.Agente) (Ejecuci
 }
 
 func (s Encargos) atena(sesiones []herdr.Agente) RolEjecucion {
-	r := RolEjecucion{Rol: "Atena", Estado: Desconocido, Modelo: Desconocido, Ahora: "Su sesión no está a la vista"}
+	r := RolEjecucion{Rol: "Atena", Estado: Desconocido, Modelo: Desconocido, Ahora: "Su sesión no está a la vista", Contexto: &Contexto{}}
+	medidas := sesionesContexto(s.root)
 	for _, a := range sesiones {
 		if !strings.HasPrefix(strings.ToLower(a.Nombre), "atena") || !relativeTo(a.Carpeta, s.root) {
 			continue
@@ -161,6 +176,8 @@ func (s Encargos) atena(sesiones []herdr.Agente) RolEjecucion {
 		case "idle", "done":
 			r.Estado, r.Ahora = AgenteDescansa, "Su sesión está abierta, sin tarea"
 		}
+		v := enPanel(medidas, a)
+		r.Contexto = &v.Contexto
 		if r.Estado == AgenteTrabaja {
 			break
 		}
@@ -188,7 +205,9 @@ func (s Encargos) ejecucionDe(m MisionStudio, runs []recordedRun, atena RolEjecu
 			continue
 		}
 		rol := rolVisible(dataString(r.start, "role"))
-		x.Linea = append(x.Linea, tramo(rol, r, ahora))
+		t := tramo(rol, r, ahora)
+		t.Contexto, t.Renovada = s.contextoDe(r), r.renovada()
+		x.Linea = append(x.Linea, t)
 		if h := herramientasDe(r.start); len(h) > 0 {
 			herramientas[rol] = h
 		}
@@ -270,6 +289,8 @@ func tramo(rol string, r recordedRun, ahora time.Time) TramoEjecucion {
 	case r.end != nil:
 		t.Fin, t.Segundos = &r.end.TS, enSegundos(r.end.TS.Sub(r.start.TS))
 		switch codigo, consta := r.end.Datos["exit_code"].(float64); {
+		case r.renovada():
+			t.Estado = AgenteTermino
 		case r.cancelled || dataInt(r.end.Datos, "signal") != 0 || codigo > 128:
 			t.Estado = tramoCortado
 		case r.end.Resultado == "ok" || consta && codigo == 0:
@@ -291,6 +312,10 @@ func (r *RolEjecucion) medir(linea []TramoEjecucion) {
 			continue
 		}
 		r.Veces++
+		r.Contexto = t.Contexto
+		if t.Renovada {
+			r.Renovaciones++
+		}
 		if t.Segundos == nil {
 			r.SinMedir++
 			continue

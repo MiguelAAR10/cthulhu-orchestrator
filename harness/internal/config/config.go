@@ -216,6 +216,8 @@ type Config struct {
 	Modelos Modelos `json:"modelos"`
 	// Encargo configures the agents and time limits of `orq2 encargo` (orq2 only).
 	Encargo Encargo `json:"encargo"`
+	// Contexto says when a Claude session is renewed (orq2 only).
+	Contexto Contexto `json:"contexto"`
 	// Owner is who may approve a ticket (orq2 only).
 	Owner string `json:"owner,omitempty"`
 	// Idioma is the Owner's language, es or en: what /cthulhu writes into a new ticket (orq2 only).
@@ -268,6 +270,7 @@ func Defecto() Config {
 		Alertas:  Alertas{SinProgresoMin: 30},
 		Modelos:  modelosDefecto(),
 		Encargo:  encargoDefecto(),
+		Contexto: contextoDefecto(),
 		Owner:    OwnerDefecto,
 		Idioma:   IdiomaDefecto,
 	}
@@ -604,6 +607,9 @@ func (c Config) validar() error {
 	if err := c.Modelos.validar(); err != nil {
 		return err
 	}
+	if err := c.Contexto.validar(); err != nil {
+		return err
+	}
 	if strings.TrimSpace(c.Owner) == "" {
 		return errors.New("owner vacío: es quien aprueba un ticket")
 	}
@@ -743,6 +749,7 @@ func (c Config) Lineas() []Linea {
 		delete(m, "owner") // orq2 only: config ver under orq stays as in 1.0.0
 		delete(m, "idioma")
 		delete(m, "encargo")
+		delete(m, "contexto")
 	}
 	var out []Linea
 	var andar func(m map[string]any, prefijo string)

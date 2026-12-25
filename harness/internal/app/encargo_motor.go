@@ -20,6 +20,7 @@ import (
 	"orq/internal/gitx"
 	"orq/internal/identidad"
 	"orq/internal/linearx"
+	"orq/internal/sysinfo"
 )
 
 // Ejecutar es el motor. Lo llama la unidad de systemd que lanzan Aprobar y Continuar.
@@ -153,23 +154,40 @@ type ordenEncargo struct {
 	corrio  bool
 	rol     string
 	salida  []byte
+	vigilar func(agente sysinfo.ProcesoID, fin <-chan struct{}, cortar func()) // solo el orquestador
+	renovar atomic.Bool                                                        // se cierra por contexto, no por un fallo
 }
 
 // arrancar cuenta el plazo de la etapa desde que el agente corre, sin el tiempo de espera.
-func (o *ordenEncargo) arrancar(signals chan<- os.Signal) func() {
+func (o *ordenEncargo) arrancar(agente sysinfo.ProcesoID, signals chan<- os.Signal) func() {
 	o.corrio = true
 	if o.rol != rolOrquestador && o.estado.Resultado == esperandoTurno {
 		// Si no se pudo guardar, vigente lo detecta al cerrar la etapa.
 		_ = o.estado.anotar(diario.Evento{Paso: "turno"})
 	}
-	t := time.AfterFunc(o.plazo, func() {
-		o.agotado.Store(true)
+	cortar := func() {
 		select {
 		case signals <- syscall.SIGTERM:
 		default:
 		}
+	}
+	t := time.AfterFunc(o.plazo, func() {
+		o.agotado.Store(true)
+		cortar()
 	})
-	return func() { t.Stop() }
+	if o.vigilar == nil {
+		return func() { t.Stop() }
+	}
+	fin, listo := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(listo)
+		o.vigilar(agente, fin, cortar)
+	}()
+	return func() {
+		t.Stop()
+		close(fin)
+		<-listo // suelta el candado antes de que abra otra sesión
+	}
 }
 
 // El agente se sabe worker. La comprobación aprobada corre como en la terminal del proyecto.
