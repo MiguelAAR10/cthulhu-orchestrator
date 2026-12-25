@@ -8,23 +8,24 @@ var comandos = map[string][]string{
 	"pausar": nil, "reanudar": nil, "version": nil, "--skill": nil,
 	"update":     nil,                   // orq2 only; under orq it stays an unknown command
 	"pendientes": nil, "despachar": nil, // orq2 only; under orq they stay unknown commands
-	"producto": nil,
-	"workflow": {"route", "business", "start", "brain", "studio", "next", "drive"},
-	"modelos":  nil,
-	"encargo":  {"proponer", "aprobar", "ver", "esperar", "continuar"},           // orq2 only
-	"mision":   {"lanzar", "comprobar", "ver", "esperar", "retomar", "cancelar"}, // orq2 only
-	"hook":     {"prompt", "instalar"},                                           // orq2 only
-	"brain":    {"crear", "anotar", "ver", "buscar", "adoptar", "retirar"},       // orq2 only
-	"studio":   nil,                                                              // orq2 only
-	"medir":    nil,                                                              // orq2 only
-	"limpiar":  {"aplicar"},                                                      // orq2 only
-	"retomar":  nil,                                                              // orq2 only
-	"ticket":   {"check", "canvas"},
-	"historia": {"abrir", "pausar", "reanudar"},
-	"config":   {"ver"},
-	"skills":   {"fijar", "verificar"},
-	"msg":      {"send", "reconciliar", "leer"},
-	"mem":      {"add", "ver", "compactar"},
+	"producto":     nil,
+	"workflow":     {"route", "business", "start", "brain", "studio", "next", "drive"},
+	"modelos":      nil,
+	"encargo":      {"proponer", "aprobar", "ver", "esperar", "continuar"},           // orq2 only
+	"mision":       {"lanzar", "comprobar", "ver", "esperar", "retomar", "cancelar"}, // orq2 only
+	"hook":         {"prompt", "instalar"},                                           // orq2 only
+	"brain":        {"crear", "anotar", "ver", "buscar", "adoptar", "retirar"},       // orq2 only
+	"studio":       nil,                                                              // orq2 only
+	"arquitectura": nil,                                                              // orq2 only
+	"medir":        nil,                                                              // orq2 only
+	"limpiar":      {"aplicar"},                                                      // orq2 only
+	"retomar":      nil,                                                              // orq2 only
+	"ticket":       {"check", "canvas"},
+	"historia":     {"abrir", "pausar", "reanudar"},
+	"config":       {"ver"},
+	"skills":       {"fijar", "verificar"},
+	"msg":          {"send", "reconciliar", "leer"},
+	"mem":          {"add", "ver", "compactar"},
 	"slice": {"abrir", "tomar", "alcance", "verificar", "ruta", "rehuella", "reabrir", "reintentar", "cerrar",
 		"lanzar", "examen", "podar", "juntar", "contrato", "decidir", "tarjeta", "aprobar", "recibo", "estado"},
 	"sesion":   {"ver", "abrir", "cerrar", "reenviar"},
