@@ -395,14 +395,26 @@ func (s Encargos) puedeEmpezar(e EstadoEncargo) error {
 			return falta("ahora está en «" + previa.Resultado + "»")
 		}
 		ctx := context.Background()
-		if ok, err := integradoEn(ctx, s.root, previa.Commit, p.Base); err != nil {
+		// Integrada es que su commit llegó y que su cambio sigue: un revert lo quita.
+		vivo := func(destino string) (historia, sigue bool, err error) {
+			if historia, err = integradoEn(ctx, s.root, previa.Commit, destino); err != nil || !historia {
+				return historia, false, err
+			}
+			sigue, err = sigueEn(ctx, s.root, previa.Propuesta.Base, previa.Commit, destino)
+			return historia, sigue, err
+		}
+		if _, ok, err := vivo(p.Base); err != nil {
 			return falta("no se pudo comprobar en Git, " + err.Error())
 		} else if ok {
 			continue
 		}
-		if ok, err := integradoEn(ctx, s.root, previa.Commit, "HEAD"); err != nil {
+		historia, ok, err := vivo("HEAD")
+		switch {
+		case err != nil:
 			return falta("no se pudo comprobar en Git, " + err.Error())
-		} else if !ok {
+		case historia && !ok:
+			return falta("se integró, pero su cambio ya no está en la rama actual (¿se revirtió?). Vuelve a integrarla o propón esta sin depender de ella")
+		case !ok:
 			return falta("está entregada en la rama " + previa.Rama + ", pero su trabajo no está en la rama actual")
 		}
 		renovar = true
