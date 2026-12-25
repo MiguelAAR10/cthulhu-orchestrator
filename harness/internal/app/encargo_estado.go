@@ -363,7 +363,11 @@ func (e *EstadoEncargo) anotar(v diario.Evento) error {
 		}
 		v.Datos["informe"] = e.HuellaInforme
 	}
-	return diario.Anotar(diario.Ruta(e.dir), v)
+	if err := diario.Anotar(diario.Ruta(e.dir), v); err != nil {
+		return err
+	}
+	marcarCola(filepath.Dir(filepath.Dir(e.dir)))
+	return nil
 }
 
 // candado da el turno de ejecutor único. Quien ejecuta insiste un momento,
