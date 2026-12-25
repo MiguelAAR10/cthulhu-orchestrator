@@ -149,7 +149,51 @@ summary{cursor:pointer;font-weight:600;font-size:.94rem;padding:.55rem 0;min-hei
 .mapa h3{margin-top:1.5rem;font:700 1rem/1.3 var(--mono)}
 .pie{margin-top:3.5rem;padding-top:1rem;border-top:3px solid var(--pen);font-size:.94rem;color:var(--soft)}
 
+/* proyectos y filtros */
+.proyectos{display:flex;flex-wrap:wrap;gap:.5rem;padding-top:1.1rem}
+.titular+.proyectos{padding:0 0 1.6rem}
+.proyectos a{display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .9rem;border:2px solid var(--pen);font-weight:600;font-size:.94rem;text-decoration:none}
+.proyectos a:hover{text-decoration:underline}
+.proyectos a[aria-current]{background:var(--pen);color:var(--paper)}
+.tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:1rem;margin-bottom:2rem}
+.tarjetas li{border:2px solid var(--pen);padding:1rem 1.2rem;display:grid;gap:.4rem;align-content:start}
+.tuyo{color:var(--alert)}
+
+/* agentes */
+.equipo-m{border:2px solid var(--pen);padding:clamp(1rem,3vw,1.5rem);margin-top:1.2rem}
+.equipo-m>h2{margin:.2rem 0}
+.cadena{display:flex;gap:2.4rem;margin:1.1rem 0 .4rem}
+.cadena .agente{position:relative;flex:1 1 0;min-width:0}
+.cadena .agente+.agente::before{content:"→";position:absolute;left:-1.9rem;top:3rem;font:700 1.4rem/1 var(--mono)}
+.persona{align-self:end;display:grid;place-items:center;width:90px;height:84px;border:3px solid var(--pen);font:700 1.6rem/1 var(--display)}
+.cadena .espera .persona{border-color:var(--alert);color:var(--alert)}
+.entregas li{display:grid;grid-template-columns:9rem 14rem minmax(0,1fr);gap:.1rem 1rem;padding:.5rem 0;border-top:1px solid var(--tint);font-size:.94rem}
+.entregas .causa{font-weight:400}
+.cabeza h2{font:600 1.08rem/1.35 var(--body)}
+
+/* arquitectura */
+.plano{overflow-x:auto;border:2px solid var(--pen);padding:.6rem}
+.plano svg{display:block;max-width:none}
+.plano line{stroke:var(--soft);stroke-width:1;opacity:.45}
+.plano line.viva{stroke:var(--new);stroke-width:2.5;opacity:1}
+.plano marker path{fill:var(--soft)}
+.plano text{font:600 14px var(--body);fill:var(--pen)}
+.plano .menor{font-weight:400;font-size:12.5px;fill:var(--soft)}
+.plano .capa{font:700 13px var(--mono);fill:var(--soft)}
+.plano rect{fill:var(--paper);stroke:var(--pen);stroke-width:2}
+.plano a:hover rect,.plano a:focus-visible rect{fill:var(--tint);stroke-width:3}
+.plano .elegida rect{fill:var(--pen)}
+.plano .elegida text{fill:var(--paper)}
+.plano .cerca rect{stroke:var(--new);stroke-width:3}
+
 @media(max-width:52rem){.detalle{display:block}}
+@media(max-width:52rem){
+ .cadena{display:grid;gap:1.9rem}
+ .cadena .agente{grid-template:auto/7rem minmax(0,1fr);align-items:center;max-width:none}
+ .cadena .agente+.agente::before{content:"↓";left:2.2rem;top:-1.6rem}
+ .cadena .mascota,.persona{align-self:center}
+ .entregas li{grid-template-columns:minmax(0,1fr)}
+}
 @media(max-width:40rem){
  .marca{flex-basis:100%;padding-top:.4rem}
  .agente{grid-template-rows:minmax(5.3rem,auto) auto}

@@ -6,47 +6,56 @@
 <body data-cada="{{.Cada}}">
 <a class="salto" href="#contenido">Ir al contenido</a>
 <nav class="barra" aria-label="Studio"><span class="marca">Cthulhu Studio</span>
-<a href="/"{{if eq .Vista "misiones"}} aria-current="page"{{end}}>Misiones</a><a href="/conocimiento"{{if eq .Vista "conocimiento"}} aria-current="page"{{end}}>Conocimiento</a>
+<a href="{{.Ir "/"}}"{{if eq .Vista "misiones"}} aria-current="page"{{end}}>Inicio</a><a href="{{.Ir "/agentes"}}"{{if eq .Vista "agentes"}} aria-current="page"{{end}}>Agentes</a><a href="{{.Ir "/historia"}}"{{if eq .Vista "historia"}} aria-current="page"{{end}}>Historia</a><a href="{{.Ir "/conocimiento"}}"{{if eq .Vista "conocimiento"}} aria-current="page"{{end}}>Producto</a><a href="{{.Ir "/arquitectura"}}"{{if eq .Vista "arquitectura"}} aria-current="page"{{end}}>Arquitectura</a><a href="{{.Ir "/skills"}}"{{if eq .Vista "skills"}} aria-current="page"{{end}}>Skills</a>
 <span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span></nav>
 <p id="corte" role="alert" hidden></p><p id="dicho" class="vh" role="status"></p>
 <main id="contenido" tabindex="-1">
+{{if .Varios}}<nav class="proyectos" id="proyectos" aria-label="Proyectos"><a href="{{.Aca ""}}"{{if not .Sel.ID}} aria-current="true"{{end}}>Todos</a>{{range .Proyectos}}<a href="{{$.Aca .ID}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}}</a>{{end}}</nav>{{end}}
+{{if .FalloLista}}<p class="causa" id="f-lista">No se pudo leer el registro de proyectos: {{.FalloLista}}</p>{{end}}
+{{if not .Sel.ID}}{{range .Proyectos}}{{if .Fallo}}<p class="causa" id="f-{{.ID}}">No se pudo leer {{.Nombre}}: {{.Fallo}}</p>{{end}}{{end}}{{end}}
 {{if .Error}}<div class="titular"><h1>No se pudo leer</h1><p class="causa">{{.Error}}</p></div>
 {{else if eq .Vista "misiones"}}{{template "general" .}}
 {{else if eq .Vista "mision"}}{{template "mision" .M}}
+{{else if eq .Vista "agentes"}}{{template "agentes" .}}
+{{else if eq .Vista "historia"}}{{template "historia" .}}
+{{else if eq .Vista "skills"}}{{template "skills" .}}
+{{else if not .Sel.ID}}{{template "elige" .}}
+{{else if eq .Vista "arquitectura"}}{{template "arquitectura" .}}
 {{else}}{{template "conocimiento" .Saber}}{{end}}
 </main></body></html>
 
 {{define "general"}}
 <div class="titular" id="titular"><h1>{{.Titular}}</h1>
 {{if .Cuenta}}<p class="cuenta">{{range .Cuenta}}<span>{{.}}</span>{{end}}</p>{{end}}</div>
+{{if and .Varios (not .Sel.ID)}}<ul class="tarjetas" id="l-proy">{{range .Proyectos}}<li id="p-{{.ID}}"><h2><a href="{{ruta "/" .ID}}">{{.Nombre}}</a></h2>{{if .Proposito}}<p>{{.Proposito}}</p>{{else if not .Registrado}}<p class="suave">Es la carpeta donde abriste Studio. No está dada de alta.</p>{{end}}<p class="datos"><span>{{if .Fallo}}No se pudo leer{{else}}{{if .Esperan}}<strong class="tuyo">{{.Esperan}} por decidir</strong>{{else}}Nada por decidir{{end}}</span><span>{{.Vivas}} en marcha{{end}}</span></p></li>{{end}}</ul>{{end}}
 {{if .Vacio}}<div class="vacio" id="vacio">{{template "pulpo" (pulpo "think" "l" true)}}<div>
 <p>Una misión empieza cuando le cuentas a Atena qué necesitas. Te propondrá una tarjeta, y aparecerá aquí para que decidas.</p>
 {{template "orden" (orden "Chat" "/cthulhu" "Escríbelo en Claude Code, en la carpeta del proyecto")}}</div></div>{{end}}
 {{if .Esperan}}<section class="toca" id="toca" aria-labelledby="t-toca"><h2 id="t-toca">Te toca</h2><ul id="l-toca">
 {{range .Esperan}}<li id="m-{{.ID}}"><div class="pide">
 <span class="etiqueta {{tono .}}">{{palabra .}}</span>
-<h3><a href="/mision/{{.ID}}">{{.Titulo}}</a></h3>
+<h3><a href="{{ruta (print "/mision/" .ID) .DeProyecto}}">{{.Titulo}}</a></h3>
 {{if and .ParaQue (not .Detenida)}}<p>{{.ParaQue}}</p>{{end}}
 {{if .Causa}}<p class="causa">{{.Causa}}</p>{{end}}
 {{template "via" .Pasos}}
 {{if .Ordenes}}<div class="ordenes">{{template "orden" (index .Ordenes 0)}}</div>{{end}}
-<p class="datos suave">{{template "tiempos" .}}<a href="/mision/{{.ID}}">Ver el detalle<span class="vh"> de {{.Titulo}}</span></a></p>
+<p class="datos suave">{{template "tiempos" .}}<a href="{{ruta (print "/mision/" .ID) .DeProyecto}}">Ver el detalle<span class="vh"> de {{.Titulo}}</span></a></p>
 </div></li>{{end}}</ul></section>{{end}}
 {{if .Vivas}}<section id="marcha" aria-labelledby="t-marcha"><h2 id="t-marcha">En marcha</h2><ul class="vivas" id="l-marcha">
 {{range .Vivas}}<li id="m-{{.ID}}">
 <span class="etiqueta {{tono .}}">{{palabra .}}</span>
-<h3><a href="/mision/{{.ID}}">{{.Titulo}}</a></h3>
+<h3><a href="{{ruta (print "/mision/" .ID) .DeProyecto}}">{{.Titulo}}</a></h3>
 {{if .Causa}}<p>{{if .PorTurno}}Espera porque: {{.Causa}}{{else}}Lo último: {{.Causa}}{{end}}</p>{{end}}
 {{template "via" .Pasos}}
 {{template "equipo" .Agentes}}
 <p class="datos suave"><span>Prioridad: {{.Prioridad}}</span>{{if .PorTurno}}<span>Puesto en la cola: {{.Puesto}}</span>{{end}}{{template "tiempos" .}}</p>
 </li>{{end}}</ul></section>{{end}}
 {{if .Cerradas}}<section id="terminadas" aria-labelledby="t-fin"><h2 id="t-fin">Terminadas</h2><ul class="fin" id="l-fin">
-{{range .Cerradas}}<li id="m-{{.ID}}"><a href="/mision/{{.ID}}">{{.Titulo}}</a><span class="etiqueta {{tono .}}">{{palabra .}}</span><span class="suave">{{cuando .Ultimo}}</span></li>{{end}}</ul>
+{{range .Cerradas}}<li id="m-{{.ID}}"><a href="{{ruta (print "/mision/" .ID) .DeProyecto}}">{{.Titulo}}</a><span class="etiqueta {{tono .}}">{{palabra .}}</span><span class="suave">{{cuando .Ultimo}}{{if $.Varios}} · {{.Proyecto}}{{end}}</span></li>{{end}}</ul>
 {{if .Omitidas}}<p class="suave">Hay {{.Omitidas}} más antiguas. Lista completa: <code>cthulhu encargo ver</code></p>{{end}}</section>{{end}}
 {{end}}
 
-{{define "tiempos"}}{{if not .Creada.IsZero}}<span>Propuesta {{cuando .Creada}}</span>{{end}}{{end}}
+{{define "tiempos"}}{{if .Proyecto}}<span>Proyecto: {{.Proyecto}}</span>{{end}}{{if not .Creada.IsZero}}<span>Propuesta {{cuando .Creada}}</span>{{end}}{{end}}
 
 {{define "via"}}{{if .}}<ol class="via" aria-label="Etapas">{{range .}}<li class="{{.Estado}}">{{.Nombre}}{{if gt .Veces 1}} ×{{.Veces}}{{end}}<span class="vh">: {{estado .Estado}}</span></li>{{end}}</ol>{{end}}{{end}}
 
@@ -57,7 +66,7 @@
 {{define "orden"}}<div class="orden"><p>{{.Para}}. <span class="suave">{{if eq .Donde "Chat"}}En el chat:{{else}}En tu terminal:{{end}}</span></p><code>{{.Texto}}</code><button type="button" data-copia="{{.Texto}}" aria-label="Copiar: {{.Texto}}">Copiar</button></div>{{end}}
 
 {{define "mision"}}
-<div class="titular" id="titular"><a class="volver" href="/">← Todas las misiones</a>
+<div class="titular" id="titular"><a class="volver" href="{{ruta "/" .DeProyecto}}">← Todas las misiones</a>
 <h1>{{.Titulo}}</h1>{{if .ParaQue}}<p>{{.ParaQue}}</p>{{end}}</div>
 <section class="ahora{{if .Detenida}} fallo{{end}}" id="ahora" aria-labelledby="t-ahora"><h2 id="t-ahora">{{palabra .}}</h2>
 {{if .Causa}}<div><p{{if .Detenida}} class="causa"{{end}}>{{if .PorTurno}}Espera porque: {{end}}{{.Causa}}</p>{{if .Tecnico}}<details id="d-tecnico"><summary>Lo que quedó registrado</summary><pre>{{.Tecnico}}</pre></details>{{end}}</div>{{end}}
@@ -103,6 +112,51 @@
 {{else if .Mapa}}{{if .Pendientes}}<p class="causa">Cambiaron las fuentes de {{.Pendientes}} {{if eq .Pendientes 1}}afirmación{{else}}afirmaciones{{end}}. Pide a Atena que las vuelva a leer.</p>{{end}}
 {{range .Mapa}}<h3>{{.Title}}</h3><ul class="notas">{{range .Claims}}<li id="c-{{.ID}}"><p>{{.Text}}</p><details id="dc-{{.ID}}"><summary>{{afirmacion .State}} · de dónde sale</summary><ul class="lista">{{range .Sources}}<li><code>{{.Path}}{{if ne .Kind "history"}}:{{.Line}}{{end}}</code></li>{{end}}</ul></details></li>{{end}}</ul>{{end}}
 {{else}}<p>Todavía no hay un mapa guardado. Con él verás quién participa, qué flujo sigue y qué reglas no se rompen.</p><div class="ordenes">{{template "orden" (orden "Chat" "/cthulhu explícame este producto y guarda su mapa" "Pídeselo a Atena")}}</div>{{end}}
-<p class="pie">Las citas dicen de dónde sale cada afirmación, no que funcione. <a href="/producto">Ficha técnica de la revisión actual</a></p></section>{{end}}
+<p class="pie">Las citas dicen de dónde sale cada afirmación, no que funcione. <a href="{{or .Sitio "/producto"}}">Ficha técnica de la revisión actual</a></p></section>{{end}}
 
 {{define "nota"}}<p>{{.Texto}}</p><p class="suave">Fuente: {{.Fuente}} · {{.Porque}}</p>{{end}}
+
+
+{{define "elige"}}<div class="titular" id="titular"><h1>{{.Titulo}}</h1><p>Se ve de uno en uno, para no mezclar. Elige el proyecto.</p></div>
+<ul class="tarjetas" id="l-elige">{{range .Proyectos}}<li id="e-{{.ID}}"><h2><a href="{{$.Aca .ID}}">{{.Nombre}}</a></h2>{{if .Proposito}}<p>{{.Proposito}}</p>{{end}}</li>{{end}}</ul>{{end}}
+
+{{define "agentes"}}<div class="titular" id="titular"><h1>Quién trabaja con quién</h1><p>Tú decides, Atena propone, el orquestador reparte, el constructor cambia el código y el revisor lo examina.</p></div>
+{{range .Equipos}}<section class="equipo-m" id="q-{{.Mision.ID}}"><span class="etiqueta {{tono .Mision}}">{{palabra .Mision}}</span>
+<h2><a href="{{ruta (print "/mision/" .Mision.ID) .Mision.DeProyecto}}">{{.Mision.Titulo}}</a></h2><p class="suave">Proyecto: {{.Mision.Proyecto}}</p>
+<ol class="cadena" aria-label="De quién a quién">{{range .Cadena}}<li class="agente {{.Estado}}">{{if .Persona}}<span class="persona" aria-hidden="true">Tú</span>{{else}}{{template "pulpo" (retrato .AgenteStudio)}}{{end}}<div><strong>{{.Rol}}</strong><span class="hace">{{.Haciendo}}</span>{{if and (eq .Estado "trabaja") (not .Desde.IsZero)}} <span class="suave">desde {{cuando .Desde}}</span>{{end}}{{if not .Persona}}<br><span class="suave">{{if eq .Modelo "desconocido"}}modelo desconocido{{else}}{{.Modelo}}{{end}}</span>{{end}}</div></li>{{end}}</ol>
+{{if .Entregas}}<details id="qd-{{.Mision.ID}}"{{if .Mision.Viva}} open{{end}}><summary>Lo que se han pasado ({{len .Entregas}}{{if .Antes}} últimas{{end}})</summary><ol class="entregas">{{range .Entregas}}<li><span class="suave">{{cuando .Cuando}}</span><strong>{{.De}} → {{.A}}</strong><span class="{{if eq .Tono "fallo" "interrumpida"}}causa{{end}}">{{.Texto}}</span></li>{{end}}</ol>{{if .Antes}}<p class="suave">Hay {{.Antes}} anteriores en el detalle de la misión.</p>{{end}}</details>{{end}}</section>
+{{else}}<div class="vacio" id="vacio">{{template "pulpo" (pulpo "think" "l" true)}}<div><p>Aún no hay agentes: aparecen con la primera misión.</p>{{template "orden" (orden "Chat" "/cthulhu" "Escríbelo en Claude Code, en la carpeta del proyecto")}}</div></div>{{end}}
+<section id="sesiones"><h2>Sesiones abiertas en Herdr</h2>
+{{if .Sesiones}}<ul class="fin">{{range .Sesiones}}<li><strong>{{.Nombre}}</strong><span class="etiqueta {{.Tono}}">{{.Estado}}</span><span class="suave">{{.Proyecto}} · {{.Carpeta}}</span></li>{{end}}</ul><p class="suave">Solo su nombre, estado y carpeta. Studio no lee lo que escriben.</p>
+{{else}}<p class="suave">{{or .SinHerdr "Ninguna en los proyectos que se muestran."}}</p>{{end}}</section>{{end}}
+
+{{define "historia"}}<div class="titular" id="titular"><h1>Qué ha pasado</h1><p>Misiones y decisiones, de lo más nuevo a lo más antiguo.</p></div>
+<nav class="proyectos" id="filtros" aria-label="Filtro">{{range .Filtros}}<a href="{{.Enlace}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}} ({{.Cuantos}})</a>{{end}}</nav>
+{{if .Sucesos}}<ol class="linea" id="l-suc">{{range .Sucesos}}<li class="{{.Tono}}"><div class="cabeza"><h2>{{.Titulo}}</h2><span class="suave">{{cuando .Cuando}}</span></div><p><a href="{{ruta (print "/mision/" .Mision.ID) .Mision.DeProyecto}}">{{.Mision.Titulo}}</a>{{if $.Varios}} <span class="suave">· {{.Mision.Proyecto}}</span>{{end}}</p>{{if .Texto}}<p>{{.Texto}}</p>{{end}}</li>{{end}}</ol>
+{{if .Mas}}<p class="suave">Hay {{.Mas}} anteriores que no se muestran.</p>{{end}}{{else}}<p class="suave">Nada con este filtro todavía.</p>{{end}}
+{{if .Omitidas}}<p class="suave">No entran {{.Omitidas}} misiones antiguas ya cerradas.</p>{{end}}{{end}}
+
+{{define "arquitectura"}}<div class="titular" id="titular"><h1>Cómo está hecho</h1><p>Los componentes de {{.Nombre}} y quién usa a quién. Abre uno para ver sus funciones.</p></div>
+{{with .Plano}}{{if .Fallo}}<p class="causa">No se pudo leer: {{.Fallo}}.</p>
+{{else if not .Componentes}}<p>No se encontraron componentes en este proyecto.</p>
+{{else}}{{with .Una}}<section class="ahora" id="una"><h2>{{.Nombre}}</h2>{{if .Proposito}}<p>{{.Proposito}}</p>{{end}}<p class="datos suave"><span><code>{{.Ruta}}</code></span><span>{{.Archivos}} archivos</span><span>{{.Lineas}} líneas</span></p>
+{{with $.Plano.Usa}}<p><strong>Usa:</strong> {{range $i,$x:=.}}{{if $i}}, {{end}}<a href="{{$.Abrir $x.ID}}">{{$x.Nombre}}</a>{{end}}</p>{{end}}
+{{with $.Plano.LaUsan}}<p><strong>Lo usan:</strong> {{range $i,$x:=.}}{{if $i}}, {{end}}<a href="{{$.Abrir $x.ID}}">{{$x.Nombre}}</a>{{end}}</p>{{end}}
+<h3>Funciones principales</h3>{{if .Funciones}}<ul class="notas">{{range .Funciones}}<li><p><strong>{{.Nombre}}</strong> <code>{{.Ruta}}:{{.Linea}}</code></p>{{if .Doc}}<p class="suave">{{.Doc}}</p>{{end}}</li>{{end}}</ul>{{else}}<p class="suave">Ninguna registrada.</p>{{end}}
+<p><a href="{{$.Abrir ""}}">Cerrar</a></p></section>{{end}}
+<section id="plano"><h2>Mapa</h2><div class="plano" tabindex="0" role="region" aria-label="Mapa de componentes, se desplaza de lado"><svg viewBox="0 0 {{.Ancho}} {{.Alto}}" width="{{.Ancho}}" height="{{.Alto}}" role="group" aria-label="Componentes y relaciones">
+<defs><marker id="punta" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z"/></marker></defs>
+{{range .Lineas}}<line class="{{if .Viva}}viva{{end}}" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}" marker-end="url(#punta)"/>{{end}}
+{{range .Capas}}<text class="capa" x="4" y="{{.Y}}">{{.Nombre}}</text>{{range .Cajas}}<a href="{{$.Abrir .ID}}" aria-label="{{.Nombre}}, {{.Archivos}} archivos"><g class="caja{{if .Elegida}} elegida{{else if .Cerca}} cerca{{end}}"><title>{{.Nombre}}</title><rect x="{{.X}}" y="{{.Y}}" width="176" height="54"/><text x="{{.X}}" y="{{.Y}}" dx="10" dy="23">{{.Corto}}</text><text class="menor" x="{{.X}}" y="{{.Y}}" dx="10" dy="42">{{.Archivos}} archivos</text></g></a>{{end}}{{end}}</svg></div>
+<p class="suave">{{if .Una}}Resaltado: lo que toca a este componente.{{else}}Una flecha va de quien usa a lo que usa.{{end}} Leído a las {{.Leido}}{{if .Revision}}, revisión <code>{{.Revision}}</code>{{end}}.</p></section>
+{{if .Omitido}}<section id="omitido"><details id="d-omitido"><summary>Lo que no se leyó ({{len .Omitido}})</summary><ul class="lista">{{range .Omitido}}<li>{{.}}</li>{{end}}</ul></details></section>{{end}}{{end}}{{end}}{{end}}
+
+{{define "skills"}}<div class="titular" id="titular"><h1>Lo que saben hacer</h1><p>Una skill es una guía que siguen los agentes. Nunca les da permisos.</p></div>
+{{range .Skills}}<section id="s-{{.ID}}"><h2>{{.Proyecto}}</h2>
+{{if .Fallo}}<p class="causa">No se pudieron leer: {{.Fallo}}.</p>{{else if not (or .Activas .Propuestas .Problemas .Fuera)}}<p class="suave">Ninguna todavía.</p>{{end}}
+{{with .Problemas}}<h3 class="causa">Con problemas ({{len .}})</h3>{{template "listaskills" .}}{{end}}
+{{with .Propuestas}}<h3>Propuestas, esperan que las adoptes ({{len .}})</h3>{{template "listaskills" .}}<div class="ordenes">{{template "orden" (orden "Terminal" "cthulhu skills lista" "Ahí están sus huellas para adoptarlas, en la carpeta del proyecto")}}</div>{{end}}
+{{with .Activas}}<h3>Activas ({{len .}})</h3>{{template "listaskills" .}}{{end}}
+{{with .Fuera}}<h3>Retiradas ({{len .}})</h3>{{template "listaskills" .}}{{end}}</section>{{end}}{{end}}
+
+{{define "listaskills"}}<ul class="notas">{{range .}}<li><p><strong>{{.Nombre}}</strong>{{if .Version}} <span class="suave">versión {{.Version}}</span>{{end}}</p>{{if .Descripcion}}<p>{{.Descripcion}}</p>{{end}}{{if .Motivo}}<p class="causa">{{.Motivo}}</p>{{end}}<p class="datos suave"><span>Origen: {{or .Origen "desconocido"}}</span><span>Usos: {{if .Usos}}{{.Usos}}{{else}}desconocido{{end}}</span><span>Comprobada: {{if .Comprobada}}{{cuando .Comprobada}}{{else}}desconocido{{end}}</span></p></li>{{end}}</ul>{{end}}
