@@ -1,12 +1,14 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
+	"orq/internal/diario"
 	"orq/internal/proyectos"
 )
 
@@ -69,6 +71,24 @@ func TestUnionRenovarDuranteLaPregunta(t *testing.T) {
 	}
 	if v, err := s.leer(nueva.ID); err != nil || v.Resultado != "propuesto" || v.Aprobacion != nil {
 		t.Fatalf("la nueva heredó un sí: %v %+v", err, v)
+	}
+	trazaEncargo(t, "")
+}
+
+// La renovación se corta con la nueva ya guardada y la vieja sin cancelar: sigue sin valer el sí.
+func TestUnionRenovarCortadaDuranteLaPregunta(t *testing.T) {
+	s, e := encargoPrueba(t, "")
+	ruta := diario.Ruta(s.dir(e.ID))
+	antes, err := os.ReadFile(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Aprobar(e.ID, func(EstadoEncargo) error {
+		_, err := s.Renovar(e.ID, "")
+		return errors.Join(err, os.WriteFile(ruta, antes, 0600))
+	})
+	if err == nil || !strings.Contains(err.Error(), "la sustituye") {
+		t.Fatalf("aprobó la vieja con la nueva ya propuesta: %v", err)
 	}
 	trazaEncargo(t, "")
 }
@@ -173,8 +193,8 @@ func TestUnionMisionDeOtroProyecto(t *testing.T) {
 	if err = os.CopyFS(otro.dir(e.ID), os.DirFS(s.dir(e.ID))); err != nil {
 		t.Fatal(err)
 	}
-	if err = otro.Ejecutar(e.ID); err == nil {
-		t.Fatal("ejecutó en un proyecto la misión de otro")
+	if err = otro.Ejecutar(e.ID); err == nil || !strings.Contains(err.Error(), "no pertenece a este proyecto") {
+		t.Fatalf("no rechazó la misión de otro proyecto: %v", err)
 	}
 	if v, err := s.leer(e.ID); err != nil || v.definitivo {
 		t.Fatalf("la copia ajena tocó la original: %v %+v", err, v)
