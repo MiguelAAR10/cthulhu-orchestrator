@@ -334,6 +334,31 @@ func (e EstadoEncargo) respaldos() []Respaldo {
 	return out
 }
 
+// sinRespaldo son las reglas y criterios de lo entregado que nada demuestra. Vacío si no se entregó.
+func (e EstadoEncargo) sinRespaldo() []string {
+	var out []string
+	if e.Resultado == "entregado" {
+		for _, r := range e.respaldos() {
+			if len(r.Pruebas) == 0 {
+				out = append(out, r.Clase+": "+r.Texto)
+			}
+		}
+	}
+	return out
+}
+
+func entregadoSin(n int) string { return fmt.Sprintf("Entregado, %d sin comprobar", n) }
+
+// AvisoSinComprobar dice cuánto se entregó sin evidencia y qué es. Vacío si no falta nada. No
+// impide entregar: eso lo decide el responsable.
+func (e EstadoEncargo) AvisoSinComprobar() string {
+	falta := e.sinRespaldo()
+	if len(falta) == 0 {
+		return ""
+	}
+	return entregadoSin(len(falta)) + ": " + strings.Join(falta, " · ")
+}
+
 // evidencia une cada criterio con lo que lo respalda.
 func (e EstadoEncargo) evidencia() string {
 	var b strings.Builder

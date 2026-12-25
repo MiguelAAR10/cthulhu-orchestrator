@@ -92,3 +92,43 @@ func TestArregloQueSaltaSuPruebaNoSeEntrega(t *testing.T) {
 		t.Fatalf("%v %q %q", err, fin.Resultado, fin.Motivo)
 	}
 }
+
+// Entregar con una regla que nadie comprobó se permite, pero se dice donde mira el responsable.
+func TestEntregadoDiceCuantoQuedaSinComprobar(t *testing.T) {
+	const dicho = "Entregado, 1 sin comprobar" // la regla; el «termina cuando» lo respalda su comando
+	s, id := misionPrueba(t, "", "arreglo")
+	e, _ := s.leer(id)
+	aprobarPrueba(t, s, e)
+	if e, _ = s.leer(id); e.SinComprobar != 0 || e.AvisoSinComprobar() != "" {
+		t.Fatalf("lo dice antes de entregar: %d", e.SinComprobar)
+	}
+	if err := s.Ejecutar(id); err != nil {
+		t.Fatal(err)
+	}
+	e, err := s.Ver(id)
+	if err != nil || e.Resultado != "entregado" || e.SinComprobar != 1 || !strings.Contains(e.AvisoSinComprobar(), dicho) {
+		t.Fatalf("encargo ver: %v %q %q", err, e.Resultado, e.AvisoSinComprobar())
+	}
+	r, err := s.Relevo(id)
+	if err != nil || r.SinComprobar != 1 || !strings.Contains(r.Siguiente.Que, "1 sin comprobar") {
+		t.Fatalf("mision ver: %v %+v", err, r)
+	}
+	v := studioDe(t, s, id)
+	if v.SinComprobar != 1 || v.Estado != dicho || !v.TuTurno || !strings.Contains(strings.Join(v.Evidencia, "\n"), "dato nunca queda vacío") {
+		t.Fatalf("Studio: %+v", v)
+	}
+	as, err := s.avisos("p")
+	if err != nil || len(as) != 1 || !strings.Contains(as[0].Que, dicho) {
+		t.Fatalf("aviso: %v %+v", err, as)
+	}
+
+	// Con todo respaldado no hay nada que avisar.
+	s, limpio := encargoPrueba(t, "")
+	aprobarPrueba(t, s, limpio)
+	if err := s.Ejecutar(limpio.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v := studioDe(t, s, limpio.ID); v.SinComprobar != 0 || v.Estado != "Terminada" {
+		t.Fatalf("avisa sin motivo: %+v", v)
+	}
+}

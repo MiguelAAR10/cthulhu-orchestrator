@@ -567,6 +567,7 @@ type RelevoMision struct {
 	Commit       string      `json:"commit,omitempty"`
 	Comprobacion string      `json:"comprobacion,omitempty"`
 	Veredicto    string      `json:"veredicto,omitempty"`
+	SinComprobar int         `json:"sin_comprobar,omitempty"`
 	Apartado     []string    `json:"trabajo_apartado,omitempty"`
 	Rama         string      `json:"rama"`
 	Carpeta      string      `json:"carpeta"`
@@ -600,7 +601,7 @@ func (s Encargos) Relevo(id string) (RelevoMision, error) {
 	r = RelevoMision{Mision: e.ID, Revision: e.eventos, Estado: e.Resultado, Etapa: e.Etapa, Motivo: e.Motivo, Aprobacion: e.Aprobacion,
 		Decisiones: append([]Decision{}, e.Decisiones...), Hecho: append([]string{}, e.Duraciones...), Corregir: e.correccion,
 		Commit: e.Commit, Comprobacion: e.Comprobacion, Veredicto: e.Veredicto, Apartado: e.Apartado, Rama: e.Rama, Carpeta: e.Carpeta, Dirigida: s.dirigida(e) || s.huerfano(e),
-		Prioridad: e.Prioridad, Puesto: e.Puesto, SeRetoma: e.SeRetoma}
+		Prioridad: e.Prioridad, Puesto: e.Puesto, SeRetoma: e.SeRetoma, SinComprobar: e.SinComprobar}
 	r.Objetivo.Que, r.Objetivo.ParaQue, r.Objetivo.Instrucciones, r.Objetivo.Fin = p.Titulo, p.ParaQue, p.Instrucciones, p.Fin
 	r.Objetivo.Reglas, r.Objetivo.Toca, r.Objetivo.NoToca, r.Objetivo.Comando = append([]string{}, p.Reglas...), p.Toca, p.NoToca, p.Comando
 	if e.HuellaInforme != "" {
@@ -641,6 +642,8 @@ func (e EstadoEncargo) siguiente() string {
 	switch {
 	case e.Etapa == "aprobar" && !e.definitivo:
 		return "Mostrar la tarjeta y esperar el sí"
+	case e.SinComprobar > 0:
+		return fmt.Sprintf("Revisar la rama %s, con %d sin comprobar, y decidir si se integra", e.Rama, e.SinComprobar)
 	case e.Resultado == "entregado":
 		return "Revisar la rama " + e.Rama + " y decidir si se integra"
 	case e.Resultado == descartado:

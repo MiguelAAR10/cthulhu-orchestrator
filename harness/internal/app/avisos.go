@@ -153,6 +153,9 @@ func (s Encargos) avisos(nombre string) ([]Aviso, error) {
 			a.Tipo = "detenido"
 		}
 		a.Que = queAvisos[a.Tipo]
+		if v.SinComprobar > 0 {
+			a.Que = entregadoSin(v.SinComprobar) + ", falta tu revisión"
+		}
 		if !e.ultimo.IsZero() {
 			a.Desde = &e.ultimo
 		}

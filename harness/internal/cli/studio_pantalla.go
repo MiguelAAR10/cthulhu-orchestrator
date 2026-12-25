@@ -120,6 +120,8 @@ func palabra(m app.MisionStudio) string {
 		return "Se cerró sin terminar"
 	case m.Detenida:
 		return "Se detuvo y te necesita"
+	case m.Terminada && m.TuTurno && m.SinComprobar > 0:
+		return m.Estado + ". Falta que lo aceptes"
 	case m.Terminada && m.TuTurno:
 		return "Terminada, falta que la aceptes"
 	case m.TuTurno:
