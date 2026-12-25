@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"orq/internal/orqdir"
 	"orq/internal/habilidades"
 	"orq/internal/identidad"
+	"orq/internal/orqdir"
 )
 
 const usoHabilidades = `  orq2 skills lista [--json] | comprobar [--json] | ver HUELLA | proponer ARCHIVO.json
