@@ -62,7 +62,7 @@ cthulhu proyecto alta --nombre N --proposito P   # para verlo en Studio junto a 
 
 ## Qué no hace todavía
 
-- No publica ni despliega. Integrar un cambio también necesita tu permiso.
+- No despliega ni integra por su cuenta. Publicar deja un PR en borrador, y también necesita tu sí.
 - Studio solo enseña: las decisiones se toman en el chat o en la terminal.
 - Que un cambio pase la comprobación y la revisión no garantiza que no tenga fallos.
 - Los minutos que salen son estimados, salvo que los corrijas tú.
