@@ -68,7 +68,9 @@ Vale guardar una decisión del responsable que cambiaría otro encargo: una regl
 
 ```json
 {"nota":"nombre-corto","titulo":"…","decision":"…","motivo":"…","fuente":"encargo ID, commit SHA",
- "etiquetas":["…"],"vigente_hasta":"AAAA-MM-DD","obligacion":"solo si es una regla"}
+ "etiquetas":["…"],"vigente_hasta":"AAAA-MM-DD","obligacion":"nombre-corto-de-la-regla"}
 ```
+
+`obligacion` va solo si es una regla. Si él no puso fecha, propón un año y dilo.
 
 Pásala por la entrada estándar: `cthulhu brain anotar < ARCHIVO`. Sin Brain en el proyecto, pregunta antes de `cthulhu brain crear ID`. Dale la orden exacta para adoptarla.
