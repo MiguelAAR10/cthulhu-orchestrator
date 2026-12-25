@@ -171,6 +171,8 @@ Con `cthulhu hook instalar`, en la carpeta donde conversas con Claude Code, un �
 
 `cthulhu arquitectura` lee del último commit los componentes, sus relaciones y sus funciones, sin ejecutar nada del proyecto. `cthulhu skills comprobar` busca problemas en las skills. `cthulhu skills proponer` guarda una aprendida de al menos dos casos; solo cuenta cuando el responsable la adopta en su terminal, y nunca da permisos.
 
+`cthulhu calidad detectar` propone controles (tipos, lint, pruebas, compilación, secretos) leyendo `Makefile`, `package.json`, `go.mod` y `pyproject.toml`, sin ejecutar nada. `cthulhu calidad guardar`, en la terminal del responsable, los declara en `.orq/calidad.json`, fuera de Git. La tarjeta los muestra y el sí los cubre: si cambian, hace falta otra tarjeta. Todos corren sobre el commit exacto en una copia limpia y comparten el plazo `comprobar_s`. Un obligatorio que falla o falta, o un cambio que debilita un control, bloquea la entrega. Las claves en el cambio se buscan siempre, con o sin controles, y nunca se imprimen. El informe une cada criterio con lo que lo respalda, o dice «sin comprobar».
+
 `cthulhu limpiar` lista carpetas, copias y ramas que creó Cthulhu, con su tamaño y el motivo para borrarlas o conservarlas. No borra nada. Solo son candidatas las de misiones terminadas, sin archivos sin guardar (tampoco ignorados), sin procesos y ya integradas. `cthulhu limpiar aplicar HUELLA` borra esa lista exacta desde la terminal del responsable, vuelve a comprobar cada una y anota su commit. Si se corta, repite la misma orden.
 
 ### Ejecución local de un lote autorizado
