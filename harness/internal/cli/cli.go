@@ -49,7 +49,7 @@ func uso() string {
 		u = strings.Replace(u, usoAlias, usoAlias+usoAliasOrq2, 1)
 		u = strings.Replace(u, "  orq contexto ", "  orq2 contexto --route meeting|learning|research|fix|feature  guía por riesgo y Brain opcional\n  orq contexto ", 1)
 		u = strings.Replace(u, "  orq check ", "  orq2 check --business CASOS RESULTADOS [--record SHA REV] [--simulation]   compara acciones y evidencia por proyecto, emite JSON por ID\n  orq check ", 1)
-		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoEncargo+usoCola+usoEntrada+usoMision+usoHook+usoBrain+usoStudio+usoMedir+usoLimpiar+"  orq version\n", 1)
+		return strings.Replace(u, "  orq version\n", usoDespachoOrq2+usoUpdateOrq2+usoBuilderOrq2+usoPanel+productUsage+workflowUsage+usoEncargo+usoCola+usoEntrada+usoMision+usoHook+usoBrain+usoStudio+usoMedir+usoLimpiar+usoArquitectura+"  orq version\n", 1)
 	}
 	return usage
 }
@@ -221,6 +221,12 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 	case "encargo":
 		if identidad.EsOrq2() {
 			return runEncargo(args[1:], stdin, crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
+	case "arquitectura":
+		if identidad.EsOrq2() {
+			return runArquitectura(args[1:], crudo, stderr)
 		}
 		fmt.Fprint(stderr, uso())
 		return 1
