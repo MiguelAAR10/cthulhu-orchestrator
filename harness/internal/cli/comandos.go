@@ -20,6 +20,8 @@ var comandos = map[string][]string{
 	"brain":        {"crear", "anotar", "ver", "buscar", "adoptar", "retirar"},                                                              // orq2 only
 	"studio":       nil,                                                                                                                     // orq2 only
 	"arquitectura": nil,                                                                                                                     // orq2 only
+	"hoy":          nil,                                                                                                                     // orq2 only
+	"diagnostico":  nil,                                                                                                                     // orq2 only
 	"medir":        nil,                                                                                                                     // orq2 only
 	"limpiar":      {"aplicar"},                                                                                                             // orq2 only
 	"retomar":      nil,                                                                                                                     // orq2 only

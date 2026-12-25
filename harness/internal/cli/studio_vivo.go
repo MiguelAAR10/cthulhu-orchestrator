@@ -125,6 +125,11 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 		case r.URL.Path == "/agentes":
 			v.Vista, v.Titulo = "agentes", "Agentes"
 			v.leerAgentes(r.Context())
+		case r.URL.Path == "/hoy":
+			if err := v.pintarHoy(r.Context(), &page, planos); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
 		case r.URL.Path == "/historia":
 			v.Vista, v.Titulo, v.Cada = "historia", "Historia", 10
 			v.leerHistoria(r.URL.Query().Get("ver"))

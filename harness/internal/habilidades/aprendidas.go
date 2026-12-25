@@ -156,6 +156,10 @@ func Proponer(raiz, archivo string) (Version, error) {
 			if _, err := os.Stat(filepath.Join(raiz, ".orq", "encargos", id, "propuesta.json")); err != nil {
 				return nada, fmt.Errorf("el encargo %s no existe en este proyecto", id)
 			}
+		} else if n, ok := strings.CutPrefix(o, "nota:"); ok && NotaExiste != nil {
+			if err := NotaExiste(n); err != nil {
+				return nada, err
+			}
 		}
 	}
 	if malos := revisarTexto(e.Contenido, raiz); len(malos) > 0 {

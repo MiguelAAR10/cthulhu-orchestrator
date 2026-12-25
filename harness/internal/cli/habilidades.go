@@ -19,7 +19,24 @@ const usoHabilidades = `  orq2 skills lista [--json] | comprobar [--json] | ver 
   orq2 skills adoptar HUELLA | retirar NOMBRE      los decide el responsable, en su terminal
 `
 
-func init() { habilidades.OrdenesRotas = ordenesRotas }
+func init() { habilidades.OrdenesRotas, habilidades.NotaExiste = ordenesRotas, notaExiste }
+
+// notaExiste comprueba en el Brain del proyecto el caso que cita una habilidad.
+func notaExiste(nota string) error {
+	b, err := abrirBrain()
+	if err != nil {
+		return fmt.Errorf("no se pudo comprobar la nota %s: %w", nota, err)
+	}
+	defer b.root.Close()
+	notas, _, err := b.notas()
+	if err != nil {
+		return err
+	}
+	if _, ok := notas[nota]; !ok {
+		return fmt.Errorf("la nota %s no existe en el Brain de este proyecto", nota)
+	}
+	return nil
+}
 
 var (
 	enCodigo     = regexp.MustCompile("`[^`\n]+`")

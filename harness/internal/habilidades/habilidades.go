@@ -46,6 +46,9 @@ type Habilidad struct {
 // OrdenesRotas la pone la cli, que es quien conoce sus órdenes. Devuelve las que ya no existen.
 var OrdenesRotas func(texto string) []string
 
+// NotaExiste la pone la cli, que es quien sabe leer Brain. Sin ella no se comprueba el origen.
+var NotaExiste func(nota string) error
+
 var (
 	nombreValido = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	enlaceMD     = regexp.MustCompile(`\]\(([^)\s]+)\)`)
