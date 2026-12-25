@@ -58,9 +58,7 @@ func (s Encargos) dentroDelTope(e EstadoEncargo) error {
 		cs, _ := consumo(e.dir, 0)
 		gastado := 0.0
 		for _, c := range cs {
-			if c.USD != nil {
-				gastado += *c.USD
-			}
+			gastado += c.gastado
 		}
 		if gastado >= usd {
 			return fmt.Errorf("tope de gasto: van al menos %.4g USD de %.4g. No se empezó el siguiente paso. "+seguir, gastado, usd, "tope_usd")

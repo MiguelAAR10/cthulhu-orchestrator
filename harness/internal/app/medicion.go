@@ -75,6 +75,8 @@ type ConsumoModelo struct {
 	Entrada int64    `json:"tokens_entrada"` // con lo leído y escrito en caché
 	Salida  int64    `json:"tokens_salida"`
 	USD     *float64 `json:"usd"` // nulo si no lo dijo en todas sus respuestas
+
+	gastado float64 // lo que sí consta, aunque alguna respuesta no lo dijera: es lo que mira el tope
 }
 
 // Minutos da la cifra corregida o, si no hay, la estimada.
@@ -508,13 +510,17 @@ func consumo(dir string, agentes int) ([]ConsumoModelo, bool) {
 			for modelo, u := range sobre.Uso {
 				c, visto := porModelo[modelo]
 				usd := u.USD
+				gastado := c.gastado
+				if u.USD != nil {
+					gastado += *u.USD
+				}
 				if visto && (usd == nil || c.USD == nil) {
 					usd = nil
 				} else if visto {
 					suma := *c.USD + *u.USD
 					usd = &suma
 				}
-				porModelo[modelo] = ConsumoModelo{modelo, c.Entrada + u.Entrada + u.Leida + u.Guardada, c.Salida + u.Salida, usd}
+				porModelo[modelo] = ConsumoModelo{modelo, c.Entrada + u.Entrada + u.Leida + u.Guardada, c.Salida + u.Salida, usd, gastado}
 			}
 		}
 		f.Close()
