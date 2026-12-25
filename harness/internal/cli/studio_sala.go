@@ -61,22 +61,27 @@ func (p *paginaStudio) leerSalas(ctx context.Context, ms []app.MisionStudio) {
 
 func sala(x proyectoStudio, ms []app.MisionStudio, sesiones []sesionStudio) salaStudio {
 	s := salaStudio{proyectoStudio: x}
-	trabajan, paradas, turno := 0, 0, 0
+	trabajan, paradas, turno, ilegibles := 0, 0, 0, 0
+	motor := false // Cthulhu trabaja sin modelo: no cuenta como agente
 	var ultima *app.MisionStudio
 	for i, m := range ms {
 		if m.DeProyecto != x.ID {
+			continue
+		}
+		if m.Ilegible {
+			ilegibles++
 			continue
 		}
 		if m.TuTurno && !m.Detenida {
 			s.Mesa = append(s.Mesa, m)
 		}
 		if m.Terminada {
-			if m.Commit != "" && !m.Ilegible && (ultima == nil || m.Ultimo.After(ultima.Ultimo)) {
+			if m.Commit != "" && (ultima == nil || m.Ultimo.After(ultima.Ultimo)) {
 				ultima = &ms[i]
 			}
 			continue
 		}
-		if m.Ilegible || m.TuTurno && !m.Detenida {
+		if m.TuTurno && !m.Detenida {
 			continue
 		}
 		if m.Detenida {
@@ -86,7 +91,9 @@ func sala(x proyectoStudio, ms []app.MisionStudio, sesiones []sesionStudio) sala
 			turno++
 		}
 		for _, a := range m.Agentes {
-			if a.Estado == app.AgenteTrabaja {
+			if a.Estado == app.AgenteTrabaja && a.Rol == "Cthulhu" {
+				motor = true
+			} else if a.Estado == app.AgenteTrabaja {
 				trabajan++
 			}
 		}
@@ -104,11 +111,15 @@ func sala(x proyectoStudio, ms []app.MisionStudio, sesiones []sesionStudio) sala
 	case x.Fallo != "":
 		s.Estado, s.Tono = "No se pudo leer", app.EtapaFallida
 	case trabajan > 0:
-		s.Estado, s.Tono = plural(trabajan, "pulpo trabajando", "pulpos trabajando"), app.EtapaEnCurso
+		s.Estado, s.Tono = plural(trabajan, "agente trabajando", "agentes trabajando"), app.EtapaEnCurso
+	case motor:
+		s.Estado, s.Tono = "Cthulhu está en ello", app.EtapaEnCurso
 	case paradas > 0:
 		s.Estado, s.Tono = plural(paradas, "misión parada: te necesita", "misiones paradas: te necesitan"), app.EtapaFallida
 	case turno > 0:
 		s.Estado, s.Tono = plural(turno, "misión espera turno", "misiones esperan turno"), app.EtapaEnEspera
+	case ilegibles > 0:
+		s.Estado, s.Tono = plural(ilegibles, "misión no se puede leer", "misiones no se pueden leer"), app.EtapaFallida
 	case len(s.Cintas) > 0:
 		s.Estado, s.Tono = "Nadie trabaja en este momento", app.EtapaEnEspera
 	default:

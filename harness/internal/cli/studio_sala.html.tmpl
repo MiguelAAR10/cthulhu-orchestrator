@@ -11,7 +11,6 @@
 </div></li>{{end}}</ul>
 {{else}}<p>{{if .Vacio}}Aún no hay misiones. Lo que necesite tu decisión saldrá aquí.{{else}}Lo que necesite tu decisión saldrá aquí.{{end}}</p>{{end}}</aside>
 <div class="salas" id="salas">
-{{if .Cuenta}}<p class="cuenta" id="cuenta">{{range .Cuenta}}<span>{{.}}</span>{{end}}</p>{{end}}
 {{range .Salas}}{{template "sala" .}}{{end}}
 {{if .Cerradas}}<section id="terminadas" aria-labelledby="t-fin"><h2 id="t-fin">Terminadas</h2><ul class="fin" id="l-fin">
 {{range .Cerradas}}<li id="m-{{.ID}}"><a href="{{ruta (print "/mision/" .ID) .DeProyecto}}">{{.Titulo}}</a><span class="etiqueta {{tono .}}">{{palabra .}}</span><span class="suave">{{cuando .Ultimo}}{{if $.Varios}} · {{.Proyecto}}{{end}}</span></li>{{end}}</ul>
@@ -23,7 +22,7 @@
 {{if .Proposito}}<p class="lema">{{.Proposito}}</p>{{end}}
 {{if .Fallo}}<p class="causa lema">{{.Fallo}}</p>{{end}}
 {{range .Cintas}}{{template "cinta" .}}{{else}}{{if not .Fallo}}<div class="vacio hueco">{{template "pulpo" (pulpo "think" "l" true)}}<div><p>{{if .Mesa}}Nadie trabaja hasta que decidas.{{else}}Cuéntale a Atena qué necesitas. Cuando apruebes su tarjeta, el equipo ocupará esta sala.{{end}}</p>{{if not .Mesa}}{{template "orden" (orden "Chat" "/cthulhu" "Escríbelo en Claude Code, en la carpeta del proyecto")}}{{end}}</div></div>{{end}}{{end}}
-{{if .Mesa}}<div class="mesa"><h3>En tu mesa</h3><ul>{{range .Mesa}}<li><a class="paquete {{tono .}}" href="{{ruta (print "/mision/" .ID) .DeProyecto}}"><span>{{.Titulo}}</span></a></li>{{end}}</ul></div>{{end}}
+{{if .Mesa}}<div class="mesa"><h3>En tu mesa</h3><ul>{{range .Mesa}}<li><a class="paquete {{tono .}}" href="{{ruta (print "/mision/" .ID) .DeProyecto}}"><span>{{.Titulo}} <span class="suave">· {{palabra .}}</span></span></a></li>{{end}}</ul></div>{{end}}
 {{if .Sesiones}}<div class="mesa"><h3>Sesiones abiertas en Herdr</h3><ul class="corro">{{$id:=.ID}}{{range .Sesiones}}<li><a class="agente {{if eq .Tono "curso"}}trabaja{{else if eq .Tono "espera"}}espera{{else}}descansa{{end}}" href="{{ruta "/agentes" $id}}#sesiones">{{template "pulpo" (pulpo "walk" "s" (ne .Tono "curso"))}}<span><strong>{{.Nombre}}</strong><span class="hace">{{.Estado}}</span></span></a></li>{{end}}</ul></div>{{end}}
 </section>{{end}}
 

@@ -8,7 +8,8 @@
 <nav class="barra" aria-label="Studio"><span class="marca"><img src="/web/pulpo-build.png" alt="" width="60" height="56"><span><small>AI Edge Runners</small>Cthulhu Studio</span></span>
 <span id="aviso">{{if .Pendientes}}<a class="aviso" href="{{.Ir "/"}}#toca">Te toca: {{.Pendientes}}</a>{{else if .SinContar}}Te toca: desconocido{{end}}</span>
 <a href="{{.Ir "/"}}"{{if eq .Vista "misiones"}} aria-current="page"{{end}}>Sala</a><a href="{{.Ir "/agentes"}}"{{if eq .Vista "agentes"}} aria-current="page"{{end}}>Agentes</a><a href="{{.Ir "/historia"}}"{{if eq .Vista "historia"}} aria-current="page"{{end}}>Historia</a><a href="{{.Ir "/conocimiento"}}"{{if eq .Vista "conocimiento"}} aria-current="page"{{end}}>Producto</a><a href="{{.Ir "/arquitectura"}}"{{if eq .Vista "arquitectura"}} aria-current="page"{{end}}>Arquitectura</a><a href="{{.Ir "/skills"}}"{{if eq .Vista "skills"}} aria-current="page"{{end}}>Skills</a>
-<span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span><button type="button" id="tema">Cambiar tema</button></nav>
+<button type="button" id="tema">Cambiar tema</button>
+<span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span></nav>
 <p id="corte" role="alert" hidden></p><p id="dicho" class="vh" role="status"></p>
 <main id="contenido" tabindex="-1">
 {{if .Varios}}<nav class="proyectos" id="proyectos" aria-label="Proyectos"><a href="{{.Aca ""}}"{{if not .Sel.ID}} aria-current="true"{{end}}>Todos</a>{{range .Proyectos}}<a href="{{$.Aca .ID}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}}</a>{{end}}</nav>{{end}}
