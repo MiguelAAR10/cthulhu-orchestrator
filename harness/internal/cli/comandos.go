@@ -20,9 +20,10 @@ var comandos = map[string][]string{
 	"brain":        {"crear", "anotar", "ver", "buscar", "adoptar", "retirar"},                                                              // orq2 only
 	"studio":       nil,                                                                                                                     // orq2 only
 	"arquitectura": nil,                                                                                                                     // orq2 only
-	"medir":        nil,                                                                                                                     // orq2 only
-	"limpiar":      {"aplicar"},                                                                                                             // orq2 only
-	"retomar":      nil,                                                                                                                     // orq2 only
+	"avisos":       {"visto"},
+	"medir":        nil,         // orq2 only
+	"limpiar":      {"aplicar"}, // orq2 only
+	"retomar":      nil,         // orq2 only
 	"ticket":       {"check", "canvas"},
 	"historia":     {"abrir", "pausar", "reanudar"},
 	"config":       {"ver"},
