@@ -14,6 +14,8 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu entrada linear [ID]           lo mismo con tus tareas de Linear. La clave, en LINEAR_API_KEY
   cthulhu avisos [--todos] [--json]     lo que te necesita en todos tus proyectos | visto ID en tu terminal
 
+  cthulhu publicar preparar ID | aprobar HUELLA | ver ID   lo entregado, a un PR en borrador con tu sí
+
   cthulhu proyecto alta [CARPETA] --nombre N --proposito P | lista | ver [ID] | baja ID   tus proyectos
   cthulhu cola [--todos] [--json]       quién va y quién espera, aquí o en todos tus proyectos
 

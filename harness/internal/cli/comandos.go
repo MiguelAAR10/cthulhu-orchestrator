@@ -14,6 +14,7 @@ var comandos = map[string][]string{
 	"encargo":      {"proponer", "aprobar", "ver", "esperar", "continuar", "cola", "prioridad", "reanudar", "plan", "renovar", "descartar"}, // orq2 only
 	"entrada":      {"github", "linear"},                                                                                                    // orq2 only
 	"mision":       {"lanzar", "comprobar", "ver", "esperar", "retomar", "cancelar"},                                                        // orq2 only
+	"publicar":     {"preparar", "aprobar", "ver"},                                                                                          // orq2 only
 	"proyecto":     {"alta", "lista", "ver", "baja"},                                                                                        // orq2 only
 	"cola":         nil,                                                                                                                     // orq2 only
 	"hook":         {"prompt", "instalar"},                                                                                                  // orq2 only
