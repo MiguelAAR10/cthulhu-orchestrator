@@ -46,6 +46,7 @@ type EstadoEncargo struct {
 	Puesto          int              `json:"puesto,omitempty"`         // en la cola, desde 1
 	SeRetoma        bool             `json:"se_retoma_solo,omitempty"` // se quedó sin motor y Cthulhu lo relanza
 	Calidad         calidadEncargo   `json:"calidad"`
+	SinComprobar    int              `json:"sin_comprobar,omitempty"` // reglas y criterios entregados sin evidencia
 	dir, correccion string
 	intento         int
 	inicio, ultimo  time.Time
@@ -118,6 +119,7 @@ func (s Encargos) leer(id string) (EstadoEncargo, error) {
 			return e, err
 		}
 	}
+	e.SinComprobar = len(e.sinRespaldo())
 	return e, nil
 }
 

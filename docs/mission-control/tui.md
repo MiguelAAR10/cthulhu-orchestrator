@@ -1,18 +1,18 @@
 # Mission Control TUI
 
-`cthulhu` is the Founder's read-only terminal dashboard for Cthulhu. It renders live state from `panel.Snapshot(root)` (the Mission Control v1 view model) using Variant B (**Focus List**) and the AER Noir style tokens (`#0a0a09` ground, `#e9e7e1` bone text, `#8b887f` dim, `#c1121f` alert).
+`cthulhu mission-control` is the Founder's read-only terminal dashboard for Cthulhu. It renders live state from `panel.Snapshot(root)` (the Mission Control v1 view model) using Variant B (**Focus List**) and the AER Noir style tokens (`#0a0a09` ground, `#e9e7e1` bone text, `#8b887f` dim, `#c1121f` alert).
 
 ## Usage
 
 ```bash
 # Open interactive Mission Control TUI (refreshes every 5s or on 'r')
-cd harness && go run ./cmd/cthulhu
+cd harness && go run ./cmd/cthulhu mission-control
 
 # Specify an explicit project root
-cd harness && go run ./cmd/cthulhu --root /path/to/repo
+cd harness && go run ./cmd/cthulhu mission-control --root /path/to/repo
 
 # Render a single frame and exit (respects --width/--height or COLUMNS/LINES)
-cd harness && COLUMNS=80 go run ./cmd/cthulhu --root /path/to/repo --once
+cd harness && COLUMNS=80 go run ./cmd/cthulhu mission-control --root /path/to/repo --once
 ```
 
 ## Layout & Visual Rules

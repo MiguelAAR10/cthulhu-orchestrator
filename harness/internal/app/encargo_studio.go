@@ -18,6 +18,7 @@ type MisionStudio struct {
 	Decisiones                                        []Decision
 	Cambios, Commit, Rama, Informe, Proxima           string
 	TuTurno, Terminada                                bool
+	SinComprobar                                      int // reglas y criterios entregados sin evidencia
 	Ultimo                                            time.Time
 	DetalleStudio
 }
@@ -115,7 +116,11 @@ func (s Encargos) vista(e EstadoEncargo) MisionStudio {
 		}
 	case "entregado":
 		v.Estado, v.Responsable, v.TuTurno, v.Terminada = "Terminada", "Tú", true, true
-		v.Proxima = "Revisar la rama " + e.Rama + " y decidir si se integra"
+		v.Proxima = e.siguiente()
+		if v.SinComprobar = e.SinComprobar; v.SinComprobar > 0 {
+			v.Estado = entregadoSin(v.SinComprobar)
+			v.Evidencia = append(v.Evidencia, e.AvisoSinComprobar())
+		}
 	case descartado:
 		v.Estado, v.Responsable, v.Terminada = "Descartada", "Nadie", true
 		v.Bloqueo, v.Proxima = e.Motivo, "Ninguna"

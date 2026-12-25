@@ -178,6 +178,9 @@ func mostrarEncargo(out io.Writer, e app.EstadoEncargo) {
 			fmt.Fprintf(out, "%s: %s\n", l[0], l[1])
 		}
 	}
+	if a := e.AvisoSinComprobar(); a != "" {
+		fmt.Fprintln(out, "⚠️", a)
+	}
 	if e.HuellaInforme != "" {
 		fmt.Fprintln(out, "Informe:", e.Informe)
 	}

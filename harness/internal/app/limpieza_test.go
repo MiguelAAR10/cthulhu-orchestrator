@@ -28,6 +28,11 @@ func entregadaPrueba(t *testing.T) (Encargos, EstadoEncargo) {
 	t.Helper()
 	s, e := encargoPrueba(t, "")
 	gitPrueba(t, s.root, "branch", "-M", "main")
+	return s, entregarPrueba(t, s, e)
+}
+
+func entregarPrueba(t *testing.T, s Encargos, e EstadoEncargo) EstadoEncargo {
+	t.Helper()
 	aprobarPrueba(t, s, e)
 	e, err := s.leer(e.ID)
 	if err != nil {
@@ -52,7 +57,7 @@ func entregadaPrueba(t *testing.T) (Encargos, EstadoEncargo) {
 			t.Fatal(err)
 		}
 	}
-	return s, e
+	return e
 }
 
 func integradaPrueba(t *testing.T) (Encargos, EstadoEncargo) {

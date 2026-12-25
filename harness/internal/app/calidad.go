@@ -334,6 +334,31 @@ func (e EstadoEncargo) respaldos() []Respaldo {
 	return out
 }
 
+// sinRespaldo son las reglas y criterios de lo entregado que nada demuestra. Vacío si no se entregó.
+func (e EstadoEncargo) sinRespaldo() []string {
+	var out []string
+	if e.Resultado == "entregado" {
+		for _, r := range e.respaldos() {
+			if len(r.Pruebas) == 0 {
+				out = append(out, r.Clase+": "+r.Texto)
+			}
+		}
+	}
+	return out
+}
+
+func entregadoSin(n int) string { return fmt.Sprintf("Entregado, %d sin comprobar", n) }
+
+// AvisoSinComprobar dice cuánto se entregó sin evidencia y qué es. Vacío si no falta nada. No
+// impide entregar: eso lo decide el responsable.
+func (e EstadoEncargo) AvisoSinComprobar() string {
+	falta := e.sinRespaldo()
+	if len(falta) == 0 {
+		return ""
+	}
+	return entregadoSin(len(falta)) + ": " + strings.Join(falta, " · ")
+}
+
 // evidencia une cada criterio con lo que lo respalda.
 func (e EstadoEncargo) evidencia() string {
 	var b strings.Builder
@@ -357,8 +382,8 @@ func (e EstadoEncargo) evidencia() string {
 	return b.String()
 }
 
-// revisarCambio mira el cambio antes de correr nada: claves siempre, y controles debilitados si
-// el proyecto los declaró. Devuelve los problemas para quien repara, nunca una clave.
+// revisarCambio mira el cambio antes de correr nada: claves y controles debilitados, los haya
+// declarado el proyecto o no. Devuelve los problemas para quien repara, nunca una clave.
 func (e EstadoEncargo) revisarCambio(ctx context.Context) ([]string, error) {
 	// Commit a commit: una clave borrada después sigue en la historia de la rama.
 	raw, err := gitx.Bytes(ctx, e.Carpeta, append(append([]string{"log", "--format="}, opcionesDiff...), e.Propuesta.Base+".."+e.Commit, "--")...)
@@ -366,9 +391,6 @@ func (e EstadoEncargo) revisarCambio(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	males := buscarClaves(raw)
-	if len(e.Propuesta.Controles) == 0 {
-		return males, nil
-	}
 	debiles, err := e.debilitados(ctx)
 	return append(males, debiles...), err
 }
@@ -381,6 +403,29 @@ var (
 	archivoPrueba  = regexp.MustCompile(`(_test\.go|\.(test|spec)\.[cm]?[jt]sx?|(^|/)test_[^/]*\.py|_test\.py)$`)
 	marcaSalto     = regexp.MustCompile(`\bt\.Skip(f|Now)?\(|\b(it|test|describe)\.(skip|only|todo)\b|\b(xit|xdescribe)\(|pytest\.mark\.(skip|xfail)|pytest\.skip\(|unittest\.skip|//\s*nolint|//\s*lint:ignore|eslint-disable|@ts-(ignore|nocheck|expect-error)|#\s*type:\s*ignore|#\s*noqa`)
 )
+
+// loAprueba dice si la tarjeta ya cubre ese cambio en un control o en una prueba. Solo cuenta sin
+// controles declarados: quien los declara pide que ninguna tarjeta los afloje. Saltar una prueba no
+// lo cubre nunca. Tocar una prueba no es permiso para borrarla: la tarjeta tiene que decirlo.
+func (p propuestaEncargo) loAprueba(estado, ruta string) bool {
+	switch {
+	case len(p.Controles) > 0:
+		return false
+	case !archivoPrueba.MatchString(ruta):
+		return estado == "A" || slices.Contains(p.Toca, ruta) // lo que no existía no controlaba nada
+	}
+	return slices.Contains(p.Toca, ruta) && mandaBorrar(p.Titulo+"\n"+p.Instrucciones+"\n"+p.Fin, ruta)
+}
+
+var borrarNegado = regexp.MustCompile(`(?i)(^|\s)(no|sin|nunca|ni)(\s+[^\s,:;.()]+){0,3}\s+$`)
+
+// mandaBorrar busca «borra RUTA». Entre el verbo y la ruta solo caben artículos y otras rutas: así
+// «elimina el duplicado en x_test.go» no vale. Ante la duda, no lo manda.
+func mandaBorrar(texto, ruta string) bool {
+	re := regexp.MustCompile("(?i)\\b(?:borra|elimina|quita|retira)[rn]?(?:\\s+(?:el|la|los|las|y|e|archivos?|ficheros?|pruebas?|tests?|\\S*[./]\\S*[^\\s.:;]))*\\s+[\"'«`]*(?:" +
+		regexp.QuoteMeta(ruta) + "|" + regexp.QuoteMeta(path.Base(ruta)) + ")(?:$|[^\\w./-]|\\.(?:\\s|$))")
+	return slices.ContainsFunc(re.FindAllStringIndex(texto, -1), func(m []int) bool { return !borrarNegado.MatchString(texto[:m[0]]) })
+}
 
 // debilitados detecta las formas conocidas de que un cambio pase a base de aflojar su control.
 func (e EstadoEncargo) debilitados(ctx context.Context) ([]string, error) {
@@ -402,16 +447,24 @@ func (e EstadoEncargo) debilitados(ctx context.Context) ([]string, error) {
 			}
 			return false
 		})
+		salida := "" // sin controles declarados, cómo aprobarlo si era lo que se quería
+		if len(p.Controles) == 0 {
+			salida = ". Si es lo que se quiere, otra tarjeta tiene que nombrar esa ruta en «toca»"
+		}
 		switch {
+		case p.loAprueba(estado, ruta):
 		case usado && !archivoPrueba.MatchString(ruta) || archivoControl.MatchString(nombre):
-			males = append(males, fmt.Sprintf("%q define o ajusta un control y el cambio lo modifica: devuélvelo a como estaba", ruta))
+			males = append(males, fmt.Sprintf("%q define o ajusta un control y el cambio lo modifica: devuélvelo a como estaba%s", ruta, salida))
 		case estado == "D" && archivoPrueba.MatchString(ruta):
-			males = append(males, fmt.Sprintf("se borró la prueba %q", ruta))
+			if salida != "" {
+				salida += fmt.Sprintf(" y decir «Borra %s»", ruta)
+			}
+			males = append(males, fmt.Sprintf("se borró la prueba %q%s", ruta, salida))
 		case nombre == "package.json" || nombre == "pyproject.toml":
 			antes, _ := gitx.Bytes(ctx, e.Carpeta, "show", p.Base+":"+ruta) // si no existía, vacío
 			ahora, _ := gitx.Bytes(ctx, e.Carpeta, "show", e.Commit+":"+ruta)
 			if ajustes(nombre, antes) != ajustes(nombre, ahora) {
-				males = append(males, fmt.Sprintf("%q cambia los scripts o ajustes de los controles: devuélvelos a como estaban", ruta))
+				males = append(males, fmt.Sprintf("%q cambia los scripts o ajustes de los controles: devuélvelos a como estaban%s", ruta, salida))
 			}
 		}
 	}

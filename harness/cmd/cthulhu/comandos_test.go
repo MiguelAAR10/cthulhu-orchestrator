@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// One binary, two doors: a command reaches the engine as orq2, flags keep Mission Control.
+// One binary: alone it answers «hoy», a command reaches the engine as orq2, and the old panel has its own command.
 func TestCthulhuEjecutaComandosYConservaLaPantalla(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "cthulhu")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
@@ -33,6 +33,16 @@ func TestCthulhuEjecutaComandosYConservaLaPantalla(t *testing.T) {
 	}
 	if out, code := corre("--version"); code != 0 || !strings.HasPrefix(out, "cthulhu ") {
 		t.Errorf("--version: %d %s", code, out)
+	}
+	solo, code := corre()
+	if hoy, _ := corre("hoy"); code != 0 || solo != hoy || !strings.Contains(solo, "No hay proyectos dados de alta") {
+		t.Errorf("sin argumentos no enseña hoy: %d %s", code, solo)
+	}
+	if out, code := corre("mission-control", "--once"); code != 0 || !strings.Contains(out, "WORKSTREAMS") {
+		t.Errorf("panel antiguo: %d %s", code, out)
+	}
+	if out, code := corre("mission-control", "sobra"); code != 2 {
+		t.Errorf("argumento de más: %d %s", code, out)
 	}
 	if out, code := corre("--once"); code != 0 || strings.Contains(out, "ayuda") {
 		t.Errorf("pantalla: %d %s", code, out)
