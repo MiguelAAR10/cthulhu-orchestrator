@@ -483,22 +483,36 @@ func (s Encargos) aprobar(id, via string, confirmar func(EstadoEncargo) (string,
 	if err != nil {
 		return err
 	}
+	if err = s.anotarSi(&e, via, mensaje); err != nil {
+		return err
+	}
+	return s.lanzar(e, e.modo())
+}
+
+// anotarSi guarda el sí con el candado de los planes, que también toma Renovar: o vale el sí, o la
+// tarjeta ya está sustituida, nunca las dos cosas. La pregunta queda fuera para no retener a nadie.
+func (s Encargos) anotarSi(e *EstadoEncargo, via, mensaje string) error {
+	soltar, err := s.candadoPlan()
+	if err != nil {
+		return err
+	}
+	defer soltar()
 	f, err := e.candado(20)
 	if err != nil {
 		return err
 	}
-	actual, err := s.leer(id)
-	if err == nil && (actual.Huella != e.Huella || actual.Etapa != "aprobar") {
-		err = errors.New("propuesta cambiada o ya aprobada")
-	}
-	if err == nil {
-		err = e.anotar(diario.Evento{Paso: "aprobar", Actor: "owner", Detalle: mensaje, Datos: map[string]any{"via": via}})
-	}
-	f.Close()
+	defer f.Close()
+	actual, err := s.leer(e.ID)
 	if err != nil {
 		return err
 	}
-	return s.lanzar(e, e.modo())
+	if actual.Huella != e.Huella || actual.Etapa != "aprobar" {
+		return errors.New("propuesta cambiada o ya aprobada")
+	}
+	if err = s.puedeEmpezar(actual); err != nil {
+		return err
+	}
+	return e.anotar(diario.Evento{Paso: "aprobar", Actor: "owner", Detalle: mensaje, Datos: map[string]any{"via": via}})
 }
 
 // Continuar comprueba que nada quede vivo ni en duda y vuelve a lanzar desde la última etapa confirmada.

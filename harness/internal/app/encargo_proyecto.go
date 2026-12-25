@@ -160,9 +160,10 @@ func enMarcha(todos []EstadoEncargo) int {
 	return n
 }
 
-// pideSitio dice si hay un motor vivo esperando por este encargo, no uno por arrancar.
+// pideSitio dice si hay un motor vivo esperando por este encargo, no uno por arrancar. El
+// orquestador solo pide sitio mientras decide o prepara. En los demás pasos lo pide el ejecutor.
 func (s Encargos) pideSitio(e EstadoEncargo) bool {
-	if e.mision() && !e.aMano && s.dirigida(e) {
+	if e.mision() && !e.aMano && (e.Etapa == "decidir" || e.Etapa == "preparar") && s.dirigida(e) {
 		return true
 	}
 	f, err := e.candado(1)
