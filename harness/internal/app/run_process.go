@@ -17,10 +17,13 @@ import (
 	"orq/internal/vida"
 )
 
-const (
+var ( // solo las pruebas los cambian
 	runTermGrace    = 120 * time.Millisecond
 	runCleanupLimit = 800 * time.Millisecond
-	runPoll         = 15 * time.Millisecond
+)
+
+const (
+	runPoll = 15 * time.Millisecond
 	// Con la máquina cargada systemd tarda. Al agotarse, el agente no se lanza.
 	runScopeLimit = 15 * time.Second
 )
