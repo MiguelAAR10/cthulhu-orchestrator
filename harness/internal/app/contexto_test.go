@@ -4,14 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"orq/internal/config"
 	"orq/internal/diario"
 	"orq/internal/gitx"
+	"orq/internal/sysinfo"
 	"orq/internal/terminal/herdr"
 )
 
@@ -113,6 +116,31 @@ func esperarOrquestadores(t *testing.T, n int) {
 	}
 }
 
+// construirAMano hace el paso sin otro motor: en este mismo proceso, el motor se llevaría por delante a
+// los orquestadores de la prueba al limpiar a sus hijos.
+func construirAMano(t *testing.T, s Encargos, id string, durante func()) string {
+	t.Helper()
+	falla := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, _ := s.Relevo(id)
+	falla(s.LanzarPaso(id, "construir", "es lo primero", "", r.Revision))
+	e, _ := s.leer(id)
+	motor, err := e.candado(20)
+	falla(err)
+	defer motor.Close()
+	falla(e.anotar(diario.Evento{Paso: "inicio"}))
+	durante()
+	falla(os.WriteFile(filepath.Join(e.Carpeta, "dato"), []byte("uno\n"), 0600))
+	sha, err := e.commit(context.Background())
+	falla(err)
+	falla(e.anotar(diario.Evento{Paso: "fin", Resultado: "ok", Datos: map[string]any{"commit": sha}}))
+	return sha
+}
+
 // El orquestador lleno se cambia entre dos pasos: nunca a mitad de uno, sin contar como caída, sin
 // repetir nada y sin abrir otro igual cuando el nuevo también nace lleno.
 func TestOrquestadorLlenoSeRenuevaEntrePasos(t *testing.T) {
@@ -124,32 +152,9 @@ func TestOrquestadorLlenoSeRenuevaEntrePasos(t *testing.T) {
 	go func() { fin <- s.Dirigir(id) }()
 	esperarOrquestadores(t, 1) // nace lleno y aún no ha hecho nada: cambiarlo no serviría
 
-	t.Setenv("ORQ_ROL", rolSesion) // desde aquí la prueba decide por él
-	r, _ := s.Relevo(id)
-	if err := s.LanzarPaso(id, "construir", "es lo primero", "", r.Revision); err != nil {
-		t.Fatal(err)
-	}
-	e, _ = s.leer(id)
-	motor, err := e.candado(20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = e.anotar(diario.Evento{Paso: "inicio"}); err != nil {
-		t.Fatal(err)
-	}
-	esperarOrquestadores(t, 1) // hay un paso en marcha: no se corta
-	if err = os.WriteFile(filepath.Join(e.Carpeta, "dato"), []byte("uno\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	sha, err := e.commit(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = e.anotar(diario.Evento{Paso: "fin", Resultado: "ok", Datos: map[string]any{"commit": sha}}); err != nil {
-		t.Fatal(err)
-	}
-	motor.Close()
-	esperarOrquestadores(t, 2) // cerró el paso: ahora sí, y el segundo no se cambia por un tercero
+	t.Setenv("ORQ_ROL", rolSesion)                                         // desde aquí la prueba decide por él
+	sha := construirAMano(t, s, id, func() { esperarOrquestadores(t, 1) }) // hay un paso en marcha: no se corta
+	esperarOrquestadores(t, 2)                                             // cerró el paso: ahora sí, y el segundo no se cambia por un tercero
 
 	v, _ := s.leer(id)
 	if v.relevos != 0 || v.Commit != sha || len(v.Decisiones) != 1 || v.Resultado != porDecidir || v.opciones()[0] != "comprobar" {
@@ -217,4 +222,54 @@ func TestRelevoDeSesion(t *testing.T) {
 	if st, _ := gitx.Principal(context.Background(), s.root, "status", "--porcelain", "--", ".orq"); st != "" {
 		t.Fatalf("ensució el proyecto: %s", st)
 	}
+}
+
+// Un orquestador lleno que perdió a su motor también se cambia, y el nuevo motor no espera su plazo entero.
+func TestOrquestadorHuerfanoLlenoSeRenueva(t *testing.T) {
+	s, id := misionLista(t, "")
+	orquestadorLleno(t)
+	log := filepath.Join(t.TempDir(), "viejo.log")
+	if err := os.WriteFile(log, []byte(lineaUso("claude-opus-5-6", 1, 250000, 0)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	vivo := exec.Command("sh", "-c", `trap 'exit 0' INT; while :; do sleep 0.05; done`)
+	vivo.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := vivo.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer vivo.Process.Kill()
+	go vivo.Wait()
+	quien, err := sysinfo.Identidad(vivo.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := s.leer(id)
+	if err = diario.Anotar(s.journal(), diario.Evento{Tipo: "lanzamiento", Paso: "inicio", Op: "viejo", Intento: 1, Actor: "claude", TS: time.Now().UTC(),
+		Datos: map[string]any{"encargo": e.Huella, "role": rolOrquestador, "worktree": e.Carpeta, "log": log, "pid": quien.PID, "starttime": quien.Starttime}}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	fin := make(chan error, 1)
+	go func() { fin <- s.Dirigir(id) }()
+	time.Sleep(300 * time.Millisecond)
+	if !sysinfo.Vivo(quien) || orquestadores(t) != 0 {
+		t.Fatal("lo cambió sin que hubiera avanzado")
+	}
+	t.Setenv("ORQ_ROL", rolSesion)
+	construirAMano(t, s, id, func() {
+		time.Sleep(200 * time.Millisecond)
+		if !sysinfo.Vivo(quien) {
+			t.Fatal("lo cortó a mitad de un paso")
+		}
+	})
+	t.Setenv("ORQ_ROL", "")
+	esperarOrquestadores(t, 1)
+	runs, _ := s.readRuns()
+	if sysinfo.Vivo(quien) || !runs[0].renovada() || runs[0].end.Resultado != "ok" {
+		t.Fatalf("%+v", runs[0])
+	}
+	if err = s.Cancelar(id, "fin de la prueba"); err != nil {
+		t.Fatal(err)
+	}
+	<-fin
 }
