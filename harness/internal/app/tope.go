@@ -63,7 +63,7 @@ func (s Encargos) dentroDelTope(e EstadoEncargo) error {
 			}
 		}
 		if gastado >= usd {
-			return fmt.Errorf("tope de gasto: van al menos %.2f USD de %.2f. No se empezó el siguiente paso. "+seguir, gastado, usd, "tope_usd")
+			return fmt.Errorf("tope de gasto: van al menos %.4g USD de %.4g. No se empezó el siguiente paso. "+seguir, gastado, usd, "tope_usd")
 		}
 	}
 	if minutos > 0 {
@@ -78,7 +78,7 @@ func (s Encargos) dentroDelTope(e EstadoEncargo) error {
 			}
 		}
 		if van >= minutos {
-			return fmt.Errorf("tope de tiempo: van al menos %.1f minutos de trabajo de %.1f. No se empezó el siguiente paso. "+seguir, van, minutos, "tope_min")
+			return fmt.Errorf("tope de tiempo: van al menos %.3g minutos de trabajo de %.3g. No se empezó el siguiente paso. "+seguir, van, minutos, "tope_min")
 		}
 	}
 	return nil
