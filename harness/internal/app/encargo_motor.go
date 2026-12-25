@@ -149,19 +149,23 @@ func (e EstadoEncargo) verificar(ctx context.Context, dir string, limpio bool) e
 }
 
 type ordenEncargo struct {
-	estado  *EstadoEncargo
-	plazo   time.Duration
-	agotado atomic.Bool
-	corrio  bool
-	rol     string
-	salida  []byte
-	vigilar func(agente sysinfo.ProcesoID, fin <-chan struct{}, cortar func()) // solo el orquestador
-	renovar atomic.Bool                                                        // se cierra por contexto, no por un fallo
+	estado     *EstadoEncargo
+	plazo      time.Duration
+	agotado    atomic.Bool
+	corrio     bool
+	rol        string
+	salida     []byte
+	vigilar    func(agente sysinfo.ProcesoID, fin <-chan struct{}, cortar func()) // solo el orquestador
+	renovar    atomic.Bool                                                        // se cierra por contexto, no por un fallo
+	alArrancar func()                                                             // lo que solo cuenta si el agente llegó a correr
 }
 
 // arrancar cuenta el plazo de la etapa desde que el agente corre, sin el tiempo de espera.
 func (o *ordenEncargo) arrancar(agente sysinfo.ProcesoID, signals chan<- os.Signal) func() {
 	o.corrio = true
+	if o.alArrancar != nil {
+		o.alArrancar()
+	}
 	if o.rol != rolOrquestador && o.estado.Resultado == esperandoTurno {
 		// Si no se pudo guardar, vigente lo detecta al cerrar la etapa.
 		_ = o.estado.anotar(diario.Evento{Paso: "turno"})
@@ -325,7 +329,7 @@ func (s Encargos) ejecutar(e *EstadoEncargo, fin *diario.Evento) error {
 	case "construir", "reparar":
 		plazo = p.Config.ConstruirS
 		spec.Role, spec.Provider, spec.Command = "build", "claude", comandoConstructor(p.Config.Constructor)
-		prompt = e.presentar("constructor") + "Haz este encargo en la carpeta actual. Edita solo lo que está en «Toca». No tienes terminal: el motor corre la comprobación y hace el commit.\n\n" + p.Tarjeta() + s.textoHabilidades(*e)
+		prompt = e.presentar("constructor") + "Haz este encargo en la carpeta actual. Edita solo lo que está en «Toca». No tienes terminal: el motor corre la comprobación y hace el commit.\n\n" + p.Tarjeta() + s.prepararHabilidades(*e, o)
 		if e.indicaciones != "" {
 			prompt += "\nIndicaciones del orquestador para este paso, dentro de lo aprobado arriba:\n" + e.indicaciones + "\n"
 		}
