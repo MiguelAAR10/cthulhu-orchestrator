@@ -173,6 +173,8 @@ Un tope por misión es opcional, en `.orq/config.json` o en la configuración de
 
 `cthulhu arquitectura` lee del último commit los componentes, sus relaciones y sus funciones, sin ejecutar nada del proyecto. `cthulhu skills comprobar` busca problemas en las skills. `cthulhu skills proponer` guarda una aprendida de al menos dos casos; solo cuenta cuando el responsable la adopta en su terminal, y nunca da permisos.
 
+`cthulhu servicio instalar` crea, desde la terminal del responsable, una unidad de systemd de usuario que retoma lo aprobado en cada proyecto dado de alta al encender la máquina. Con `--studio` abre además Studio en 127.0.0.1. `servicio ver` enseña los archivos exactos sin crear nada y `servicio quitar` los borra. Si cambias de sitio el binario o tu PATH, vuelve a instalarlo.
+
 `cthulhu limpiar` lista carpetas, copias y ramas que creó Cthulhu, con su tamaño y el motivo para borrarlas o conservarlas. No borra nada. Solo son candidatas las de misiones terminadas, sin archivos sin guardar (tampoco ignorados), sin procesos y ya integradas. `cthulhu limpiar aplicar HUELLA` borra esa lista exacta desde la terminal del responsable, vuelve a comprobar cada una y anota su commit. Si se corta, repite la misma orden.
 
 ### Ejecución local de un lote autorizado

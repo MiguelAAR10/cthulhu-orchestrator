@@ -31,6 +31,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu medir ID --a-mano N [--tarea T] | --aceptar
   cthulhu limpiar                       qué carpetas y ramas de Cthulhu sobran y por qué. No borra
   cthulhu limpiar aplicar HUELLA        en tu terminal: borra esa lista exacta
+  cthulhu servicio ver | instalar [--studio [--puerto N]] | quitar   retomar lo aprobado al encender la máquina, y abrir Studio
 
   cthulhu ayuda                         este texto
   Los demás comandos de orq2 también funcionan aquí. Su lista completa sale con «orq2».
