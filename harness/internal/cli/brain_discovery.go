@@ -132,7 +132,9 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 			modelo, entorno = cmp.Or(modelo, cfg.Rol("escriba").Modelo), cfg.Rol("escriba").Entorno
 		}
 	}
-	modelo = cmp.Or(modelo, "haiku")
+	if modelo == "" {
+		return errors.New("no hay modelo para el escriba: configúralo (roles.escriba.modelo) o usa --modelo")
+	}
 	m, decisiones, err := mapaYDecisiones(ctx, &b)
 	if err != nil {
 		return err
