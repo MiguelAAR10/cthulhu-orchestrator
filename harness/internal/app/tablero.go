@@ -172,7 +172,12 @@ func (s Encargos) Tablero(mapa *arquitectura.Mapa) (Tablero, error) {
 	if EsEjemplo(s.root) {
 		t.Ejemplo = true
 		for _, m := range MisionesEjemplo() {
-			t.Tarjetas = append(t.Tarjetas, tarjetaTabla(m, EstadoEncargo{Prioridad: m.Prioridad}, mapa))
+			c := tarjetaTabla(m, EstadoEncargo{Prioridad: m.Prioridad}, mapa)
+			c.Funcion = funcionEjemplo(m.ID)
+			t.Tarjetas = append(t.Tarjetas, c)
+			if c.Columna == ColIntegrada {
+				t.Evolucion = append(t.Evolucion, HitoProducto{ID: c.ID, Titulo: c.Titulo, ParaQue: c.ParaQue, Entregado: c.Cierre, Commit: m.Commit, Cambio: m.Cambios, Funcion: c.Funcion, Componentes: c.Componentes})
+			}
 		}
 		t.cerrar(nil)
 		return t, nil

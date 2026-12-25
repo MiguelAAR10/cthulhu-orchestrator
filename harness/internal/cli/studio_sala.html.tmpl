@@ -14,7 +14,7 @@
 {{if .Resumen}}<p class="resumen" id="resumen">{{range .Resumen}}<span>{{.}}</span>{{end}}</p>{{end}}
 {{range .Salas}}{{template "sala" .}}{{end}}
 {{if .Reposo}}<section id="reposo" aria-labelledby="t-reposo"><h2 id="t-reposo">Descansan</h2><ul class="reposo" id="l-reposo">
-{{range .Reposo}}<li id="p-{{.ID}}">{{template "pulpo" (pulpo "think" "s" true)}}<div><h3><a href="{{ruta "/" .ID}}">{{.Nombre}}</a></h3><p class="suave">{{with .Ultima}}Lo último, {{cuando .Ultimo}}: {{.Titulo}}{{else}}Aún no ha trabajado nadie aquí{{end}}</p>{{if .Mesa}}<p class="tuyo">{{plural (len .Mesa) "cosa espera" "cosas esperan"}} tu decisión</p>{{end}}</div></li>{{end}}</ul></section>{{end}}
+{{range .Reposo}}<li id="p-{{.ID}}">{{template "pulpo" (pulpo "think" "s" true)}}<div><h3><a href="{{ruta "/sala" .ID}}">{{.Nombre}}</a></h3><p class="suave">{{with .Ultima}}Lo último, {{cuando .Ultimo}}: {{.Titulo}}{{else}}Aún no ha trabajado nadie aquí{{end}}</p>{{if .Mesa}}<p class="tuyo">{{plural (len .Mesa) "cosa espera" "cosas esperan"}} tu decisión</p>{{end}}</div></li>{{end}}</ul></section>{{end}}
 {{if .Cerradas}}<section id="terminadas" aria-labelledby="t-fin"><h2 id="t-fin">Terminadas</h2><ul class="fin" id="l-fin">
 {{range $i,$c:=.Cerradas}}{{if lt $i 6}}{{template "cerrada" (cerrada $c $.Varios)}}{{end}}{{end}}</ul>
 {{if gt (len .Cerradas) 6}}<details id="d-fin"><summary>Ver las {{len (slice .Cerradas 6)}} anteriores</summary><ul class="fin">{{range slice .Cerradas 6}}{{template "cerrada" (cerrada . $.Varios)}}{{end}}</ul></details>{{end}}
@@ -22,7 +22,7 @@
 </div></div>{{end}}
 
 {{define "sala"}}<section class="sala{{if .Descansa}} descansa{{end}}{{if .Juntas}} juntas{{end}}" id="p-{{.ID}}" aria-labelledby="t-{{.ID}}">
-<header class="dintel"><h2 id="t-{{.ID}}"><a href="{{ruta "/" .ID}}">{{.Nombre}}</a></h2><p class="luz {{.Tono}}">{{.Estado}}</p></header>
+<header class="dintel"><h2 id="t-{{.ID}}"><a href="{{ruta "/sala" .ID}}">{{.Nombre}}</a></h2><p class="luz {{.Tono}}">{{.Estado}}</p></header>
 {{if and .Proposito (not .Varias)}}<p class="lema">{{.Proposito}}</p>{{end}}
 {{if .Fallo}}<p class="causa lema">{{.Fallo}}</p>{{end}}
 {{range .Cintas}}{{template "cinta" .}}{{else}}{{if not (or .Fallo .Cola .Sesiones .Quietas)}}<div class="vacio hueco">{{template "pulpo" (pulpo "think" "l" true)}}<div><p>{{if .Mesa}}Nadie trabaja hasta que decidas.{{else}}Cuéntale a Atena qué necesitas. Cuando apruebes su tarjeta, el equipo ocupará esta sala.{{end}}</p>{{if not .Mesa}}{{template "orden" (orden "Chat" "/cthulhu" "Escríbelo en Claude Code, en la carpeta del proyecto")}}{{end}}</div></div>{{end}}{{end}}

@@ -3,9 +3,11 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"orq/internal/app"
+	"orq/internal/arquitectura"
 )
 
 // Si la huella se queda atrás, «revisar-instalacion» daría por vieja una skill correcta.
@@ -43,6 +45,23 @@ func TestDemoNoPisaNiSeAprueba(t *testing.T) {
 		}
 		if len(m.Ordenes) > 0 {
 			t.Errorf("%s ofrece una orden que no puede cumplir", m.ID)
+		}
+	}
+	// El mapa de muestra cita líneas que existen, y solo cuenta como hecho lo integrado.
+	v, err := s.MapaProducto(t.Context(), arquitectura.Mapa{}, nil, ordenAdoptar)
+	if err != nil || !v.Ejemplo {
+		t.Fatal(err, v.Ejemplo)
+	}
+	for _, f := range v.Funciones {
+		for _, c := range append(f.Codigo, f.Pruebas...) {
+			raw, err := os.ReadFile(filepath.Join(raiz, c.Ruta))
+			ls := strings.Split(string(raw), "\n")
+			if err != nil || c.Linea < 1 || c.Linea > len(ls) || !strings.Contains(ls[c.Linea-1], "def ") {
+				t.Errorf("%s cita %s y ahí no hay una función", f.ID, c)
+			}
+		}
+		if f.ID == "devolver" && f.Avance.Porcentaje != nil || f.ID == "aplicar-cupon" && (f.Avance.Porcentaje == nil || *f.Avance.Porcentaje != 100) {
+			t.Errorf("%s: %+v", f.ID, f.Avance)
 		}
 	}
 	if m, err := s.Medicion(); err != nil || len(m.Misiones) > 0 {

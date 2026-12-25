@@ -55,6 +55,7 @@ type EjecucionMision struct {
 	Revision    RevisionEjecucion `json:"revision"`
 	Pruebas     PruebasEjecucion  `json:"pruebas"`
 	Consumo     []string          `json:"consumo"`
+	Tokens      *int64            `json:"tokens"` // de entrada y salida; nulo si falta el de algún agente
 }
 
 type PasoEjecucion struct {
@@ -128,6 +129,9 @@ func (s Encargos) Ejecucion(sesiones []herdr.Agente) (Ejecucion, error) {
 	ms, antiguas, err := s.Studio()
 	if err != nil {
 		return out, err
+	}
+	if out.Ejemplo {
+		ms = MisionesEjemplo()
 	}
 	out.Antiguas = antiguas
 	runs, err := s.readRuns()
@@ -212,6 +216,9 @@ func (s Encargos) ejecucionDe(m MisionStudio, runs []recordedRun, atena RolEjecu
 			herramientas[rol] = h
 		}
 	}
+	if EsEjemplo(s.root) {
+		x.Linea = lineaEjemplo(m, ahora)
+	}
 	x.ALaVez = maximoALaVez(x.Linea, ahora)
 	agentes := 0
 	for _, t := range x.Linea {
@@ -221,6 +228,13 @@ func (s Encargos) ejecucionDe(m MisionStudio, runs []recordedRun, atena RolEjecu
 	}
 	cs, parcial := consumo(s.dir(m.ID), agentes)
 	x.Consumo = append(x.Consumo, consumoTexto(cs, parcial)...)
+	if len(cs) > 0 && !parcial {
+		var n int64
+		for _, c := range cs {
+			n += c.Entrada + c.Salida
+		}
+		x.Tokens = &n
+	}
 	s.revisionYPruebas(&x, m)
 
 	atena.Hace = "Entiende lo que necesitas y te propone la tarjeta."

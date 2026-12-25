@@ -33,7 +33,7 @@
 {{define "orden"}}<div class="orden"><p>{{.Para}}. <span class="suave">{{if eq .Donde "Chat"}}En el chat:{{else}}En tu terminal:{{end}}</span></p><code>{{.Texto}}</code><button type="button" data-copia="{{.Texto}}" aria-label="Copiar: {{.Texto}}">Copiar</button></div>{{end}}
 
 {{define "mision"}}
-<div class="titular" id="titular"><a class="volver" href="{{ruta "/" .DeProyecto}}">← Todas las misiones</a>
+<div class="titular" id="titular"><a class="volver" href="{{ruta "/sala" .DeProyecto}}">← Todas las misiones</a>
 <h1>{{.Titulo}}</h1>{{if .ParaQue}}<p>{{.ParaQue}}</p>{{end}}</div>
 <section class="ahora{{if .Detenida}} fallo{{end}}" id="ahora" aria-labelledby="t-ahora"><h2 id="t-ahora">{{palabra .}}</h2>
 {{if .Causa}}<div><p{{if .Detenida}} class="causa"{{end}}>{{if .PorTurno}}Espera porque: {{end}}{{.Causa}}</p>{{if .Tecnico}}<details id="d-tecnico"><summary>Lo que quedó registrado</summary><pre>{{.Tecnico}}</pre></details>{{end}}</div>{{end}}

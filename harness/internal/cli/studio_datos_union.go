@@ -25,9 +25,19 @@ type falloPlano string
 
 func (f falloPlano) Error() string { return string(f) }
 
+// leerMapaDato da el mapa adoptado. Si no hay ninguno pero sí una propuesta, enseña la propuesta
+// marcada como tal: es lo que hay que leer para decidir.
 func leerMapaDato(c consultaStudio) (any, error) {
 	codigo, fallo := c.codigo()
-	return LeerMapa(c.Ctx, c.Encargos, codigo, fallo)
+	v, err := LeerMapa(c.Ctx, c.Encargos, codigo, fallo)
+	if err != nil || v.Adoptado {
+		return v, err
+	}
+	p, hay, err := c.Encargos.MapaPropuesto(c.Ctx, codigo, fallo, ordenAdoptar)
+	if err != nil || !hay {
+		return v, err
+	}
+	return p, nil
 }
 
 func leerTableroDato(c consultaStudio) (any, error) {

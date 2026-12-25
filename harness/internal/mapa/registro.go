@@ -318,6 +318,23 @@ func Versiones(raiz string) ([]Version, error) {
 // Actual da el mapa vigente y cada una de sus citas, releída en el commit actual. Sin mapa adoptado,
 // la versión va vacía.
 func Actual(ctx context.Context, raiz string) (Version, Mapa, map[string]Cita, error) {
+	return releido(ctx, raiz, func(vs []Version) int {
+		return slices.IndexFunc(vs, func(v Version) bool { return v.Estado == Vigente })
+	})
+}
+
+// UltimaPropuesta da la propuesta más nueva que nadie ha adoptado, releída igual. Vacía si la última
+// versión ya se decidió.
+func UltimaPropuesta(ctx context.Context, raiz string) (Version, Mapa, map[string]Cita, error) {
+	return releido(ctx, raiz, func(vs []Version) int {
+		if n := len(vs) - 1; n >= 0 && vs[n].Estado == Propuesto {
+			return n
+		}
+		return -1
+	})
+}
+
+func releido(ctx context.Context, raiz string, cual func([]Version) int) (Version, Mapa, map[string]Cita, error) {
 	dir, err := sitio(raiz)
 	if err != nil {
 		return Version{}, Mapa{}, nil, err
@@ -326,7 +343,7 @@ func Actual(ctx context.Context, raiz string) (Version, Mapa, map[string]Cita, e
 	if err != nil {
 		return Version{}, Mapa{}, nil, err
 	}
-	i := slices.IndexFunc(vs, func(v Version) bool { return v.Estado == Vigente })
+	i := cual(vs)
 	if i < 0 {
 		return Version{}, Mapa{}, map[string]Cita{}, nil
 	}

@@ -108,6 +108,10 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			http.ServeContent(w, r, archivo, time.Time{}, bytes.NewReader(raw))
 			return
 		}
+		if r.URL.Path == "/" || r.URL.Path == "/estudio" { // la portada; la Sala de antes sigue en /sala
+			http.Redirect(w, r, enlace("/estudio/", "p", r.URL.Query().Get("p")), http.StatusFound)
+			return
+		}
 		if archivo, ok := strings.CutPrefix(r.URL.Path, "/estudio/"); ok {
 			raw, nombre, ok := archivoEstudio(archivo)
 			if !ok {
@@ -133,11 +137,11 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			return
 		}
 		id, esMision := strings.CutPrefix(r.URL.Path, "/mision/")
-		if r.URL.Path != "/" && r.URL.Path != "/producto" {
+		if r.URL.Path != "/sala" && r.URL.Path != "/producto" {
 			v.contarPendientes()
 		}
 		switch {
-		case r.URL.Path == "/":
+		case r.URL.Path == "/sala":
 			v.Vista = "misiones"
 			ms := v.misiones()
 			v.repartir(ms)

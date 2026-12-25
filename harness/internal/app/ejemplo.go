@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"orq/internal/config"
 	"orq/internal/gitx"
+	"orq/internal/mapa"
 )
 
 // Un proyecto de ejemplo enseña Studio sin gastar tokens. Sus misiones no son encargos: no tienen
@@ -125,7 +127,7 @@ func CrearEjemplo(carpeta string) (string, error) {
 // Las horas parten del arranque, para que la muestra parezca de hoy sin moverse en cada lectura.
 var origenEjemplo = time.Now()
 
-// MisionesEjemplo son las misiones de muestra: una propuesta, una en curso, una retomada y una entregada.
+// MisionesEjemplo son las misiones de muestra: propuesta, en curso, retomada, entregada e integrada.
 func MisionesEjemplo() []MisionStudio {
 	hace := func(min int) time.Time { return origenEjemplo.Add(-time.Duration(min) * time.Minute) }
 	etapa := func(clave, estado string, de, a int, por, causa string) EtapaStudio {
@@ -182,7 +184,18 @@ func MisionesEjemplo() []MisionStudio {
 		Agentes: []AgenteStudio{agente("Orquestador", dirige, AgenteTermino, "Entregó la misión", 0),
 			agente("Constructor", construye, AgenteTermino, "Entregó el cambio", 0), agente("Revisor", revisa, AgenteTermino, "Aprobó el cambio", 0)}}
 
-	out := []MisionStudio{propuesta, entregada, curso, retomada}
+	integrada := MisionStudio{ID: "ejemplo-integrada", Titulo: "Un cupón desconocido no descuenta", ParaQue: "Que un código mal escrito no cambie el precio.",
+		Estado: "Integrada en main", Responsable: "Nadie", Terminada: true, Rama: "encargo/ejemplo-integrada", Commit: "commit-de-ejemplo", Cambios: " 2 files changed, 9 insertions(+)",
+		Reglas: []string{"Un cupón que no existe vale cero."}, Evidencia: []string{"Comprobación: exit 0 · " + prueba, "Revisión: aprobar"}}
+	integrada.DetalleStudio = DetalleStudio{Instrucciones: "Tratar un código que no está en la lista como descuento cero.", Fin: "Un código inventado deja el total igual.", Toca: []string{"tienda/cupones.py", "tests/"}, Cierre: hace(1500),
+		Historia: []EtapaStudio{etapa("aprobar", EtapaHecha, 1540, 1535, "", ""), etapa("preparar", EtapaHecha, 1535, 1534, "", ""),
+			etapa("construir", EtapaHecha, 1534, 1520, "La regla no estaba escrita.", ""), etapa("comprobar", EtapaFallida, 1520, 1519, "", "Una prueba esperaba 100 y recibió 90."),
+			etapa("construir", EtapaHecha, 1518, 1512, "Se corrige lo que marcó la prueba.", ""), etapa("comprobar", EtapaHecha, 1512, 1511, "", ""),
+			etapa("revisar", EtapaHecha, 1510, 1503, "", ""), etapa("entregar", EtapaHecha, 1502, 1500, "", "")},
+		Agentes: []AgenteStudio{agente("Orquestador", dirige, AgenteTermino, "Entregó la misión", 0),
+			agente("Constructor", construye, AgenteTermino, "Entregó el cambio", 0), agente("Revisor", revisa, AgenteTermino, "Aprobó el cambio", 0)}}
+
+	out := []MisionStudio{propuesta, entregada, curso, retomada, integrada}
 	for i := range out {
 		m := &out[i]
 		m.Titulo = prefijoEjemplo + m.Titulo // así se reconoce en cualquier vista
@@ -198,4 +211,104 @@ func MisionesEjemplo() []MisionStudio {
 		}
 	}
 	return out
+}
+
+// lineaEjemplo pone hora y contexto a quien actuó en una misión de muestra. Una de las sesiones del
+// orquestador se llenó y siguió en otra, para que se vea cómo se cuenta.
+func lineaEjemplo(m MisionStudio, ahora time.Time) []TramoEjecucion {
+	out := []TramoEjecucion{}
+	contexto := func(tokens int64, modelo string) *Contexto {
+		ventana, limite := int64(1_000_000), int64(200_000)
+		return &Contexto{Tokens: &tokens, Ventana: &ventana, Limite: &limite, Pasado: tokens >= limite, Modelo: modelo}
+	}
+	poner := func(rol string, desde, hasta time.Time, estado string, c *Contexto) {
+		t := TramoEjecucion{Rol: rol, Intento: 1, Inicio: desde, Estado: estado, Contexto: c, Segundos: enSegundos(ahora.Sub(desde))}
+		if !hasta.IsZero() {
+			t.Fin, t.Segundos = &hasta, enSegundos(hasta.Sub(desde))
+		}
+		out = append(out, t)
+	}
+	modelo := map[string]string{}
+	for _, a := range m.Agentes {
+		modelo[a.Rol] = a.Modelo
+	}
+	fin := time.Time{}
+	for i, h := range m.Historia {
+		rol := map[string]string{"construir": "Constructor", "comprobar": "Cthulhu", "revisar": "Revisor"}[h.Clave]
+		if rol == "" {
+			continue
+		}
+		estado := AgenteTermino
+		switch h.Estado {
+		case EtapaEnCurso:
+			estado = AgenteTrabaja
+		case EtapaInterrumpida:
+			estado = tramoCortado
+		case EtapaFallida:
+			estado = tramoFallo
+		}
+		var c *Contexto
+		if rol != "Cthulhu" {
+			c = contexto(int64(38_000+17_000*i), modelo[rol])
+		}
+		poner(rol, h.Inicio, h.Fin, estado, c)
+		fin = h.Fin
+	}
+	if len(out) > 0 {
+		desde, estado := out[0].Inicio, AgenteTermino
+		if fin.IsZero() {
+			estado = AgenteTrabaja
+		}
+		if m.Construcciones > 1 { // la que se llenó
+			corte := out[1].Inicio
+			poner("Orquestador", desde, corte, AgenteTermino, contexto(204_000, modelo["Orquestador"]))
+			out[len(out)-1].Renovada, desde = true, corte
+		}
+		poner("Orquestador", desde, fin, estado, contexto(61_000, modelo["Orquestador"]))
+	}
+	return out
+}
+
+// mapaEjemplo es el mapa de la tienda de muestra. Sus citas señalan los archivos de archivosEjemplo.
+func mapaEjemplo() (mapa.Mapa, map[string]mapa.Cita) {
+	const pedido, tope, descuento = "tienda/pedidos.py:6", "tienda/pedidos.py:9", "tienda/cupones.py:6"
+	const pruebaCupon, pruebaNada = "tests/test_pedidos.py:7", "tests/test_pedidos.py:10"
+	m := mapa.Mapa{
+		Producto: mapa.Producto{Nombre: "Tienda de ejemplo", Que: "Una tienda pequeña que cobra pedidos y aplica cupones.", ParaQuien: "Quien atiende la caja.", Citas: []string{"README.md:1"}},
+		Componentes: []mapa.Componente{
+			{ID: "pedidos", Nombre: "Pedidos", Proposito: "Suma lo que se compra y lo cobra una sola vez.", Rutas: []string{"tienda/pedidos.py"}},
+			{ID: "cupones", Nombre: "Cupones", Proposito: "Decide cuánto se descuenta.", Rutas: []string{"tienda/cupones.py"}},
+		},
+		Reglas: []mapa.Regla{
+			{ID: "nunca-negativo", Texto: "El total de un pedido nunca es negativo.", Componente: "pedidos", Codigo: []string{tope}, Pruebas: []string{pruebaCupon}},
+			{ID: "cupon-desconocido", Texto: "Un cupón que no existe vale cero.", Componente: "cupones", Codigo: []string{descuento}, Pruebas: []string{pruebaNada}},
+		},
+		Funciones: []mapa.Funcion{
+			{ID: "cobrar", Nombre: "Cobrar un pedido", Proposito: "Que el cliente pague lo justo, una vez.", Componentes: []string{"pedidos"}, Reglas: []string{"nunca-negativo"}, Misiones: []string{"ejemplo-entregada", "ejemplo-retomada"}, Codigo: []string{pedido}, Pruebas: []string{pruebaCupon}},
+			{ID: "buscar", Nombre: "Buscar un pedido", Proposito: "Encontrarlo sin saber su número.", Componentes: []string{"pedidos"}, Misiones: []string{"ejemplo-en-curso"}},
+			{ID: "aplicar-cupon", Nombre: "Aplicar un cupón", Proposito: "Bajar el precio con un código.", Componentes: []string{"cupones", "pedidos"}, Reglas: []string{"cupon-desconocido"}, Misiones: []string{"ejemplo-integrada"}, Codigo: []string{descuento}, Pruebas: []string{pruebaNada}},
+			{ID: "vencer-cupon", Nombre: "Avisar de un cupón vencido", Proposito: "Explicar por qué no bajó el precio.", Componentes: []string{"cupones"}, Depende: []string{"aplicar-cupon"}, Misiones: []string{"ejemplo-propuesta"}},
+			{ID: "devolver", Nombre: "Devolver un pedido", Proposito: "Deshacer una compra.", Componentes: []string{"pedidos"}, Depende: []string{"cobrar"}},
+		},
+		Personas:     []mapa.Vecino{{ID: "caja", Nombre: "Quien atiende la caja", Que: "Cobra y aplica cupones."}},
+		Sistemas:     []mapa.Vecino{{ID: "banco", Nombre: "Pasarela de pago", Que: "Autoriza cada cobro."}},
+		Contenedores: []mapa.Contenedor{{ID: "programa", Nombre: "Programa de la tienda", Tecnologia: "Python", Que: "Calcula y cobra los pedidos.", Componentes: []string{"pedidos", "cupones"}, Usa: []string{"banco"}, Citas: []string{pedido}}},
+	}
+	citas := map[string]mapa.Cita{"README.md:1": {Ruta: "README.md", Linea: 1, Estado: mapa.CitaVigente}}
+	for _, c := range []mapa.Cita{{Ruta: "tienda/pedidos.py", Linea: 6}, {Ruta: "tienda/pedidos.py", Linea: 9}, {Ruta: "tienda/cupones.py", Linea: 6},
+		{Ruta: "tests/test_pedidos.py", Linea: 7, Prueba: true}, {Ruta: "tests/test_pedidos.py", Linea: 10, Prueba: true}} {
+		c.Estado = mapa.CitaVigente
+		citas[c.String()] = c
+	}
+	return m, citas
+}
+
+func funcionEjemplo(id string) string {
+	m, _ := mapaEjemplo()
+	for _, f := range m.Funciones {
+		if slices.Contains(f.Misiones, id) {
+			return f.Nombre
+		}
+	}
+	return Desconocido
 }
