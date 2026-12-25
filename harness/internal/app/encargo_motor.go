@@ -278,7 +278,7 @@ func comandoAgente(c config.AgenteEncargo, base ...string) []string {
 	return append(base, c.Args...)
 }
 
-const esquemaDictamen = `{"type":"object","properties":{"veredicto":{"type":"string","enum":["aprobar","corregir"]},"hallazgos":{"type":"array","items":{"type":"string"},"description":"solo problemas que obligan a corregir, vacío al aprobar"},"observaciones":{"type":"array","items":{"type":"object","properties":{"criterio":{"type":"integer"},"control":{"type":"string"},"evidencia":{"type":"string"}},"required":["criterio","evidencia"],"additionalProperties":false},"description":"qué comprobaste de cada criterio numerado"}},"required":["veredicto","hallazgos"],"additionalProperties":false}`
+const esquemaDictamen = `{"type":"object","properties":{"veredicto":{"type":"string","enum":["aprobar","corregir"]},"hallazgos":{"type":"array","items":{"type":"string"},"description":"solo problemas que obligan a corregir, vacío al aprobar"},"observaciones":{"type":"array","items":{"type":"object","properties":{"obligacion":{"type":"string"},"control":{"type":"string"},"evidencia":{"type":"string"}},"required":["obligacion","evidencia"],"additionalProperties":false},"description":"qué comprobaste de cada obligación, por su id"}},"required":["veredicto","hallazgos"],"additionalProperties":false}`
 
 // --restricted deja las herramientas de archivos dentro de la carpeta y excluye la terminal
 // y los ajustes del usuario. Ninguno de los dos papeles puede pedir más permisos.

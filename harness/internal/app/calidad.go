@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,11 +35,13 @@ type resultadoControl struct {
 	Exit        *int   `json:"exit"` // nil: no llegó a correr
 }
 
-// observacion es lo que el revisor dice haber visto de un criterio, por su número.
+// observacion es lo que el revisor dice haber visto de una obligación, por su id. Las guardadas
+// antes de los ids la señalan por su número en la lista de entonces.
 type observacion struct {
-	Criterio  int    `json:"criterio"`
-	Control   string `json:"control,omitempty"`
-	Evidencia string `json:"evidencia"`
+	Obligacion string `json:"obligacion,omitempty"`
+	Criterio   int    `json:"criterio,omitempty"`
+	Control    string `json:"control,omitempty"`
+	Evidencia  string `json:"evidencia"`
 }
 
 type calidadEncargo struct {
@@ -273,28 +277,98 @@ func (c calidadEncargo) paso(nombre string) bool {
 	return slices.ContainsFunc(c.Controles, func(r resultadoControl) bool { return r.Nombre == nombre && r.Exit != nil && *r.Exit == 0 })
 }
 
-type criterio struct{ clase, texto string }
+// criterio es una obligación de la tarjeta. Su id sale de la clase y del texto normalizado: no
+// depende de en qué línea esté ni de cuántas haya alrededor.
+type criterio struct{ id, clase, texto string }
 
-// criterios son cada línea de «termina cuando» y cada regla.
-func (p propuestaEncargo) criterios() []criterio {
+func idObligacion(clase, texto string) string {
+	h := sha256.Sum256([]byte(clase + "\n" + strings.ToLower(strings.Join(strings.Fields(texto), " "))))
+	return "o-" + hex.EncodeToString(h[:4])
+}
+
+// lineasCriterio son cada línea de «termina cuando» y cada regla, como se numeraban antes de los ids.
+func (p propuestaEncargo) lineasCriterio() []criterio {
 	var out []criterio
 	for _, l := range strings.Split(p.Fin, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
-			out = append(out, criterio{"Termina cuando", l})
+			out = append(out, criterio{idObligacion("Termina cuando", l), "Termina cuando", l})
 		}
 	}
 	for _, r := range p.Reglas {
-		out = append(out, criterio{"Regla", strings.Join(strings.Fields(r), " ")})
+		t := strings.Join(strings.Fields(r), " ")
+		out = append(out, criterio{idObligacion("Regla", t), "Regla", t})
 	}
 	return out
+}
+
+// criterios son las obligaciones, sin repetir: la misma escrita dos veces es una sola.
+func (p propuestaEncargo) criterios() []criterio {
+	var out []criterio
+	for _, c := range p.lineasCriterio() {
+		if !slices.ContainsFunc(out, func(o criterio) bool { return o.id == c.id }) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// obligacionDe resuelve lo que escribió quien propone: un id o el texto de la obligación.
+func (p propuestaEncargo) obligacionDe(v string) (string, bool) {
+	for _, c := range p.criterios() {
+		if v == c.id || idObligacion(c.clase, v) == c.id {
+			return c.id, true
+		}
+	}
+	return "", false
+}
+
+// validarRespaldos exige que cada control nombrado exista en la tarjeta y que cada obligación sea suya.
+func (p propuestaEncargo) validarRespaldos() error {
+	for nombre, lista := range p.Respaldos {
+		if !slices.ContainsFunc(p.controles(), func(c Control) bool { return c.Nombre == nombre }) {
+			return fmt.Errorf("respaldos nombra el control %q, que la tarjeta no tiene", nombre)
+		}
+		for _, o := range lista {
+			if _, ok := p.obligacionDe(o); !ok {
+				return fmt.Errorf("respaldos: %q no es una obligación de la tarjeta (usa su texto exacto o su id)", o)
+			}
+		}
+	}
+	return nil
+}
+
+// respaldadaPor dice qué controles asigna la tarjeta a esa obligación, en el orden en que corren.
+func (p propuestaEncargo) respaldadaPor(id string) []string {
+	var out []string
+	for _, c := range p.controles() {
+		if slices.ContainsFunc(p.Respaldos[c.Nombre], func(v string) bool { o, ok := p.obligacionDe(v); return ok && o == id }) {
+			out = append(out, c.Nombre)
+		}
+	}
+	return out
+}
+
+// lineaRespaldos va en la tarjeta solo si la tarjeta los declara: las antiguas se leen igual.
+func (p propuestaEncargo) lineaRespaldos() string {
+	if len(p.Respaldos) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("🔗 Lo demuestra:\n")
+	for _, c := range p.criterios() {
+		if por := p.respaldadaPor(c.id); len(por) > 0 {
+			fmt.Fprintf(&b, "   - %s [%s] ← %s\n", c.texto, c.id, strings.Join(por, ", "))
+		}
+	}
+	return b.String()
 }
 
 // pedirEvidencia es lo que se añade al revisor.
 func (e EstadoEncargo) pedirEvidencia() string {
 	var b strings.Builder
-	b.WriteString("En «observaciones» pon, por cada criterio que hayas comprobado tú, su número y qué viste, con archivo y línea. Si un control lo demuestra, pon además su nombre exacto en «control». No incluyas los que no pudiste comprobar.\nCriterios:\n")
-	for i, c := range e.Propuesta.criterios() {
-		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, c.clase, c.texto)
+	b.WriteString("En «observaciones» pon, por cada obligación que hayas comprobado tú, su id exacto en «obligacion» y qué viste, con archivo y línea. Si un control lo demuestra, pon además su nombre exacto en «control». No incluyas las que no pudiste comprobar.\nObligaciones:\n")
+	for _, c := range e.Propuesta.criterios() {
+		fmt.Fprintf(&b, "- [%s] %s: %s\n", c.id, c.clase, c.texto)
 	}
 	b.WriteString("Controles:\n")
 	for _, c := range e.Calidad.Controles {
@@ -303,21 +377,33 @@ func (e EstadoEncargo) pedirEvidencia() string {
 	return b.String() + "\n"
 }
 
-// Respaldo es un criterio de la tarjeta y lo que lo demuestra. Sin pruebas, está sin comprobar.
+// Respaldo es una obligación de la tarjeta y lo que la demuestra. Sin pruebas, está sin comprobar.
 type Respaldo struct {
+	ID      string   `json:"id"`
 	Clase   string   `json:"clase"` // Termina cuando o Regla
 	Texto   string   `json:"texto"`
 	Pruebas []string `json:"pruebas"`
 }
 
+// respaldos une cada obligación con lo que la demuestra, solo por vínculo explícito: el revisor
+// la nombra por su id, o la tarjeta asigna un control a ella. Un control que pasó sin vínculo no
+// demuestra ninguna en concreto.
 func (e EstadoEncargo) respaldos() []Respaldo {
 	out := []Respaldo{}
-	todos := e.Propuesta.criterios()
-	unico := len(todos)-len(e.Propuesta.Reglas) == 1 // con varios, el comando no dice cuál demuestra
-	for i, c := range todos {
+	legado := e.Propuesta.lineasCriterio()
+	deQue := func(o observacion) string {
+		if o.Obligacion != "" {
+			return o.Obligacion
+		}
+		if o.Criterio >= 1 && o.Criterio <= len(legado) {
+			return legado[o.Criterio-1].id
+		}
+		return ""
+	}
+	for _, c := range e.Propuesta.criterios() {
 		pruebas := []string{}
 		for _, o := range e.Calidad.Observaciones {
-			if o.Criterio != i+1 || strings.TrimSpace(o.Evidencia) == "" {
+			if deQue(o) != c.id || strings.TrimSpace(o.Evidencia) == "" {
 				continue
 			}
 			t := "el revisor observó: " + strings.Join(strings.Fields(o.Evidencia), " ")
@@ -326,10 +412,12 @@ func (e EstadoEncargo) respaldos() []Respaldo {
 			}
 			pruebas = append(pruebas, t)
 		}
-		if len(pruebas) == 0 && unico && c.clase == "Termina cuando" && e.Calidad.paso(nombreComando) {
-			pruebas = append(pruebas, "control «"+nombreComando+"», pasó. Es el que la tarjeta asigna a este criterio, nadie más lo observó")
+		for _, nombre := range e.Propuesta.respaldadaPor(c.id) {
+			if e.Calidad.paso(nombre) {
+				pruebas = append(pruebas, "control «"+nombre+"», pasó. La tarjeta se lo asigna a esta obligación")
+			}
 		}
-		out = append(out, Respaldo{c.clase, c.texto, pruebas})
+		out = append(out, Respaldo{c.id, c.clase, c.texto, pruebas})
 	}
 	return out
 }
