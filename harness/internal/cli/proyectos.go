@@ -26,7 +26,7 @@ func runProyecto(args []string, in io.Reader, out, errs io.Writer) int {
 }
 
 func ordenProyecto(args []string, in io.Reader, out io.Writer) error {
-	uso := errors.New(strings.TrimSpace(usoProyecto))
+	uso := errors.New(strings.ReplaceAll(strings.TrimSpace(usoProyecto), "orq2", identidad.Comando()))
 	if len(args) == 0 {
 		return uso
 	}
@@ -149,7 +149,7 @@ func runCola(args []string, out, errs io.Writer) int {
 	}
 	err := noEsResponsable()
 	if err == nil && len(formato) > 0 && (len(formato) > 1 || formato[0] != "--json") {
-		err = errors.New(strings.TrimSpace(usoProyecto))
+		err = errors.New(strings.ReplaceAll(strings.TrimSpace(usoProyecto), "orq2", identidad.Comando()))
 	}
 	if err == nil {
 		var colas []app.ColaProyecto

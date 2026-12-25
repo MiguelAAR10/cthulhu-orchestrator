@@ -17,7 +17,7 @@ const usoCola = `  orq2 encargo cola [--json] | prioridad ID alta|normal|baja | 
 
 // encargoCola atiende la cola. Devuelve false si la orden no es suya.
 func encargoCola(s app.Encargos, cmd string, args []string, out io.Writer) (bool, error) {
-	uso := errors.New(strings.TrimSpace(usoCola))
+	uso := errors.New(strings.ReplaceAll(strings.TrimSpace(usoCola), "orq2", identidad.Comando()))
 	switch cmd {
 	case "cola":
 		c, err := s.Cola()

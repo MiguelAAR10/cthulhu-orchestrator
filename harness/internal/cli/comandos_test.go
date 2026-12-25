@@ -88,6 +88,10 @@ func TestTablaIgualAlDespacho(t *testing.T) {
 			got = append(got, perfil.Roles...)
 			slices.Sort(got)
 		}
+		if c == "skills" { // las habilidades se reparten aparte, con esta misma lista
+			got = append(got, ordenesHabilidades...)
+			slices.Sort(got)
+		}
 		if want := slices.Sorted(slices.Values(subs)); !slices.Equal(got, want) {
 			t.Errorf("%s: dispatch %q table %q", c, got, want)
 		}
