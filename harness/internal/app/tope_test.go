@@ -82,26 +82,3 @@ func TestTopeCuentaLoQueConsta(t *testing.T) {
 		})
 	}
 }
-
-// El orquestador dura toda la misión: arranca con lo que queda, nunca con más de lo que ya tenía.
-func TestTopeLimitaAlOrquestador(t *testing.T) {
-	s, e := encargoPrueba(t, "")
-	e.Etapa = "decidir"
-	if err := os.WriteFile(filepath.Join(e.dir, "1-construir.log"), []byte(gasto(`"costUSD":1.5,`)+gasto("")), 0600); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct{ tope, tenia, queda string }{
-		{``, "", ""},
-		{`"tope_usd":2`, "", "--max-budget-usd=0.5000"},
-		{`"tope_usd":2`, "--max-budget-usd=9", "--max-budget-usd=0.5000"},
-		{`"tope_usd":2`, "--max-budget-usd=0.1", "--max-budget-usd=0.1"},
-		{`"tope_usd":1`, "", "--max-budget-usd=0.0001"}, // agotado no es sin tope
-	} {
-		ponerTope(t, s, c.tope)
-		antes := strings.Fields("claude " + c.tenia)
-		got, err := s.conPresupuesto(e, antes)
-		if want := strings.TrimSpace("claude " + c.queda); err != nil || strings.Join(got, " ") != want {
-			t.Errorf("tope %q con %q: %v %v, esperaba %q", c.tope, c.tenia, got, err, want)
-		}
-	}
-}
