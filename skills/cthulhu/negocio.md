@@ -2,6 +2,16 @@
 
 Lee solo la sección que necesites. Las reglas del sí están en `SKILL.md` y no cambian aquí.
 
+## Qué conviene hacer
+
+- **«¿Qué tengo hoy?»**: `cthulhu hoy` da lo que espera decisión, lo que corre, lo parado y las decisiones que vencen, en todos los proyectos. Cuéntalo tal cual, empezando por lo que espera al responsable.
+- **«¿Qué conviene mejorar?»**: `cthulhu diagnostico --json`, en la carpeta del proyecto. Trae hechos con citas y hasta tres mejoras candidatas, ordenadas por una regla fija que no sabe del negocio. El juicio es tuyo:
+  1. Abre las citas de cada candidata y descarta la que no se sostenga. «No encontré pruebas» es una pista por nombres, no una medida.
+  2. Compárala con lo que el responsable intenta conseguir. Puedes cambiar el orden o proponer otra, con su cita y su comprobación.
+  3. Responde en menos de una pantalla: qué hace, qué está en riesgo, qué no se sabe y tres mejoras como mucho, cada una con cita y cómo comprobarla. Lo desconocido se dice.
+
+  Si falta el mapa del producto, sigue con la sección siguiente antes de recomendar.
+
 ## Entender el producto
 
 1. `cthulhu producto --retomar --pendientes` da el mapa guardado, comprobado contra el commit actual. No escribe nada.

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<noscript><meta http-equiv="refresh" content="30"></noscript>
+<title>Hoy · Studio</title>
+<link rel="icon" href="/web/pulpo-think.png"><link rel="stylesheet" href="/web/estudio.css"><link rel="stylesheet" href="/web/hoy.css"><script src="/web/estudio.js" defer></script></head>
+<body data-cada="{{.Cada}}">
+<a class="salto" href="#contenido">Ir al contenido</a>
+<nav class="barra" aria-label="Studio"><span class="marca">Cthulhu Studio</span>
+<a href="{{.Ir "/"}}">Inicio</a><a href="{{.Ir "/hoy"}}" aria-current="page">Hoy</a><a href="{{.Ir "/agentes"}}">Agentes</a><a href="{{.Ir "/historia"}}">Historia</a><a href="{{.Ir "/conocimiento"}}">Producto</a><a href="{{.Ir "/arquitectura"}}">Arquitectura</a><a href="{{.Ir "/skills"}}">Skills</a>
+<span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span></nav>
+<p id="corte" role="alert" hidden></p><p id="dicho" class="vh" role="status"></p>
+<main id="contenido" tabindex="-1">
+{{if .Varios}}<nav class="proyectos" id="proyectos" aria-label="Proyectos"><a href="/hoy"{{if not .Sel.ID}} aria-current="true"{{end}}>Todos</a>{{range .Proyectos}}<a href="{{ruta "/hoy" .ID}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}}</a>{{end}}</nav>{{end}}
+<div class="titular" id="titular"><h1>Hoy</h1></div>
+{{if .Error}}<p class="causa" id="f-error">{{.Error}}</p>{{end}}
+{{range .Grupos}}<section id="{{.Clave}}" aria-labelledby="t-{{.Clave}}"><h2 id="t-{{.Clave}}">{{.Nombre}}</h2>
+{{if .Cosas}}<ul id="l-{{.Clave}}">{{range .Cosas}}<li><strong>{{if .Mision}}<a href="{{ruta (print "/mision/" .Mision) .DeProyecto}}">{{.Titulo}}</a>{{else}}{{.Titulo}}{{end}}</strong><br>{{.Estado}}<br><span class="suave">{{.Proyecto}} · {{.Cita}}</span></li>{{end}}</ul>{{else}}<p class="suave">{{.Vacio}}</p>{{end}}</section>
+{{end}}
+{{if .Hoy.Desconocido}}<section id="desconocido" aria-labelledby="t-desconocido"><h2 id="t-desconocido">No se sabe</h2><ul>{{range .Hoy.Desconocido}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
+{{with .Diag}}<div class="titular" id="diagnostico"><h1>Diagnóstico de {{.Proyecto}}</h1><p class="suave">Son hechos leídos del proyecto y ordenados por una regla fija. Cuál conviene lo valora Atena contigo.</p></div>
+<section id="mejoras" aria-labelledby="t-mejoras"><h2 id="t-mejoras">Mejoras candidatas</h2>{{if .Mejoras}}<ol>{{range .Mejoras}}<li><strong>{{.Texto}}</strong><br>Por qué: {{.Porque}}<br>Cómo comprobarla: {{.Comprobar}}{{template "citas" .Citas}}</li>{{end}}</ol>{{else}}<p class="suave">Ninguna sale de los datos.</p>{{end}}</section>
+<section id="hace" aria-labelledby="t-hace"><h2 id="t-hace">Qué hace</h2>{{template "hechos" .Hace}}</section>
+<section id="riesgo" aria-labelledby="t-riesgo"><h2 id="t-riesgo">Qué está en riesgo</h2>{{template "hechos" .Riesgos}}</section>
+<section id="dudas" aria-labelledby="t-dudas"><h2 id="t-dudas">Qué no se sabe</h2>{{template "hechos" .Desconocido}}</section>{{end}}
+</main></body></html>
+{{define "hechos"}}{{if .}}<ul>{{range .}}<li>{{.Texto}}{{template "citas" .Citas}}</li>{{end}}</ul>{{else}}<p class="suave">Nada en lo que se miró.</p>{{end}}{{end}}
+{{define "citas"}}{{if .}}<br><span class="suave">{{range $i, $c := .}}{{if $i}} · {{end}}<code>{{$c}}</code>{{end}}</span>{{end}}{{end}}
