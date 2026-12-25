@@ -52,7 +52,7 @@ func runEncargo(args []string, in io.Reader, out, errs io.Writer) int {
 }
 
 func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
-	uso := errors.New(strings.TrimSpace(usoEncargo))
+	uso := errors.New(strings.ReplaceAll(strings.TrimSpace(usoEncargo), "orq2", identidad.Comando()))
 	if len(args) == 0 {
 		return uso
 	}

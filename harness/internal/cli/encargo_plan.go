@@ -50,7 +50,7 @@ func encargoPlan(s app.Encargos, cmd string, args []string, out io.Writer) (bool
 			p, err = s.Plan(args[0])
 			ps = append(ps, p)
 		default:
-			err = errors.New(strings.TrimSpace(usoEncargo))
+			err = errors.New(strings.ReplaceAll(strings.TrimSpace(usoEncargo), "orq2", identidad.Comando()))
 		}
 		if err != nil {
 			return true, err
