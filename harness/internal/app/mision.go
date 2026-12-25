@@ -593,7 +593,7 @@ func (e EstadoEncargo) siguiente() string {
 	case e.definitivo:
 		return "Leer el motivo y proponer otro encargo si aún hace falta"
 	case e.SeRetoma:
-		return "Esperar: se retoma solo. Si no avanza, usar " + cmd + " encargo continuar " + e.ID
+		return "Esperar. " + avisoRetoma()
 	case e.Resultado == enCola:
 		return "Esperar su puesto en la cola"
 	case e.Resultado == "bloqueado" && e.mision():

@@ -222,8 +222,8 @@ func TestColaTrasReiniciar(t *testing.T) {
 	}
 	fin := verCola(t, s, a.ID)
 	n, _ := gitx.Principal(context.Background(), s.root, "rev-list", "--count", fin.Propuesta.Base+".."+fin.Commit)
-	if fin.Resultado != "entregado" || n != "1" || len(fin.Apartado) != 1 {
-		t.Fatalf("%s commits %s %+v", fin.Resultado, n, fin.Apartado)
+	if fin.Resultado != "entregado" || n != "1" || len(fin.Apartado) != 1 || !strings.Contains(strings.Join(fin.Duraciones, " "), "construir (interrumpido)") {
+		t.Fatalf("%s commits %s %+v %v", fin.Resultado, n, fin.Apartado, fin.Duraciones)
 	}
 	if err := s.Ejecutar(b.ID); err != nil {
 		t.Fatal(err)
@@ -264,6 +264,16 @@ func TestAgenteMuerto(t *testing.T) {
 	if err := s.Ejecutar(otro.ID); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Al apagar la VM la comprobación puede caer antes que su motor. Eso no es un fallo del código.
+func TestComprobacionMuertaNoPideReparar(t *testing.T) {
+	s, e := encargoPrueba(t, "apagan")
+	aprobarPrueba(t, s, e)
+	if err := s.Ejecutar(e.ID); err != nil {
+		t.Fatal(err)
+	}
+	trazaEncargo(t, "lanzar construir comprobar comprobar revisar")
 }
 
 // El motor muere una y otra vez en la misma etapa: el tercero no repite, para.

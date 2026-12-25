@@ -149,7 +149,7 @@ func TestMisionRetomaTrasElCorte(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if r, _ = s.Relevo(id); r.Estado != "bloqueado" || !r.SeRetoma || !strings.Contains(r.Siguiente.Que, "encargo continuar") {
+		if r, _ = s.Relevo(id); r.Estado != "bloqueado" || !r.SeRetoma || !strings.Contains(r.Siguiente.Que, "encargo reanudar") {
 			t.Fatalf("no avisa del corte: %+v", r)
 		}
 		r, err := s.Retomar(id)

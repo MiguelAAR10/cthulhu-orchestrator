@@ -79,6 +79,7 @@ echo "comprobación ok, aprobado"
 set -eu
 [ "$1" = 'un argumento' ]
 echo comprobar >> "$TRAZA"
+if [ "$MODO" = apagan ] && [ ! -e "$TRAZA.ya" ]; then : > "$TRAZA.ya"; kill -TERM $$; fi
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/$(git branch --show-current))" ]
 [ -z "$(git status --porcelain)" ]
 if [ "$MODO" = dos ] || { [ "$MODO" = una ] && [ "$(cat dato)" = uno ]; }; then

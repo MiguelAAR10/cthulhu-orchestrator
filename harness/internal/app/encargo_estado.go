@@ -217,6 +217,9 @@ func (e *EstadoEncargo) transicion(v diario.Evento) error {
 			return invalido
 		}
 		interrumpida, motivo := e.Etapa, e.Motivo
+		if v.Actor == porMotor && !e.inicio.IsZero() {
+			e.Duraciones = append(e.Duraciones, interrumpida+" (interrumpido)")
+		}
 		e.inicio, e.Resultado, e.Motivo, e.HuellaInforme = time.Time{}, "aprobado", "", ""
 		switch v.Actor {
 		case porMotor:
@@ -411,7 +414,7 @@ func (s Encargos) ver(id string) (EstadoEncargo, error) {
 			e.SeRetoma = len(s.sinMotor(e)) > 0
 			e.Resultado, e.Motivo = "bloqueado", "el ejecutor se detuvo en "+e.Etapa+". Usa "+identidad.Comando()+" encargo continuar "+e.ID
 			if e.SeRetoma {
-				e.Motivo = "el ejecutor se detuvo en " + e.Etapa + ". " + avisoRetoma(e)
+				e.Motivo = "el ejecutor se detuvo en " + e.Etapa + ". " + avisoRetoma()
 			}
 		}
 	}
@@ -419,7 +422,7 @@ func (s Encargos) ver(id string) (EstadoEncargo, error) {
 		e.SeRetoma = len(s.sinMotor(e)) > 0
 		seguir := "Usa " + identidad.Comando() + " encargo continuar " + e.ID
 		if e.SeRetoma {
-			seguir = avisoRetoma(e)
+			seguir = avisoRetoma()
 		}
 		e.Resultado, e.Motivo = "bloqueado", strings.TrimPrefix(e.Motivo+". ", ". ")+"Nadie dirige la misión. "+seguir
 	}

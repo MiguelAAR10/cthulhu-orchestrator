@@ -409,15 +409,15 @@ func (s Encargos) corrida(e EstadoEncargo) (recordedRun, bool) {
 	return runs[i], true
 }
 
-// murio dice si al agente lo mató algo de fuera. En la comprobación solo cuenta SIGKILL: las demás
-// señales pueden ser un fallo del propio programa, y eso hay que corregirlo.
+// murio dice si al agente lo mató algo de fuera. En la comprobación solo cuentan SIGKILL y SIGTERM: las
+// demás señales pueden ser un fallo del propio programa, y eso hay que corregirlo.
 func (s Encargos) murio(e EstadoEncargo, rol string, code int) bool {
 	r, ok := s.corrida(e)
 	if !ok || r.end == nil {
 		return false
 	}
 	if signal := dataInt(r.end.Datos, "signal"); rol == "exam" {
-		return signal == 9
+		return signal == 9 || signal == 15
 	}
 	return code > 128
 }
@@ -452,6 +452,6 @@ func (s Encargos) soltarHuerfanos(e EstadoEncargo, runs []recordedRun) error {
 	return nil
 }
 
-func avisoRetoma(e EstadoEncargo) string {
-	return "Se retoma solo. Si no avanza, usa " + identidad.Comando() + " encargo continuar " + e.ID
+func avisoRetoma() string {
+	return "Se retoma solo en segundos o, si se reinició la VM, al escribir a Claude en el proyecto. Para hacerlo ya, " + identidad.Comando() + " encargo reanudar"
 }
