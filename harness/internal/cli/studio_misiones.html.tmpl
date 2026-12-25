@@ -1,13 +1,14 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <noscript><meta http-equiv="refresh" content="10"></noscript>
-<title>{{if .Esperan}}({{len .Esperan}}) {{end}}{{.Titulo}} · Studio</title>
-<link rel="icon" href="/web/pulpo-think.png"><link rel="stylesheet" href="/web/estudio.css"><script src="/web/estudio.js" defer></script></head>
+<title>{{if .Pendientes}}({{.Pendientes}}) {{end}}{{.Titulo}} · Cthulhu Studio</title>
+<link rel="icon" href="/web/pulpo-think.png"><link rel="stylesheet" href="/web/estudio.css"><link rel="stylesheet" href="/web/sala.css"><script src="/web/tema.js"></script><script src="/web/estudio.js" defer></script><script src="/web/sala.js" defer></script></head>
 <body data-cada="{{.Cada}}">
 <a class="salto" href="#contenido">Ir al contenido</a>
-<nav class="barra" aria-label="Studio"><span class="marca">Cthulhu Studio</span>
-<a href="{{.Ir "/"}}"{{if eq .Vista "misiones"}} aria-current="page"{{end}}>Inicio</a><a href="{{.Ir "/agentes"}}"{{if eq .Vista "agentes"}} aria-current="page"{{end}}>Agentes</a><a href="{{.Ir "/historia"}}"{{if eq .Vista "historia"}} aria-current="page"{{end}}>Historia</a><a href="{{.Ir "/conocimiento"}}"{{if eq .Vista "conocimiento"}} aria-current="page"{{end}}>Producto</a><a href="{{.Ir "/arquitectura"}}"{{if eq .Vista "arquitectura"}} aria-current="page"{{end}}>Arquitectura</a><a href="{{.Ir "/skills"}}"{{if eq .Vista "skills"}} aria-current="page"{{end}}>Skills</a>
-<span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span></nav>
+<nav class="barra" aria-label="Studio"><span class="marca"><img src="/web/pulpo-build.png" alt="" width="60" height="56"><span><small>AI Edge Runners</small>Cthulhu Studio</span></span>
+<span id="aviso">{{if .Pendientes}}<a class="aviso" href="{{.Ir "/"}}#toca">Te toca: {{.Pendientes}}</a>{{else if .SinContar}}Te toca: desconocido{{end}}</span>
+<a href="{{.Ir "/"}}"{{if eq .Vista "misiones"}} aria-current="page"{{end}}>Sala</a><a href="{{.Ir "/agentes"}}"{{if eq .Vista "agentes"}} aria-current="page"{{end}}>Agentes</a><a href="{{.Ir "/historia"}}"{{if eq .Vista "historia"}} aria-current="page"{{end}}>Historia</a><a href="{{.Ir "/conocimiento"}}"{{if eq .Vista "conocimiento"}} aria-current="page"{{end}}>Producto</a><a href="{{.Ir "/arquitectura"}}"{{if eq .Vista "arquitectura"}} aria-current="page"{{end}}>Arquitectura</a><a href="{{.Ir "/skills"}}"{{if eq .Vista "skills"}} aria-current="page"{{end}}>Skills</a>
+<span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span><button type="button" id="tema">Cambiar tema</button></nav>
 <p id="corte" role="alert" hidden></p><p id="dicho" class="vh" role="status"></p>
 <main id="contenido" tabindex="-1">
 {{if .Varios}}<nav class="proyectos" id="proyectos" aria-label="Proyectos"><a href="{{.Aca ""}}"{{if not .Sel.ID}} aria-current="true"{{end}}>Todos</a>{{range .Proyectos}}<a href="{{$.Aca .ID}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}}</a>{{end}}</nav>{{end}}
@@ -23,39 +24,6 @@
 {{else if eq .Vista "arquitectura"}}{{template "arquitectura" .}}
 {{else}}{{template "conocimiento" .Saber}}{{end}}
 </main></body></html>
-
-{{define "general"}}
-<div class="titular" id="titular"><h1>{{.Titular}}</h1>
-{{if .Cuenta}}<p class="cuenta">{{range .Cuenta}}<span>{{.}}</span>{{end}}</p>{{end}}</div>
-{{if and .Varios (not .Sel.ID)}}<ul class="tarjetas" id="l-proy">{{range .Proyectos}}<li id="p-{{.ID}}"><h2><a href="{{ruta "/" .ID}}">{{.Nombre}}</a></h2>{{if .Proposito}}<p>{{.Proposito}}</p>{{else if not .Registrado}}<p class="suave">Es la carpeta donde abriste Studio. No está dada de alta.</p>{{end}}<p class="datos"><span>{{if .Fallo}}No se pudo leer: {{.Fallo}}{{else}}{{if .Esperan}}<strong class="tuyo">{{.Esperan}} por decidir</strong>{{else}}Nada por decidir{{end}}</span><span>{{.Vivas}} en marcha{{end}}</span></p></li>{{end}}</ul>{{end}}
-{{if .Vacio}}<div class="vacio" id="vacio">{{template "pulpo" (pulpo "think" "l" true)}}<div>
-<p>Una misión empieza cuando le cuentas a Atena qué necesitas. Te propondrá una tarjeta, y aparecerá aquí para que decidas.</p>
-{{template "orden" (orden "Chat" "/cthulhu" "Escríbelo en Claude Code, en la carpeta del proyecto")}}</div></div>{{end}}
-{{if .Esperan}}<section class="toca" id="toca" aria-labelledby="t-toca"><h2 id="t-toca">Te toca</h2><ul id="l-toca">
-{{range .Esperan}}<li id="m-{{.ID}}"><div class="pide">
-<span class="etiqueta {{tono .}}">{{palabra .}}</span>
-<h3><a href="{{ruta (print "/mision/" .ID) .DeProyecto}}">{{.Titulo}}</a></h3>
-{{if and .ParaQue (not .Detenida)}}<p>{{.ParaQue}}</p>{{end}}
-{{if .Causa}}<p class="causa">{{.Causa}}</p>{{end}}
-{{template "via" .Pasos}}
-{{if .Ordenes}}<div class="ordenes">{{template "orden" (index .Ordenes 0)}}</div>{{end}}
-<p class="datos suave">{{template "tiempos" .}}<a href="{{ruta (print "/mision/" .ID) .DeProyecto}}">Ver el detalle<span class="vh"> de {{.Titulo}}</span></a></p>
-</div></li>{{end}}</ul></section>{{end}}
-{{if .Vivas}}<section id="marcha" aria-labelledby="t-marcha"><h2 id="t-marcha">En marcha</h2><ul class="vivas" id="l-marcha">
-{{range .Vivas}}<li id="m-{{.ID}}">
-<span class="etiqueta {{tono .}}">{{palabra .}}</span>
-<h3><a href="{{ruta (print "/mision/" .ID) .DeProyecto}}">{{.Titulo}}</a></h3>
-{{if .Causa}}<p>{{if .PorTurno}}Espera porque: {{.Causa}}{{else}}Lo último: {{.Causa}}{{end}}</p>{{end}}
-{{template "via" .Pasos}}
-{{template "equipo" .Agentes}}
-<p class="datos suave"><span>Prioridad: {{.Prioridad}}</span>{{if .PorTurno}}<span>Puesto en la cola: {{.Puesto}}</span>{{end}}{{template "tiempos" .}}</p>
-</li>{{end}}</ul></section>{{end}}
-{{if .Cerradas}}<section id="terminadas" aria-labelledby="t-fin"><h2 id="t-fin">Terminadas</h2><ul class="fin" id="l-fin">
-{{range .Cerradas}}<li id="m-{{.ID}}"><a href="{{ruta (print "/mision/" .ID) .DeProyecto}}">{{.Titulo}}</a><span class="etiqueta {{tono .}}">{{palabra .}}</span><span class="suave">{{cuando .Ultimo}}{{if $.Varios}} · {{.Proyecto}}{{end}}</span></li>{{end}}</ul>
-{{if .Omitidas}}<p class="suave">Hay {{.Omitidas}} más antiguas. Lista completa: <code>cthulhu encargo ver</code></p>{{end}}</section>{{end}}
-{{end}}
-
-{{define "tiempos"}}{{if .Proyecto}}<span>Proyecto: {{.Proyecto}}</span>{{end}}{{if not .Creada.IsZero}}<span>Propuesta {{cuando .Creada}}</span>{{end}}{{end}}
 
 {{define "via"}}{{if .}}<ol class="via" aria-label="Etapas">{{range .}}<li class="{{.Estado}}">{{.Nombre}}{{if gt .Veces 1}} ×{{.Veces}}{{end}}<span class="vh">: {{estado .Estado}}</span></li>{{end}}</ol>{{end}}{{end}}
 

@@ -111,11 +111,16 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			return
 		}
 		id, esMision := strings.CutPrefix(r.URL.Path, "/mision/")
+		if r.URL.Path != "/" && r.URL.Path != "/producto" {
+			v.contarPendientes()
+		}
 		switch {
 		case r.URL.Path == "/":
 			v.Vista = "misiones"
 			ms := v.misiones()
 			v.repartir(ms)
+			v.Pendientes = len(v.Esperan)
+			v.leerSalas(r.Context(), ms)
 		case esMision:
 			v.Vista = "mision"
 			if !v.mision(id) {
