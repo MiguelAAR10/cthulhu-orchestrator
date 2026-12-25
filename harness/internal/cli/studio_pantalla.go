@@ -32,6 +32,8 @@ type paginaStudio struct {
 	Pendientes                         int
 	SinContar                          bool // algún proyecto no se pudo leer
 	Salas                              []salaStudio
+	Reposo                             []salaStudio // salas sin nada en marcha, en pequeño cuando hay varias
+	Resumen                            []string
 	M                                  app.MisionStudio
 	Saber                              saberStudio
 	proyectosStudio
@@ -218,6 +220,7 @@ var pantallaTemplate = template.Must(template.New("studio").Funcs(template.FuncM
 		return app.OrdenStudio{Donde: donde, Texto: texto, Para: para}
 	},
 	"plural":     plural,
+	"cerrada":    func(m app.MisionStudio, varios bool) cerradaStudio { return cerradaStudio{m, varios} },
 	"ruta":       func(ruta, p string) string { return enlace(ruta, "p", p) },
 	"afirmacion": func(estado string) string { return cmp.Or(studioMap{}.StateLabel(estado), "Sin determinar") },
 }).Parse(misionesPage + barraPage + ayudaPage))
