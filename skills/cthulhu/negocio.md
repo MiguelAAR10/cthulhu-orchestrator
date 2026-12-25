@@ -53,6 +53,7 @@ Antes de escribir cada una, busca en el código si ya existe. Si existe, dilo y 
    "toca":["…"],"no_toca":["…"],"termina_cuando":"…","comando":["make","test"],"clase":"test"}]}
 ```
 
+- `"funcion"`, opcional, nombra la función del producto a la que pertenece la tarjeta, igual que en su mapa. Si no lo sabes, omítela: `cthulhu tablero` dirá «desconocido».
 - El orden de la lista es el orden propuesto: primero lo que más valor da o más duda quita.
 - `depende_de` nombra claves anteriores, y solo si de verdad necesita ese código. Dos tarjetas que tocan los mismos archivos suelen depender una de otra.
 - `cthulhu encargo proponer ARCHIVO.json` las guarda juntas, o ninguna si algo falla.

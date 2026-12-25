@@ -20,6 +20,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu cola [--todos] [--json]       quién va y quién espera, aquí o en todos tus proyectos
 
   cthulhu hoy [--json]                  qué te espera, qué corre, qué se paró y qué decisiones vencen, en todos tus proyectos
+  cthulhu tablero [--json]              tarjetas por estado y prioridad P0-P2, función, componentes, dependencias y versiones
   cthulhu diagnostico [--json]          qué hace este producto, qué está en riesgo, qué no se sabe y tres mejoras con citas
 
   cthulhu retomar [ID]                  objetivo, decisiones, hecho y siguiente paso, en JSON
