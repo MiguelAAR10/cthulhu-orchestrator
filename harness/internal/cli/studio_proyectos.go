@@ -78,7 +78,7 @@ func (p *paginaStudio) elegir(s app.Encargos, nombre, id string) bool {
 	if actual {
 		p.Proyectos = append([]proyectoStudio{{ID: aqui, Nombre: nombre, Ruta: s.Raiz(), Ejemplo: app.EsEjemplo(s.Raiz())}}, p.Proyectos...)
 		if p.Proyectos[0].Ejemplo {
-			p.Proyectos[0].Proposito = app.RotuloEjemplo + ". Ábrelo para ver sus misiones de muestra."
+			p.Proyectos[0].Proposito = app.RotuloEjemplo + ": una tienda pequeña, para enseñar Studio."
 		}
 	}
 	if id == "" && len(p.Proyectos) == 1 {

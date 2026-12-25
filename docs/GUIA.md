@@ -7,7 +7,7 @@ Tú cuentas qué necesitas y decides. Cthulhu hace el resto y te lo enseña. La 
 1. **Cuéntalo.** Abre Claude Code en la carpeta de tu proyecto y escribe `/cthulhu` seguido de lo que necesitas, con tus palabras.
 2. **Lee la tarjeta.** Atena mira el código, pregunta solo lo que falte y te enseña una tarjeta: qué cambia, qué no se toca y cómo se sabrá que está bien.
 3. **Di «sí».** Responde solo «sí» y empieza. «Sí, pero…» es un cambio: verás otra tarjeta. Sin tu sí no se construye nada.
-4. **Sigue con lo tuyo.** Un agente construye en una copia aparte, se comprueba y, en las misiones, otro agente revisa. Si algo se corta, se retoma. Se ve con `cthulhu studio`.
+4. **Sigue con lo tuyo.** Un agente construye en una copia aparte, se comprueba y, en las misiones, otro agente revisa. Si algo se corta, se retoma. Se ve en la Sala de `cthulhu studio`.
 5. **Decide qué hacer con el resultado.** Cuando salga «Terminada», mira el cambio y di si se integra o se descarta. Nada llega solo a tu rama principal.
 
 ## Quién hace qué
@@ -22,6 +22,17 @@ Tú cuentas qué necesitas y decides. Cthulhu hace el resto y te lo enseña. La 
 | **Cthulhu** | El programa: vigila permisos, alcance y versión exacta, y guarda lo ocurrido |
 
 Un arreglo pequeño lleva solo constructor y comprobación, sin orquestador ni revisor.
+
+## Cómo leer la Sala
+
+La Sala es la portada de Studio. Cada proyecto es una sala y cada misión en marcha, una cinta con sus puestos.
+
+- **«Te toca»** es lo primero: lo que espera tu decisión. La barra repite cuántas son.
+- **Cada pulpo es un agente.** Su gesto dice qué hace, su tamaño depende del modelo y, apagado, no está trabajando.
+- **El cuadradito es el trabajo.** Está en el puesto de quien lo recibió el último. Púlsalo para ver su recorrido.
+- **«Repetir el recorrido»** vuelve a mover el cuadradito por los pasos ya registrados. No ejecuta nada. Con el movimiento reducido del sistema no se mueve.
+- **«En tu mesa»** junta lo propuesto y lo entregado de ese proyecto.
+- **«La sala descansa»** significa que nadie trabaja, y enseña lo último que se terminó.
 
 ## Qué escribir en cada caso
 
@@ -47,11 +58,11 @@ cthulhu proyecto alta --nombre N --proposito P   # para verlo en Studio junto a 
 
 ## Enseñarlo con datos de ejemplo
 
-`cthulhu demo CARPETA` crea un proyecto pequeño en una carpeta nueva o vacía. Sus cuatro misiones son una muestra: no ocurrieron, no se pueden aprobar ni ejecutar y no cuentan en las medidas. Studio lo dice arriba en todas sus vistas, y solo las enseña con ese proyecto elegido. Para quitarlo, borra la carpeta.
+`cthulhu demo CARPETA` crea un proyecto pequeño en una carpeta nueva o vacía. Sus cuatro misiones son una muestra: no ocurrieron, no se pueden aprobar ni ejecutar y no cuentan en las medidas. Studio lo dice arriba en todas sus vistas, y solo las enseña con ese proyecto elegido. No necesita red ni créditos. Para quitarlo, borra la carpeta.
 
 ## Qué no hace todavía
 
-- No publica ni despliega. Integrar un cambio también necesita tu permiso.
+- No despliega ni integra por su cuenta. Publicar deja un PR en borrador, y también necesita tu sí.
 - Studio solo enseña: las decisiones se toman en el chat o en la terminal.
 - Que un cambio pase la comprobación y la revisión no garantiza que no tenga fallos.
 - Los minutos que salen son estimados, salvo que los corrijas tú.
