@@ -2,18 +2,14 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <noscript><meta http-equiv="refresh" content="10"></noscript>
 <title>{{if .Pendientes}}({{.Pendientes}}) {{end}}{{.Titulo}} · Cthulhu Studio</title>
-<link rel="icon" href="/web/pulpo-think.png"><link rel="stylesheet" href="/web/estudio.css"><link rel="stylesheet" href="/web/sala.css"><script src="/web/tema.js"></script><script src="/web/estudio.js" defer></script><script src="/web/sala.js" defer></script></head>
+{{template "cabeza"}}</head>
 <body data-cada="{{.Cada}}">
 <a class="salto" href="#contenido">Ir al contenido</a>
-<nav class="barra" aria-label="Studio"><span class="marca"><img src="/web/pulpo-build.png" alt="" width="60" height="56"><span><small>AI Edge Runners</small>Cthulhu Studio</span></span>
-<span id="aviso">{{if .Pendientes}}<a class="aviso" href="{{.Ir "/"}}#toca">Te toca: {{.Pendientes}}</a>{{else if .SinContar}}Te toca: desconocido{{end}}</span>
-<a href="{{.Ir "/"}}"{{if eq .Vista "misiones"}} aria-current="page"{{end}}>Sala</a><a href="{{.Ir "/agentes"}}"{{if eq .Vista "agentes"}} aria-current="page"{{end}}>Agentes</a><a href="{{.Ir "/historia"}}"{{if eq .Vista "historia"}} aria-current="page"{{end}}>Historia</a><a href="{{.Ir "/conocimiento"}}"{{if eq .Vista "conocimiento"}} aria-current="page"{{end}}>Producto</a><a href="{{.Ir "/arquitectura"}}"{{if eq .Vista "arquitectura"}} aria-current="page"{{end}}>Arquitectura</a><a href="{{.Ir "/skills"}}"{{if eq .Vista "skills"}} aria-current="page"{{end}}>Skills</a><a href="{{.Ir "/ayuda"}}"{{if eq .Vista "ayuda"}} aria-current="page"{{end}}>Ayuda</a>
-<button type="button" id="tema">Cambiar tema</button>
-<span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span></nav>
+{{template "barra" .}}
 <p id="corte" role="alert" hidden></p><p id="dicho" class="vh" role="status"></p>
 <main id="contenido" tabindex="-1">
 {{if .Varios}}<nav class="proyectos" id="proyectos" aria-label="Proyectos"><a href="{{.Aca ""}}"{{if not .Sel.ID}} aria-current="true"{{end}}>Todos</a>{{range .Proyectos}}<a href="{{$.Aca .ID}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}}</a>{{end}}</nav>{{end}}
-{{if .Sel.Ejemplo}}<p class="ejemplo" id="ejemplo" role="note"><strong>Datos de ejemplo.</strong> Estas misiones no ocurrieron: no se pueden aprobar ni ejecutar, y no cuentan en las medidas.</p>{{end}}
+{{template "rotulo" .}}
 {{if .FalloLista}}<p class="causa" id="f-lista">No se pudo leer el registro de proyectos: {{.FalloLista}}</p>{{end}}
 {{if and (not .Sel.ID) (ne .Vista "misiones") (ne .Vista "ayuda")}}{{range .Proyectos}}{{if .Fallo}}<p class="causa" id="f-{{.ID}}">No se pudo leer {{.Nombre}}: {{.Fallo}}</p>{{end}}{{end}}{{end}}
 {{if eq .Vista "ayuda"}}{{template "ayuda" .}}

@@ -94,7 +94,7 @@ func TestStudioNoPideNadaFuera(t *testing.T) {
 			}
 		}
 	}
-	if hit := fuera.FindString(misionesPage); hit != "" {
+	if hit := fuera.FindString(misionesPage + barraPage + hoyPage + ayudaPage); hit != "" {
 		t.Error(hit)
 	}
 	var out strings.Builder

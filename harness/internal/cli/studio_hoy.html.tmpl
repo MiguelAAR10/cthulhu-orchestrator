@@ -1,16 +1,15 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <noscript><meta http-equiv="refresh" content="30"></noscript>
-<title>Hoy · Studio</title>
-<link rel="icon" href="/web/pulpo-think.png"><link rel="stylesheet" href="/web/estudio.css"><link rel="stylesheet" href="/web/hoy.css"><script src="/web/estudio.js" defer></script></head>
+<title>{{if .Pendientes}}({{.Pendientes}}) {{end}}Hoy · Cthulhu Studio</title>
+{{template "cabeza"}}<link rel="stylesheet" href="/web/hoy.css"></head>
 <body data-cada="{{.Cada}}">
 <a class="salto" href="#contenido">Ir al contenido</a>
-<nav class="barra" aria-label="Studio"><span class="marca">Cthulhu Studio</span>
-<a href="{{.Ir "/"}}">Inicio</a><a href="{{.Ir "/hoy"}}" aria-current="page">Hoy</a><a href="{{.Ir "/agentes"}}">Agentes</a><a href="{{.Ir "/historia"}}">Historia</a><a href="{{.Ir "/conocimiento"}}">Producto</a><a href="{{.Ir "/arquitectura"}}">Arquitectura</a><a href="{{.Ir "/skills"}}">Skills</a>
-<span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span></nav>
+{{template "barra" .}}
 <p id="corte" role="alert" hidden></p><p id="dicho" class="vh" role="status"></p>
 <main id="contenido" tabindex="-1">
 {{if .Varios}}<nav class="proyectos" id="proyectos" aria-label="Proyectos"><a href="/hoy"{{if not .Sel.ID}} aria-current="true"{{end}}>Todos</a>{{range .Proyectos}}<a href="{{ruta "/hoy" .ID}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}}</a>{{end}}</nav>{{end}}
+{{template "rotulo" .}}
 <div class="titular" id="titular"><h1>Hoy</h1></div>
 {{if .Error}}<p class="causa" id="f-error">{{.Error}}</p>{{end}}
 {{range .Grupos}}<section id="{{.Clave}}" aria-labelledby="t-{{.Clave}}"><h2 id="t-{{.Clave}}">{{.Nombre}}</h2>

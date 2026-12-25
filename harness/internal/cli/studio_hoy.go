@@ -12,9 +12,14 @@ import (
 //go:embed studio_hoy.html.tmpl
 var hoyPage string
 
+// barraPage es la cabecera común de las vistas.
+//
+//go:embed studio_barra.html.tmpl
+var barraPage string
+
 var hoyTemplate = template.Must(template.New("hoy").Funcs(template.FuncMap{
 	"ruta": func(ruta, p string) string { return enlace(ruta, "p", p) },
-}).Parse(hoyPage))
+}).Parse(hoyPage + barraPage))
 
 type vistaHoy struct {
 	paginaStudio
@@ -53,5 +58,6 @@ func (p *paginaStudio) pintarHoy(ctx context.Context, out io.Writer, planos *pla
 		}
 	}
 	v.paginaStudio = *p
+	v.Vista = "hoy" // solo para marcarla en la barra
 	return hoyTemplate.Execute(out, v)
 }
