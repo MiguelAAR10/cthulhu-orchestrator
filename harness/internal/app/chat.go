@@ -61,6 +61,7 @@ type filaChat struct {
 	Fuente    string          `json:"promptSource"`
 	Entrada   string          `json:"entrypoint"`
 	RawOrigen any             `json:"origin"`
+	Cuando    any             `json:"timestamp"`
 	Mensaje   struct {
 		Contenido json.RawMessage `json:"content"`
 	} `json:"message"`

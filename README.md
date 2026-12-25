@@ -159,6 +159,10 @@ Con `cthulhu hook instalar`, en la carpeta donde conversas con Claude Code, un �
 
 `cthulhu studio` abre `http://127.0.0.1:13150`: por cada encargo muestra quién lo tiene, qué lo bloquea, la evidencia, los cambios y la próxima decisión. Primero va lo que espera al responsable. Solo lee y solo atiende en esa máquina. Desde otra, usa un túnel: `ssh -L 13150:127.0.0.1:13150 SERVIDOR`.
 
+`cthulhu medir [ID]` cuenta, por misión, el tiempo total, el de los agentes, las esperas, los intentos y los minutos activos del responsable. Esos minutos son una estimación a partir de la hora de sus mensajes, nunca de su texto, y necesitan `cthulhu hook instalar`. `--minutos N` los corrige y conserva las dos cifras. El resumen divide entre cambios aceptados: integrados en la rama principal, o aceptados con `cthulhu medir ID --aceptar`. Lo que no consta sale como «desconocido».
+
+`cthulhu limpiar` lista carpetas, copias y ramas que creó Cthulhu, con su tamaño y el motivo para borrarlas o conservarlas. No borra nada. Solo son candidatas las de misiones terminadas, sin archivos sin guardar (tampoco ignorados), sin procesos y ya integradas. `cthulhu limpiar aplicar HUELLA` borra esa lista exacta desde la terminal del responsable, vuelve a comprobar cada una y anota su commit. Si se corta, repite la misma orden.
+
 ### Ejecución local de un lote autorizado
 
 Desde el checkout principal, consulta `orq2 workflow next`. Entrega las órdenes de confianza por entrada estándar con `orq2 workflow drive < "$lote"`. Guarda el lote fuera del repositorio. Los comandos tienen los permisos de tu terminal. Revisa sus argumentos y evita incluir secretos, ya que el supervisor registra la orden. El ejemplo muestra la forma de una entrada.
