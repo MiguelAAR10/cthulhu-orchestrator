@@ -61,6 +61,29 @@ a.agente .suave,a.agente .hace{display:block}
 .mesa .corro{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
 .corro a.agente{grid-template:auto/auto minmax(0,1fr);align-items:center;gap:.7rem;padding:.4rem .6rem .4rem 0}
 
+/* con mucho a la vez: cola numerada, cintas compactas y salas en reposo en pequeño */
+.resumen{display:flex;flex-wrap:wrap;gap:.2rem 1.6rem;font:700 1.15rem/1.4 var(--mono)}
+.prioridad{justify-self:start;font-size:.875rem;color:var(--soft)}
+.prioridad.alta{color:var(--alert);font-weight:700}
+.rotulo{grid-template-columns:auto minmax(0,1fr);column-gap:1.2rem}
+.rotulo h3,.rotulo p{grid-column:1/-1}
+.cola li{display:grid;grid-template-columns:3.2rem minmax(0,1fr);gap:.8rem;align-items:center;padding:.6rem 0;border-top:1px solid var(--soft)}
+.cola li:first-child{border-top:0}
+.cola a{font-weight:600;margin-right:.6rem}
+.cola p{font-size:.94rem}
+.juntas .mesa,.juntas .cinta{margin:.8rem}
+.juntas .rotulo{padding-top:.6rem}
+.juntas .parte{padding-block:.4rem}
+.turno{font:700 1.6rem/1 var(--display);color:var(--wait)}
+.reposo{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr));gap:.8rem}
+.reposo li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.9rem;align-items:start;padding:.8rem;border:2px solid var(--pen)}
+.reposo .mascota{align-self:start}
+.reposo .mascota img{opacity:.55}
+.reposo p{font-size:.94rem;line-height:1.4}
+.juntas a.agente{grid-template-rows:5.2rem 1fr;padding-top:.3rem}
+.juntas .mascota.s{width:38px}.juntas .mascota.m{width:54px}.juntas .mascota.l{width:70px}.juntas .mascota.xl{width:84px}
+.juntas .persona{width:54px;height:50px;font-size:1.1rem}
+
 @media(max-width:62rem){
  .planta{grid-template-columns:minmax(0,1fr)}
  .planta .toca{position:static;max-height:none}
@@ -74,6 +97,7 @@ a.agente .suave,a.agente .hace{display:block}
  .puesto a.agente{grid-template:auto/6.6rem minmax(0,1fr);align-items:center;gap:.8rem;padding:.6rem .8rem}
  .puesto.trabaja .bandeja{background:repeating-linear-gradient(var(--new) 0 2px,transparent 2px 14px),var(--tint)}
  .puesto .persona,.puesto .mascota{align-self:center}
+ .juntas .puesto a.agente{grid-template:auto/5.4rem minmax(0,1fr);padding:.35rem .7rem}
  .cinta,.hueco,.mesa{margin:.7rem}
 }
 @media(prefers-reduced-motion:reduce){.js .repetir{display:none}}
