@@ -1,0 +1,78 @@
+/* La fábrica: una sala por proyecto, un puesto por agente y el trabajo como un cuadradito. */
+body{max-width:96rem}
+.marca{display:flex;align-items:center;gap:.7rem;line-height:1.15}
+.marca img{width:3rem;height:auto;image-rendering:pixelated;background:#f2f1ed;border:2px solid var(--pen)}
+.marca small{display:block;font:600 .875rem/1.3 var(--body);color:var(--soft)}
+.barra .aviso{padding:0 .8rem;background:var(--alert);color:var(--paper)}
+#aviso:empty{display:none}
+#tema{min-width:8.6rem}
+@media(max-width:40rem){.marca{flex-basis:auto;padding:0}.barra{gap:0 1rem}#tema{order:-1}.marca{order:-2}.marca+*{order:0}#aviso{flex-basis:100%}#aviso a{width:100%}#tema{min-width:0;padding:0 .5rem;font-size:.875rem}.marca{gap:.5rem;font-size:1.05rem}.marca img{width:2.4rem}}
+
+.planta{display:grid;grid-template-columns:minmax(17rem,22rem) minmax(0,1fr);gap:clamp(1.5rem,3vw,2.6rem);align-items:start;padding-top:1.6rem}
+.planta .toca{position:sticky;top:1rem;max-height:calc(100dvh - 2rem);overflow-y:auto;padding:1.2rem}
+.planta .toca h1{font-size:2.4rem;color:var(--alert);margin-bottom:1rem}
+.planta .toca.libre{border-color:var(--pen);box-shadow:none}
+.planta .toca.libre h1{color:var(--pen);font-size:1.9rem;margin-bottom:.5rem}
+.planta .toca h2{font:600 1.12rem/1.3 var(--body)}
+.planta .toca .orden{grid-template-columns:minmax(0,1fr)}
+.cuantos{display:inline-block;padding:0 .35em;background:var(--alert);color:var(--paper)}
+.salas{display:grid;gap:1.8rem;min-width:0}
+.salas section{margin-top:0}
+
+.sala{border:3px solid var(--pen);background:repeating-conic-gradient(var(--tint) 0 25%,transparent 0 50%) 0 0/48px 48px,var(--paper);min-width:0}
+.dintel{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem 1.2rem;padding:.6rem 1.1rem;background:var(--pen);color:var(--paper)}
+.dintel h2{font:700 clamp(1.5rem,3vw,2.1rem)/1.1 var(--display)}
+.dintel a{text-decoration:none}
+.dintel a:hover{text-decoration:underline}
+.luz{display:flex;align-items:center;gap:.6rem;font-weight:600}
+.luz::before{content:"";width:.8rem;height:.8rem;border:2px solid var(--paper)}
+.luz.curso::before{background:var(--paper);animation:pulso 1.2s steps(2,jump-none) infinite}
+.luz.fallo::before{background:var(--alert)}
+.luz.espera::before{border-style:dashed}
+.lema{padding:.8rem 1.1rem 0;max-width:75ch}
+.lema:last-child{padding-bottom:.9rem}
+
+.cinta{margin:1.1rem;background:var(--paper);border:2px solid var(--pen)}
+.rotulo{padding:.9rem 1rem 0;display:grid;gap:.25rem}
+.rotulo h3{font-size:1.2rem}
+.puestos{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.puesto{display:grid;grid-template-rows:1fr auto;min-width:0}
+a.agente{text-decoration:none;max-width:none;padding:.8rem 1rem .7rem;grid-template-rows:8.8rem 1fr}
+a.agente:hover{background:var(--tint)}
+a.agente .suave,a.agente .hace{display:block}
+.bandeja{height:2.6rem;padding:.55rem 1rem;border-block:2px solid var(--pen);background:repeating-linear-gradient(90deg,var(--soft) 0 2px,transparent 2px 14px),var(--tint)}
+.puesto.trabaja .bandeja{background:repeating-linear-gradient(90deg,var(--new) 0 2px,transparent 2px 14px),var(--tint)}
+.paquete{position:relative;display:block;width:1.3rem;height:1.3rem;background:var(--new);border:3px solid var(--pen);z-index:2}
+.paquete::before{content:"";position:absolute;inset:-.8rem}
+.paquete.hecha{background:var(--ok)}.paquete.espera{background:var(--wait)}.paquete.fallo{background:var(--alert)}
+.paquete:hover{outline:3px solid var(--new);outline-offset:2px}
+.parte{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;padding:.7rem 1rem}
+.dice{flex:1 1 16rem;font-size:.94rem}
+.pasada .persona{border-color:var(--soft);color:var(--soft)}
+.puesto .persona{align-self:end}
+
+.hueco{margin:1.1rem;padding:1rem;background:var(--paper);border:2px solid var(--pen)}
+.mesa{margin:1.1rem;padding:.9rem 1rem;background:var(--paper);border:2px solid var(--pen)}
+.mesa ul{display:grid;gap:.2rem;margin-top:.4rem}
+.mesa .paquete{width:auto;height:auto;min-height:2.75rem;display:flex;align-items:center;gap:.7rem;background:none;border:0;font-weight:600}
+.mesa .paquete::before{position:static;flex:none;width:1.3rem;height:1.3rem;border:3px solid var(--pen);background:var(--wait)}
+.mesa .paquete.hecha::before{background:var(--ok)}
+.mesa .corro{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
+.corro a.agente{grid-template:auto/auto minmax(0,1fr);align-items:center;gap:.7rem;padding:.4rem .6rem .4rem 0}
+
+@media(max-width:62rem){
+ .planta{grid-template-columns:minmax(0,1fr)}
+ .planta .toca{position:static;max-height:none}
+}
+@media(max-width:46rem){
+ /* en estrecho la cinta baja: el trabajo va por la izquierda y cada puesto es una fila */
+ .puestos{grid-auto-flow:row;border-top:2px solid var(--pen);margin-top:.8rem}
+ .puesto{grid-template:auto/2.6rem minmax(0,1fr)}
+ .puesto+.puesto{border-top:1px solid var(--soft)}
+ .puesto .bandeja{order:-1;height:auto;padding:.6rem .5rem;border-block:0;border-right:2px solid var(--pen);background:repeating-linear-gradient(var(--soft) 0 2px,transparent 2px 14px),var(--tint)}
+ .puesto a.agente{grid-template:auto/6.6rem minmax(0,1fr);align-items:center;gap:.8rem;padding:.6rem .8rem}
+ .puesto.trabaja .bandeja{background:repeating-linear-gradient(var(--new) 0 2px,transparent 2px 14px),var(--tint)}
+ .puesto .persona,.puesto .mascota{align-self:center}
+ .cinta,.hueco,.mesa{margin:.7rem}
+}
+@media(prefers-reduced-motion:reduce){.js .repetir{display:none}}

@@ -44,6 +44,8 @@
       const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
       if (!doc.getElementById('hora')) throw new Error('En esta dirección ya no responde Studio.');
       igualar(document.getElementById('contenido'), doc.getElementById('contenido'));
+      igualar(document.getElementById('aviso'), doc.getElementById('aviso'));
+      document.dispatchEvent(new Event('studio:leido'));
       hora = doc.getElementById('hora').textContent;
       document.getElementById('hora').textContent = hora;
       document.title = doc.title;

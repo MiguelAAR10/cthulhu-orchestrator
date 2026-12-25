@@ -37,6 +37,24 @@ const maxEntregas = 12
 
 func (p *paginaStudio) leerAgentes(ctx context.Context) {
 	ms := p.misiones()
+	p.leerSesiones(ctx)
+	// Primero lo abierto. De lo cerrado, solo lo último de cada proyecto: enseña cómo se trabajó.
+	visto := map[string]bool{}
+	for _, cerradas := range []bool{false, true} {
+		for _, m := range ms {
+			if m.Terminada != cerradas || m.Ilegible || cerradas && visto[m.DeProyecto] {
+				continue
+			}
+			if cerradas {
+				visto[m.DeProyecto] = true
+			}
+			p.Equipos = append(p.Equipos, p.equipo(m))
+		}
+	}
+}
+
+// leerSesiones trae las sesiones abiertas de los proyectos dados de alta.
+func (p *paginaStudio) leerSesiones(ctx context.Context) {
 	hay := slices.ContainsFunc(p.Proyectos, func(x proyectoStudio) bool { return x.Registrado })
 	if hay {
 		lista, err := app.SesionesHerdr(ctx)
@@ -56,19 +74,6 @@ func (p *paginaStudio) leerAgentes(ctx context.Context) {
 		}
 	} else {
 		p.SinHerdr = "Las sesiones de Herdr aparecen cuando das de alta el proyecto."
-	}
-	// Primero lo abierto. De lo cerrado, solo lo último de cada proyecto: enseña cómo se trabajó.
-	visto := map[string]bool{}
-	for _, cerradas := range []bool{false, true} {
-		for _, m := range ms {
-			if m.Terminada != cerradas || m.Ilegible || cerradas && visto[m.DeProyecto] {
-				continue
-			}
-			if cerradas {
-				visto[m.DeProyecto] = true
-			}
-			p.Equipos = append(p.Equipos, p.equipo(m))
-		}
 	}
 }
 

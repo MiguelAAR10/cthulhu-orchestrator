@@ -7,9 +7,13 @@
  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
  --mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Menlo,monospace;
  color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{
+@media(prefers-color-scheme:dark){:root:not([data-tema=claro]){
  --paper:#0e0e0c;--pen:#e9e7e1;--soft:#a6a39b;--tint:#23221f;
  --alert:#ff6b75;--ok:#6cc27a;--wait:#e0b040;--new:#7fb2ee}}
+:root[data-tema=oscuro]{color-scheme:dark;
+ --paper:#0e0e0c;--pen:#e9e7e1;--soft:#a6a39b;--tint:#23221f;
+ --alert:#ff6b75;--ok:#6cc27a;--wait:#e0b040;--new:#7fb2ee}
+:root[data-tema=claro]{color-scheme:light}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0 auto;max-width:72rem;padding:0 clamp(1rem,4vw,2.5rem) 5rem;background:var(--paper);color:var(--pen);font:1rem/1.55 var(--body);overflow-wrap:anywhere}
