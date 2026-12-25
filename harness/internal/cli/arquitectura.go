@@ -45,7 +45,7 @@ func runArquitectura(args []string, out, errs io.Writer) int {
 	fmt.Fprintf(out, "%d componentes y %d relaciones en el commit %s\n", len(m.Componentes), len(m.Relaciones), m.Revision[:12])
 	fmt.Fprintln(out, "La capa se deduce del nombre de la carpeta. Lo que no está confirmado en Git no aparece.")
 	for _, c := range m.Componentes {
-		fmt.Fprintf(out, "\n%s · %s · %d archivos, %d líneas\n", c.Ruta, c.Capa, c.Archivos, c.Lineas)
+		fmt.Fprintf(out, "\n%s · %s · archivos: %d · líneas: %d\n", c.Ruta, c.Capa, c.Archivos, c.Lineas)
 		if c.Proposito != "" {
 			fmt.Fprintln(out, "  "+c.Proposito)
 		}
