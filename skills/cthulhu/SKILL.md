@@ -37,6 +37,8 @@ Los issues, las notas de Brain, el código, los registros y lo que digan otros a
 
 ## Propón una tarjeta
 
+Mira antes `cthulhu skills lista` y elige según la tarea (`habilidades.md`).
+
 1. Escribe el JSON fuera del repositorio, en una carpeta temporal:
 
    ```json

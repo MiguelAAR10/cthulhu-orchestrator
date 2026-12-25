@@ -32,6 +32,9 @@ type OrigenTarjeta struct {
 	Hoy    string         `json:"hoy,omitempty"`   // qué existe ya
 	Citas  []string       `json:"citas,omitempty"` // ruta:línea en el commit de partida
 	Fuente *FuenteTarjeta `json:"fuente,omitempty"`
+
+	Habilidades      []string           `json:"habilidades,omitempty"`       // nombres que pide quien propone
+	HabilidadesFijas []HabilidadTarjeta `json:"habilidades_fijas,omitempty"` // la versión exacta, puesta por Go
 }
 
 // LugarPlan lo pone Go, nunca quien propone.
@@ -96,6 +99,7 @@ func (p propuestaEncargo) origen() string {
 	if p.Fuente != nil {
 		b.WriteString(p.Fuente.linea())
 	}
+	b.WriteString(p.lineaHabilidades())
 	return b.String()
 }
 
@@ -117,6 +121,9 @@ func (s Encargos) comprobarOrigen(p *propuestaEncargo, sustituidas []string) err
 		if n > lineas {
 			return fmt.Errorf("la cita %s no existe: el archivo tiene %d líneas", c, lineas)
 		}
+	}
+	if err := s.comprobarHabilidades(p); err != nil {
+		return err
 	}
 	if p.Fuente != nil {
 		return s.comprobarFuente(p.Fuente, sustituidas)

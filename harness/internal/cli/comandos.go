@@ -21,7 +21,7 @@ var comandos = map[string][]string{
 	"ticket":   {"check", "canvas"},
 	"historia": {"abrir", "pausar", "reanudar"},
 	"config":   {"ver"},
-	"skills":   {"fijar", "verificar"},
+	"skills":   {"fijar", "verificar", "lista", "comprobar", "ver", "proponer", "adoptar", "retirar"},
 	"msg":      {"send", "reconciliar", "leer"},
 	"mem":      {"add", "ver", "compactar"},
 	"slice": {"abrir", "tomar", "alcance", "verificar", "ruta", "rehuella", "reabrir", "reintentar", "cerrar",

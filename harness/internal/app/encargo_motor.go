@@ -287,7 +287,7 @@ func (s Encargos) ejecutar(e *EstadoEncargo, fin *diario.Evento) error {
 	case "construir", "reparar":
 		plazo = p.Config.ConstruirS
 		spec.Role, spec.Provider, spec.Command = "build", "claude", comandoConstructor(p.Config.Constructor)
-		prompt = "Haz este encargo en la carpeta actual. Edita solo lo que está en «Toca». No tienes terminal: el motor corre la comprobación y hace el commit.\n\n" + p.Tarjeta()
+		prompt = "Haz este encargo en la carpeta actual. Edita solo lo que está en «Toca». No tienes terminal: el motor corre la comprobación y hace el commit.\n\n" + p.Tarjeta() + s.textoHabilidades(*e)
 		if e.indicaciones != "" {
 			prompt += "\nIndicaciones del orquestador para este paso, dentro de lo aprobado arriba:\n" + e.indicaciones + "\n"
 		}

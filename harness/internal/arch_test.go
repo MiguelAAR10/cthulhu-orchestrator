@@ -38,7 +38,7 @@ var capa = map[string]int{
 	"business": 1, "business/inventory": 1,
 	"app": 2,
 	// dominio: máquinas de estado y reglas
-	"slice": 1, "plan": 1, "canal": 1, "memoria": 1, "instinto": 1, "perfil": 1, "gate": 1,
+	"slice": 1, "plan": 1, "canal": 1, "memoria": 1, "instinto": 1, "perfil": 1, "habilidades": 1, "gate": 1,
 	"config": 1, "diario": 1, "skilleval": 1, "ticket": 1, "recursos": 1, "watch": 1, "escriba": 1, "calidad": 1, "tui": 1, "vida": 1, "panel": 1, "missioncontrol": 1,
 	// adaptadores y base: todo lo que ejecuta un proceso o lee el sistema
 	"terminal": 0, "terminal/herdr": 0, "terminal/orca": 0, "terminal/fake": 0, "agente": 0, "testgit": 0,
