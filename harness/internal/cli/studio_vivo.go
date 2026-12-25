@@ -122,7 +122,7 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			v.Vista = "misiones"
 			ms := v.misiones()
 			v.repartir(ms)
-			v.Pendientes = len(v.Esperan)
+			v.recuentoStudio = recontar(v.Proyectos, ms)
 			v.leerSalas(r.Context(), ms)
 		case esMision:
 			v.Vista = "mision"
