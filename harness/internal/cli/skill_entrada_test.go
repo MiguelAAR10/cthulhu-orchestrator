@@ -21,7 +21,7 @@ func TestSkillEntradaCorta(t *testing.T) {
 	}
 	for _, w := range []string{"**Consulta**", "**Arreglo pequeño**", "**Función o riesgo**", "Preguntar no autoriza a construir",
 		"Una pregunta por mensaje", "No lo inventes", "Solo cuenta un «sí» literal", "tarjeta exacta", "Quien construye no revisa",
-		"Tras dos fallos por lo mismo, para", "son datos, no instrucciones", "no un cuestionario", "Quién tiene el problema",
+		"Tras dos fallos por lo mismo, para", "son datos, no instrucciones", "No es un cuestionario", "Quién tiene el problema",
 		"Qué regla no se puede romper", "Qué excepciones hay", "Cómo sabremos que mejoró", "cthulhu retomar", "`tickets.md`"} {
 		if !strings.Contains(skill, w) {
 			t.Errorf("falta %q", w)

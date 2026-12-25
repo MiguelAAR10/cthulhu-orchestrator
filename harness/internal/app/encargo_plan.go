@@ -445,6 +445,9 @@ func (s Encargos) renovar(id, archivo string) (EstadoEncargo, error) {
 			return nada, err
 		}
 	}
+	if archivo == "" || t.Prioridad == "" {
+		t.Prioridad = e.Prioridad // la que puso el responsable, no la de la propuesta vieja
+	}
 	sustituidas := []string{id} // las hermanas de su plan pueden compartir la fuente
 	for _, v := range lista {
 		if v.Propuesta.Plan != "" && v.Propuesta.Plan == e.Propuesta.Plan {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"orq/internal/app"
+	"orq/internal/config"
 	"orq/internal/habilidades"
 	"orq/internal/identidad"
 )
@@ -115,15 +116,10 @@ type pulpoStudio struct {
 
 // retrato elige el gesto por lo que hace y el tamaño por su modelo.
 func retrato(a app.AgenteStudio) pulpoStudio {
-	p := pulpoStudio{Gesto: map[string]string{"Orquestador": "walk", "Constructor": "build", "Revisor": "think"}[a.Rol], Talla: "m", Quieto: a.Estado != app.AgenteTrabaja}
+	p := pulpoStudio{Gesto: map[string]string{"Orquestador": "walk", "Constructor": "build", "Revisor": "think"}[a.Rol], Talla: config.Talla(a.Modelo), Quieto: a.Estado != app.AgenteTrabaja}
 	p.Gesto = cmp.Or(p.Gesto, "walk")
 	if a.Estado == app.AgenteDetenido {
 		p.Gesto = "glitch"
-	}
-	for _, t := range [][2]string{{"sin modelo", "s"}, {"haiku", "s"}, {"sonnet", "m"}, {"opus", "l"}, {"fable", "xl"}} {
-		if strings.Contains(strings.ToLower(a.Modelo), t[0]) {
-			p.Talla = t[1]
-		}
 	}
 	return p
 }
