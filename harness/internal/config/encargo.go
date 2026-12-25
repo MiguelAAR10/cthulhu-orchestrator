@@ -13,6 +13,9 @@ type Encargo struct {
 	RevisarS    int           `json:"revisar_s"`
 	EsperaS     int           `json:"espera_s"` // tras esperar esto en la cola pasa delante de cualquier prioridad
 	ALaVez      int           `json:"a_la_vez"` // encargos en marcha en este proyecto. Se lee al entrar, no de la propuesta
+	// Topes por misión, sin tope si faltan. Se leen antes de cada paso, no de la propuesta: subirlos vale para lo ya aprobado.
+	TopeUSD float64 `json:"tope_usd,omitempty"`
+	TopeMin float64 `json:"tope_min,omitempty"` // minutos de agentes y comprobaciones, sin esperas
 }
 
 type AgenteEncargo struct {

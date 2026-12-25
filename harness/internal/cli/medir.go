@@ -175,7 +175,7 @@ func mostrarMedicion(out io.Writer, m app.MedicionMision) {
 		fmt.Fprintln(out, "  Consumo:", desconocido)
 	}
 	for _, c := range m.Consumo {
-		fmt.Fprintf(out, "  Consumo de %s: %d tokens de entrada, %d de salida, %.4f USD\n", c.Modelo, c.Entrada, c.Salida, c.USD)
+		fmt.Fprintln(out, "  Consumo de", c.Texto())
 	}
 	if m.ConsumoParcial && len(m.Consumo) > 0 {
 		fmt.Fprintln(out, "  El consumo es parcial: otros agentes de esta misión no lo dejaron escrito.")

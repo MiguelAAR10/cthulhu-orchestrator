@@ -265,6 +265,9 @@ func (l limpiador) comprobar(e EstadoEncargo, errRegistro error, v ElementoLimpi
 	if dentro, err := l.principal.contiene(l.ctx, l.root, e.head()); err != nil {
 		return "", err
 	} else if !dentro {
+		if igual, err := l.principal.integra(l.ctx, l.root, e.head()); err == nil && igual {
+			return "", fmt.Errorf("su cambio llegó a %s con otros commits (squash o rebase) y los suyos solo están aquí", l.principal.Nombre)
+		}
 		return "", fmt.Errorf("su trabajo no está integrado en %s", l.principal.Nombre)
 	}
 	switch v.Tipo { // cada uno exige además que no haya otro commit que el integrado

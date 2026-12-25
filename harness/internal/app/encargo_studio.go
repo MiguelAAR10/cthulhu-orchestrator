@@ -179,14 +179,15 @@ func (v *MisionStudio) sustituida(e EstadoEncargo, lista []EstadoEncargo) {
 	}
 }
 
-// integrada mira si lo entregado ya está en la rama principal, con la misma regla que medir y limpiar.
+// integrada mira si lo entregado ya está en la rama principal, con la misma regla que medir.
+// limpiar pide más: los commits exactos.
 func (v *MisionStudio) integrada(principal ramaPrincipal, root string) {
 	if v.Commit == "" || !v.Terminada || !v.TuTurno {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if dentro, err := principal.contiene(ctx, root, v.Commit); err == nil && dentro {
+	if dentro, err := principal.integra(ctx, root, v.Commit); err == nil && dentro {
 		v.TuTurno, v.Estado, v.Responsable, v.Proxima = false, "Integrada en "+principal.Nombre, "Nadie", "Ninguna"
 	}
 }
