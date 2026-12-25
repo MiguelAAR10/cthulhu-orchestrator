@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -21,16 +22,55 @@ const usoMision = `  orq2 mision ver [ID] | esperar ID | retomar [ID] | cancelar
 // La terminal de Claude corta una orden a los 10 minutos.
 const esperaMision = 9 * time.Minute
 
-func runMision(args []string, out io.Writer) int {
-	id := ""
-	if len(args) > 1 {
-		id = args[1]
+// runRetomar suma a las misiones lo que dejó escrito la sesión anterior de esta carpeta.
+func runRetomar(args []string, stdin io.Reader, out io.Writer) int {
+	if len(args) > 0 && args[0] != "--guardar" {
+		return runMision(append([]string{"retomar"}, args...), out)
 	}
 	var v any
-	s, err := app.AbrirEncargosDe(id)
-	if err == nil {
-		v, err = mision(s, args)
+	var err error
+	if len(args) > 0 {
+		sesion := os.Getenv("CLAUDE_CODE_SESSION_ID")
+		if len(args) == 2 {
+			sesion = args[1]
+		}
+		var raw []byte
+		if len(args) > 2 {
+			err = errors.New("uso: " + identidad.Comando() + " retomar --guardar [SESION] < relevo.json")
+		} else if raw, err = io.ReadAll(io.LimitReader(stdin, 1<<20)); err == nil {
+			v, err = app.GuardarRelevo(sesion, raw)
+		}
+		return responder(out, v, err)
 	}
+	relevos, err := app.RelevosDeSesion()
+	if err != nil {
+		return responder(out, nil, err)
+	}
+	if comoWorker() == "" { // un trabajador no dirige misiones: solo lee su relevo
+		var s app.Encargos
+		if s, err = app.AbrirEncargosDe(""); err == nil {
+			v, err = mision(s, []string{"retomar"})
+		}
+		if err != nil && len(relevos) == 0 {
+			return responder(out, nil, err)
+		}
+	}
+	switch x := v.(type) {
+	case app.RelevoMision:
+		x.Relevos = relevos
+		return responder(out, x, nil)
+	case map[string]any:
+		x["relevos_de_sesion"] = relevos
+		return responder(out, x, nil)
+	}
+	sin := map[string]any{"relevos_de_sesion": relevos}
+	if err != nil {
+		sin["misiones"] = "no se pudieron leer aquí: " + err.Error()
+	}
+	return responder(out, sin, nil)
+}
+
+func responder(out io.Writer, v any, err error) int {
 	if err != nil {
 		v = map[string]string{"error": err.Error()}
 	}
@@ -41,6 +81,19 @@ func runMision(args []string, out io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func runMision(args []string, out io.Writer) int {
+	id := ""
+	if len(args) > 1 {
+		id = args[1]
+	}
+	var v any
+	s, err := app.AbrirEncargosDe(id)
+	if err == nil {
+		v, err = mision(s, args)
+	}
+	return responder(out, v, err)
 }
 
 func mision(s app.Encargos, args []string) (any, error) {

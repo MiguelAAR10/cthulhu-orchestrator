@@ -356,7 +356,7 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 	case "mision", "retomar":
 		if identidad.EsOrq2() {
 			if args[0] == "retomar" {
-				args = append([]string{"mision"}, args...)
+				return runRetomar(args[1:], stdin, crudo)
 			}
 			return runMision(args[1:], crudo)
 		}
@@ -766,6 +766,8 @@ func permitidoAWorker(args []string) bool {
 		return sub == ""
 	case "encargo", "mision":
 		return en("ver", "esperar", "cola")
+	case "retomar":
+		return en("", "--guardar") // solo su propio relevo, ver runRetomar
 	case "brain":
 		return en("ver", "buscar")
 	case "slice":

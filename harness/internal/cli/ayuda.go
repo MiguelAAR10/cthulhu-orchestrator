@@ -25,6 +25,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu diagnostico [--json]          qué hace este producto, qué está en riesgo, qué no se sabe y tres mejoras con citas
 
   cthulhu retomar [ID]                  objetivo, decisiones, hecho y siguiente paso, en JSON
+  cthulhu retomar --guardar [SESION] < relevo.json   lo que la próxima sesión de esta carpeta leerá con «retomar»
   cthulhu mision ver [ID] | esperar ID | cancelar ID [--motivo M]
   cthulhu mision lanzar ID construir|comprobar|revisar|entregar --revision N --motivo M [--indicaciones I]
   cthulhu hook instalar                 en la carpeta donde conversas: deja que tu «sí» del chat apruebe

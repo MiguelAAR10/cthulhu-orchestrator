@@ -41,7 +41,7 @@ func (p *paginaStudio) leerEjecucion() []EjecucionProyecto {
 		if i := slices.IndexFunc(out, func(e EjecucionProyecto) bool { return e.DeProyecto == x.ID }); i >= 0 {
 			out[i].Error = x.Fallo
 		} else {
-			out = append(out, EjecucionProyecto{Proyecto: x.Nombre, DeProyecto: x.ID, Error: x.Fallo, Ejecucion: app.Ejecucion{Misiones: []app.EjecucionMision{}, Avisos: []string{}}})
+			out = append(out, EjecucionProyecto{Proyecto: x.Nombre, DeProyecto: x.ID, Error: x.Fallo, Ejecucion: app.Ejecucion{Misiones: []app.EjecucionMision{}, Avisos: []string{}, Sesiones: []app.SesionEjecucion{}}})
 		}
 	}
 	return out
@@ -152,7 +152,14 @@ func mostrarEjecucionMision(out io.Writer, m app.EjecucionMision) {
 		if r.SinMedir > 0 && r.Segundos != nil {
 			tiempo = "al menos " + tiempo
 		}
-		fmt.Fprintf(out, "  %-12s %-13s %s · %s · veces %d\n", r.Rol, r.Estado, r.Ahora, tiempo, r.Veces)
+		fmt.Fprintf(out, "  %-12s %-13s %s · %s · veces %d", r.Rol, r.Estado, r.Ahora, tiempo, r.Veces)
+		if r.Contexto != nil {
+			fmt.Fprint(out, " · ", r.Contexto.Texto())
+		}
+		if r.Renovaciones > 0 {
+			fmt.Fprintf(out, " · renovaciones por contexto %d", r.Renovaciones)
+		}
+		fmt.Fprintln(out)
 	}
 	fmt.Fprintf(out, "  Agentes a la vez, como mucho: %d\n", m.ALaVez)
 	fmt.Fprintf(out, "  Revisión: %s · veces %d · errores marcados: %s\n", m.Revision.Veredicto, m.Revision.Veces, entero(m.Revision.Errores))

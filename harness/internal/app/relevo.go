@@ -23,6 +23,7 @@ type Relevo struct {
 	Worktree    string   `json:"worktree,omitempty"`
 	Escritor    string   `json:"escritor,omitempty"`
 	Head        string   `json:"head,omitempty"`
+	Hecho       []string `json:"hecho,omitempty"` // solo si lo escribió la propia sesión, ver GuardarRelevo
 	Comprobado  string   `json:"comprobado"`
 	Falla       string   `json:"falla,omitempty"`
 	Reproducir  string   `json:"reproducir,omitempty"`

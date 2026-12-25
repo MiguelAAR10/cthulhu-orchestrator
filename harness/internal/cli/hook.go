@@ -49,12 +49,15 @@ func hookPrompt(stdin io.Reader, stdout io.Writer) {
 	if quien == nil && gate.IsWorker(p.Carpeta) {
 		quien = errors.New("esta carpeta es de un worker")
 	}
+	interactiva := sesionInteractiva(os.Getppid())
 	if quien == nil {
-		quien = sesionInteractiva(os.Getppid())
+		quien = interactiva
 	}
 	if quien != nil {
 		if len(p.Mensaje) < 60 && pareceSi.MatchString(p.Mensaje) {
 			fmt.Fprintln(stdout, "Cthulhu: si este mensaje respondía a una tarjeta, no aprobó nada: "+quien.Error())
+		} else if interactiva == nil { // un trabajador en su terminal también se llena
+			avisarContexto(p, true, stdout)
 		}
 		return
 	}
@@ -66,6 +69,14 @@ func hookPrompt(stdin io.Reader, stdout io.Writer) {
 		fmt.Fprintln(stdout, "Cthulhu: el «sí» no aprobó nada: "+err.Error()+". Explícalo y no construyas.")
 	case id != "":
 		fmt.Fprintf(stdout, "Cthulhu: el responsable aprobó la tarjeta %s. Ejecuta ahora `%s encargo aprobar %s --chat`. Si falla, no está aprobada: di el motivo.\n", id, binario(), id)
+	}
+	// Un sí va solo: con otra petición al lado, el modelo podría atender esa y no la tarjeta.
+	avisarContexto(p, id == "" && err == nil && !pareceSi.MatchString(p.Mensaje), stdout)
+}
+
+func avisarContexto(p app.PromptChat, avisar bool, stdout io.Writer) {
+	if aviso := app.AvisoContexto(p, os.Getenv("HERDR_PANE_ID"), avisar); aviso != "" {
+		fmt.Fprintln(stdout, aviso)
 	}
 }
 
