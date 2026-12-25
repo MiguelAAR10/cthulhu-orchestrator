@@ -47,6 +47,7 @@ type salaStudio struct {
 	Cola         []app.MisionStudio // aprobadas que esperan su turno
 	Ultima       *app.MisionStudio
 	Paradas      int
+	Esperando    int                // en la cola o a mitad de camino, sin hueco en la máquina
 	Quietas      []app.MisionStudio // paradas, en una fila: su cinta no se mueve
 	Juntas       bool               // hay mucho a la vez: se enseña compacto
 	Varias       bool               // comparte pantalla con otras salas
@@ -106,8 +107,11 @@ func sala(x proyectoStudio, ms []app.MisionStudio, sesiones []sesionStudio) sala
 			paradas++
 		}
 		if m.PorTurno && !m.Detenida {
-			s.Cola = append(s.Cola, m)
-			continue
+			s.Esperando++
+			if puestoCola(m) > 0 { // aún no ha entrado. Quien espera a mitad de camino conserva su cinta
+				s.Cola = append(s.Cola, m)
+				continue
+			}
 		}
 		for _, a := range m.Agentes {
 			if a.Estado == app.AgenteTrabaja && a.Rol == "Cthulhu" {
@@ -140,7 +144,7 @@ func sala(x proyectoStudio, ms []app.MisionStudio, sesiones []sesionStudio) sala
 	if motor && trabajan == 0 {
 		partes, s.Tono = append(partes, "Cthulhu está en ello"), cmp.Or(s.Tono, app.EtapaEnCurso)
 	}
-	pon(len(s.Cola), "en espera", "en espera", app.EtapaEnEspera)
+	pon(s.Esperando, "en espera", "en espera", app.EtapaEnEspera)
 	s.Paradas, s.Activa = paradas, trabajan > 0 || motor
 	switch {
 	case x.Fallo != "":
@@ -162,7 +166,7 @@ func sala(x proyectoStudio, ms []app.MisionStudio, sesiones []sesionStudio) sala
 
 var rangoPrioridad = map[string]int{"alta": -1, "baja": 1}
 
-// puestoCola ordena la cola. Quien ya tiene sitio y solo espera a la máquina no lleva número y va antes.
+// puestoCola es el puesto en la cola, o cero si no está en ella.
 func puestoCola(m app.MisionStudio) int {
 	n, _ := strconv.Atoi(m.Puesto)
 	return n
@@ -206,7 +210,7 @@ func (p *paginaStudio) ordenarSalas() {
 			fallos++
 		}
 		paradas += s.Paradas
-		cola += len(s.Cola)
+		cola += s.Esperando
 		if s.Descansa && len(todas) > 1 {
 			p.Reposo = append(p.Reposo, s)
 		} else {
