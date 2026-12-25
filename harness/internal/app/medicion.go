@@ -70,10 +70,10 @@ type MedicionMision struct {
 }
 
 type ConsumoModelo struct {
-	Modelo  string  `json:"modelo"`
-	Entrada int64   `json:"tokens_entrada"` // con lo leído y escrito en caché
-	Salida  int64   `json:"tokens_salida"`
-	USD     float64 `json:"usd"`
+	Modelo  string   `json:"modelo"`
+	Entrada int64    `json:"tokens_entrada"` // con lo leído y escrito en caché
+	Salida  int64    `json:"tokens_salida"`
+	USD     *float64 `json:"usd"` // nulo si no lo dijo en todas sus respuestas
 }
 
 // Minutos da la cifra corregida o, si no hay, la estimada.
@@ -384,7 +384,7 @@ func (b medidor) aceptacion(m *MedicionMision, e EstadoEncargo) {
 		if b.fallo == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			if dentro, err := b.principal.contiene(ctx, b.root, e.Commit); err == nil {
+			if dentro, err := b.principal.integra(ctx, b.root, e.Commit); err == nil {
 				m.Aceptacion = "pendiente"
 				if dentro {
 					m.Aceptacion = "integrada"
@@ -473,12 +473,16 @@ func minutosActivos(horas []time.Time) int {
 	return int(math.Ceil(total.Minutes()))
 }
 
-// consumo lee lo que los agentes dejaron en sus logs. Claude lo escribe cuando responde en JSON.
+// consumo lee lo que los agentes dejaron en sus logs. Claude lo escribe al terminar, si responde en
+// JSON: de uno al que mataron no se sabe. El log de la comprobación no cuenta, es del proyecto.
 func consumo(dir string, agentes int) ([]ConsumoModelo, bool) {
 	logs, _ := filepath.Glob(filepath.Join(dir, "*.log"))
 	porModelo := map[string]ConsumoModelo{}
 	con := 0
 	for _, log := range logs {
+		if strings.HasSuffix(log, "-comprobar.log") {
+			continue
+		}
 		f, err := os.Open(log)
 		if err != nil {
 			continue
@@ -488,11 +492,11 @@ func consumo(dir string, agentes int) ([]ConsumoModelo, bool) {
 		for sc.Scan() {
 			var sobre struct {
 				Uso map[string]struct {
-					Entrada  int64   `json:"inputTokens"`
-					Salida   int64   `json:"outputTokens"`
-					Leida    int64   `json:"cacheReadInputTokens"`
-					Guardada int64   `json:"cacheCreationInputTokens"`
-					USD      float64 `json:"costUSD"`
+					Entrada  int64    `json:"inputTokens"`
+					Salida   int64    `json:"outputTokens"`
+					Leida    int64    `json:"cacheReadInputTokens"`
+					Guardada int64    `json:"cacheCreationInputTokens"`
+					USD      *float64 `json:"costUSD"`
 				} `json:"modelUsage"`
 			}
 			if !strings.HasPrefix(sc.Text(), "{") || json.Unmarshal(sc.Bytes(), &sobre) != nil || len(sobre.Uso) == 0 {
@@ -500,8 +504,15 @@ func consumo(dir string, agentes int) ([]ConsumoModelo, bool) {
 			}
 			con++
 			for modelo, u := range sobre.Uso {
-				c := porModelo[modelo]
-				porModelo[modelo] = ConsumoModelo{modelo, c.Entrada + u.Entrada + u.Leida + u.Guardada, c.Salida + u.Salida, c.USD + u.USD}
+				c, visto := porModelo[modelo]
+				usd := u.USD
+				if visto && (usd == nil || c.USD == nil) {
+					usd = nil
+				} else if visto {
+					suma := *c.USD + *u.USD
+					usd = &suma
+				}
+				porModelo[modelo] = ConsumoModelo{modelo, c.Entrada + u.Entrada + u.Leida + u.Guardada, c.Salida + u.Salida, usd}
 			}
 		}
 		f.Close()

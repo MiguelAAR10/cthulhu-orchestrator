@@ -53,6 +53,9 @@ func (s Encargos) Ejecutar(id string) error {
 		return s.parar(&e, err)
 	}
 	for !e.definitivo && e.Resultado != "bloqueado" && e.Resultado != porDecidir {
+		if err = s.dentroDelTope(e); err != nil {
+			return s.parar(&e, err)
+		}
 		if err = s.paso(&e); err != nil {
 			return err
 		}
@@ -262,7 +265,7 @@ const esquemaDictamen = `{"type":"object","properties":{"veredicto":{"type":"str
 // y los ajustes del usuario. Ninguno de los dos papeles puede pedir más permisos.
 func comandoConstructor(c config.AgenteEncargo) []string {
 	return comandoAgente(c, "claude", "-p", "--restricted", "--strict-mcp-config", "--no-session-persistence",
-		"--tools", "Read,Edit,Write,Glob,Grep", "--permission-mode", "acceptEdits", "--permission-prompts", "none")
+		"--tools", "Read,Edit,Write,Glob,Grep", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--output-format", "json")
 }
 
 func comandoRevisor(proveedor string, c config.AgenteEncargo) []string {
@@ -380,7 +383,7 @@ func (s Encargos) ejecutar(e *EstadoEncargo, fin *diario.Evento) error {
 		return nil
 	}
 	if code != 0 {
-		return fmt.Errorf("%s exit %d, consulta %s\n%s", spec.Provider, code, e.Log, colaLog(e.Log))
+		return fmt.Errorf("%s exit %d, consulta %s\n%s", spec.Provider, code, e.Log, respuestaLog(e.Log))
 	}
 	if spec.Role == "review" {
 		if err = dictamen(o.salida, fin); err != nil {

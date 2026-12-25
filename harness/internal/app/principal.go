@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 
 	"orq/internal/gitx"
 )
@@ -53,6 +54,42 @@ func (p ramaPrincipal) contiene(ctx context.Context, root, sha string) (bool, er
 	}
 	for _, principal := range p.shas {
 		if ok, err := gitx.EsAncestro(ctx, root, sha, principal); ok || err != nil {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
+// Dos commits nunca cambian: lo comparado una vez vale mientras viva el proceso.
+var cambiosComparados sync.Map
+
+// integradoEn dice si un trabajo ya está en destino: con sus commits o, tras un squash o un rebase,
+// con el mismo cambio en otros. Para borrar no basta: limpiar exige los commits, con contiene.
+func integradoEn(ctx context.Context, root, sha, destino string) (bool, error) {
+	if ok, err := gitx.EsAncestro(ctx, root, sha, destino); ok || err != nil {
+		return ok, err
+	}
+	fijo, err := gitx.Principal(ctx, root, "rev-parse", "--verify", destino+"^{commit}")
+	if err != nil {
+		return false, err
+	}
+	clave := [3]string{root, sha, fijo}
+	if v, ok := cambiosComparados.Load(clave); ok {
+		return v.(bool), nil
+	}
+	ok, err := gitx.MismoCambio(ctx, root, sha, fijo)
+	if err == nil {
+		cambiosComparados.Store(clave, ok)
+	}
+	return ok, err
+}
+
+func (p ramaPrincipal) integra(ctx context.Context, root, sha string) (bool, error) {
+	if len(p.shas) == 0 {
+		return false, errors.New("no se sabe cuál es la rama principal")
+	}
+	for _, principal := range p.shas {
+		if ok, err := integradoEn(ctx, root, sha, principal); ok || err != nil {
 			return ok, err
 		}
 	}

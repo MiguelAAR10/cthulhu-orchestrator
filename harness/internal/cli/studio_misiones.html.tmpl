@@ -90,6 +90,7 @@
 <section id="cuentas"><h2>En números</h2><dl class="ficha">
 <dt>Tus minutos</dt>{{template "dato" .Minutos}}
 <dt>Tiempo trabajado</dt><dd>{{dura .Trabajo}}{{if .SinMedir}} y {{.SinMedir}} sin medir{{end}}</dd>
+<dt>Consumo por modelo</dt>{{range .Consumo}}<dd>{{.}}</dd>{{else}}<dd>desconocido</dd>{{end}}
 <dt>Esperando turno</dt>{{template "dato" (turno .)}}
 <dt>Veces que se construyó</dt><dd>{{.Construcciones}}</dd>
 <dt>Pasos que no pasaron</dt><dd>{{.Fallos}}</dd>
