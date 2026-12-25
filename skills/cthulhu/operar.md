@@ -11,3 +11,7 @@ Varias tarjetas aprobadas esperan en una cola, y dos que tocan lo mismo no const
 ## Limpiar
 
 `cthulhu limpiar` lista qué sobra y por qué se conserva lo demás. Solo lee. Borrar lo hace él, en su terminal, con la orden que muestra la lista.
+
+## Varios proyectos
+
+`cthulhu cola --todos` enseña la cola de cada proyecto dado de alta, por separado. El alta (`cthulhu proyecto alta`) y la baja las hace el responsable en su terminal. Nunca mezcles tarjetas, decisiones ni archivos de un proyecto en otro.

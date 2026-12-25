@@ -58,6 +58,9 @@ Entregada: el cambio está comprobado en su propia rama. Integrada: su commit ya
 **Encargo**.
 Una tarjeta con su estado, su rama y su registro. Puede ser un arreglo pequeño o una misión.
 
+**Proyecto**.
+Repositorio que el responsable dio de alta, con nombre y propósito. Cada tarjeta queda atada al suyo y no se ejecuta en otro.
+
 **Cola**.
 Orden en que los encargos aprobados de un proyecto consiguen sitio: por prioridad, y sin que dos que tocan lo mismo construyan a la vez. No decide sobre dependencias: una tarjeta que espera a otra todavía no admite el sí.
 

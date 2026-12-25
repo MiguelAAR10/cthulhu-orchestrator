@@ -97,6 +97,10 @@ func (s Encargos) leer(id string) (EstadoEncargo, error) {
 	if err = json.Unmarshal(raw, &e.Propuesta); err != nil {
 		return e, err
 	}
+	if p := e.Propuesta.Proyecto; p != nil && p.Ruta != s.root {
+		// Ni se enseña ni ocupa sitio: su tarjeta es de otro proyecto.
+		return EstadoEncargo{ID: id, dir: dir}, errors.New("este encargo se propuso en otra carpeta, no pertenece a este proyecto")
+	}
 	e.Prioridad = cmp.Or(e.Propuesta.Prioridad, "normal")
 	eventos, err := diario.Leer(diario.Ruta(dir))
 	if err != nil {

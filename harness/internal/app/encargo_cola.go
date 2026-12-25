@@ -180,7 +180,9 @@ func (s Encargos) ponerCola(lista []EstadoEncargo, solo string) {
 		}
 		motivo, err := c.motivo, errConfig
 		if motivo == "" && err == nil {
-			motivo, err = s.cabe(*e)
+			if motivo, err = s.cabe(*e); motivo == "" && err == nil {
+				motivo = s.cede(*e, enMarcha(lista))
+			}
 		}
 		if err != nil {
 			motivo = "motivo desconocido, no se pudo calcular: " + err.Error()
@@ -223,6 +225,9 @@ func (s Encargos) entrar(e *EstadoEncargo) (bool, error) {
 	}
 	if ocupada, err := s.cabe(*e); err != nil || ocupada != "" {
 		return false, err
+	}
+	if s.cede(*e, enMarcha(todos)) != "" {
+		return false, nil
 	}
 	err = e.anotar(diario.Evento{Paso: "entrar"})
 	return err == nil, err

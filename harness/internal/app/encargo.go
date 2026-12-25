@@ -50,8 +50,9 @@ const (
 type propuestaEncargo struct {
 	TarjetaEncargo
 	LugarPlan
-	Base   string         `json:"base"`
-	Config config.Encargo `json:"config"`
+	Base     string             `json:"base"`
+	Config   config.Encargo     `json:"config"`
+	Proyecto *identidadProyecto `json:"proyecto,omitempty"`
 }
 
 func (p propuestaEncargo) Tarjeta() string {
@@ -73,7 +74,11 @@ func (p propuestaEncargo) Tarjeta() string {
 		proveedor, revisor := p.revisor()
 		quien += " · Revisa " + proveedor + " " + revisor.Modelo
 	}
-	return fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n%s📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Prioridad %s · Base %s\n",
+	proyecto := ""
+	if p.Proyecto != nil {
+		proyecto = "🏷️ Proyecto: " + p.Proyecto.Nombre + "\n"
+	}
+	return proyecto + fmt.Sprintf("🎯 Voy a hacer: %s\n%s\n💡 Para qué: %s\n%s📦 Toca: %s\n🚫 No toca: %s\n%s✅ Termina cuando: %s\n🧪 Se comprueba con: %q (%s)\n%s · Prioridad %s · Base %s\n",
 		p.Titulo, p.Instrucciones, p.ParaQue, p.origen(), strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, quien, cmp.Or(p.Prioridad, "normal"), p.Base)
 }
 
@@ -188,6 +193,10 @@ type Encargos struct {
 func AbrirEncargosDe(id string) (Encargos, error) {
 	if idEncargo.MatchString(id) {
 		if raiz, err := os.ReadFile(rutaRegistro(id)); err == nil {
+			// Un agente trabaja en copias dentro de su proyecto: desde ahí no alcanza otro.
+			if aqui, err := os.Getwd(); os.Getenv("ORQ_ROL") != "" && (err != nil || !relativeTo(aqui, string(raiz))) {
+				return Encargos{}, errors.New("ese encargo no es de este proyecto")
+			}
 			if err = os.Chdir(string(raiz)); err != nil {
 				return Encargos{}, err
 			}
@@ -254,6 +263,9 @@ func (s Encargos) preparar(t TarjetaEncargo, sustituidas []string) (propuestaEnc
 		return e, err
 	}
 	p.Config = cfg.Encargo
+	if p.Proyecto, err = s.identidad(); err != nil {
+		return e, err
+	}
 	if err = p.validar(); err != nil {
 		return e, err
 	}

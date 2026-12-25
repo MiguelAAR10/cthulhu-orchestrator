@@ -12,6 +12,9 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu producto [--retomar]          mapa del producto con citas comprobadas; --modelo F|- [--guardar] lo revisa o conserva
   cthulhu entrada github [N]            issues abiertos del repositorio, o uno entero. Solo lee
 
+  cthulhu proyecto alta [CARPETA] --nombre N --proposito P | lista | ver [ID] | baja ID   tus proyectos
+  cthulhu cola [--todos] [--json]       quién va y quién espera, aquí o en todos tus proyectos
+
   cthulhu retomar [ID]                  objetivo, decisiones, hecho y siguiente paso, en JSON
   cthulhu mision ver [ID] | esperar ID | cancelar ID [--motivo M]
   cthulhu mision lanzar ID construir|comprobar|revisar|entregar --revision N --motivo M [--indicaciones I]

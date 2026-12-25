@@ -325,6 +325,12 @@ func (s Encargos) Dirigir(id string) error {
 			return err
 		}
 	}
+	if e, err = s.leer(id); err != nil {
+		return err
+	}
+	if err = s.mismoProyecto(e); err != nil {
+		return s.pararMision(id, err)
+	}
 	if err = s.esperarHuerfano(id); err != nil {
 		return err
 	}
@@ -470,7 +476,7 @@ func comandoOrquestador(bin string, c config.AgenteEncargo) []string {
 
 func (e EstadoEncargo) promptOrquestador(bin string) string {
 	m := bin + " mision "
-	return "Eres el orquestador de una misión que el responsable ya aprobó. Tú eliges los pasos y su orden; el motor los ejecuta y pone los límites. " +
+	return e.presentar("orquestador") + "Diriges una misión que el responsable ya aprobó. Tú eliges los pasos y su orden; el motor los ejecuta y pone los límites. " +
 		"La carpeta actual es una copia de lectura del proyecto.\n\n" + e.Tarjeta() + `
 Tu terminal solo acepta estas órdenes, una por llamada, sin tuberías ni redirecciones. Todas responden JSON:
 - ` + m + `ver ` + e.ID + `
