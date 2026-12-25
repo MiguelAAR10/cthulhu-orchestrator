@@ -236,6 +236,7 @@ var pantallaTemplate = template.Must(template.New("studio").Funcs(template.FuncM
 	"orden": func(donde, texto, para string) app.OrdenStudio {
 		return app.OrdenStudio{Donde: donde, Texto: texto, Para: para}
 	},
+	"plural":     plural,
 	"ruta":       func(ruta, p string) string { return enlace(ruta, "p", p) },
 	"afirmacion": func(estado string) string { return cmp.Or(studioMap{}.StateLabel(estado), "Sin determinar") },
 }).Parse(misionesPage))

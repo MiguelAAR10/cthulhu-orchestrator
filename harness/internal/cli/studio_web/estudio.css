@@ -171,11 +171,16 @@ summary{cursor:pointer;font-weight:600;font-size:.94rem;padding:.55rem 0;min-hei
 .entregas .causa{font-weight:400}
 .cabeza h2{font:600 1.08rem/1.35 var(--body)}
 
+.skills h3{margin:1.8rem 0 .5rem}
+.skills .ordenes{margin-bottom:1rem}
+[id^="f-"]{padding-top:.6rem}
+
 /* arquitectura */
 .plano{overflow-x:auto;border:2px solid var(--pen);padding:.6rem}
 .plano svg{display:block;max-width:none}
 .plano line{stroke:var(--soft);stroke-width:1;opacity:.45}
-.plano line.viva{stroke:var(--new);stroke-width:2.5;opacity:1}
+.plano .foco line{opacity:.15}
+.plano line.viva,.plano .foco line.viva{stroke:var(--new);stroke-width:2.5;opacity:1}
 .plano marker path{fill:var(--soft)}
 .plano text{font:600 14px var(--body);fill:var(--pen)}
 .plano .menor{font-weight:400;font-size:12.5px;fill:var(--soft)}

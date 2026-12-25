@@ -12,7 +12,7 @@
 <main id="contenido" tabindex="-1">
 {{if .Varios}}<nav class="proyectos" id="proyectos" aria-label="Proyectos"><a href="{{.Aca ""}}"{{if not .Sel.ID}} aria-current="true"{{end}}>Todos</a>{{range .Proyectos}}<a href="{{$.Aca .ID}}"{{if .Elegido}} aria-current="true"{{end}}>{{.Nombre}}</a>{{end}}</nav>{{end}}
 {{if .FalloLista}}<p class="causa" id="f-lista">No se pudo leer el registro de proyectos: {{.FalloLista}}</p>{{end}}
-{{if not .Sel.ID}}{{range .Proyectos}}{{if .Fallo}}<p class="causa" id="f-{{.ID}}">No se pudo leer {{.Nombre}}: {{.Fallo}}</p>{{end}}{{end}}{{end}}
+{{if and (not .Sel.ID) (ne .Vista "misiones")}}{{range .Proyectos}}{{if .Fallo}}<p class="causa" id="f-{{.ID}}">No se pudo leer {{.Nombre}}: {{.Fallo}}</p>{{end}}{{end}}{{end}}
 {{if .Error}}<div class="titular"><h1>No se pudo leer</h1><p class="causa">{{.Error}}</p></div>
 {{else if eq .Vista "misiones"}}{{template "general" .}}
 {{else if eq .Vista "mision"}}{{template "mision" .M}}
@@ -27,7 +27,7 @@
 {{define "general"}}
 <div class="titular" id="titular"><h1>{{.Titular}}</h1>
 {{if .Cuenta}}<p class="cuenta">{{range .Cuenta}}<span>{{.}}</span>{{end}}</p>{{end}}</div>
-{{if and .Varios (not .Sel.ID)}}<ul class="tarjetas" id="l-proy">{{range .Proyectos}}<li id="p-{{.ID}}"><h2><a href="{{ruta "/" .ID}}">{{.Nombre}}</a></h2>{{if .Proposito}}<p>{{.Proposito}}</p>{{else if not .Registrado}}<p class="suave">Es la carpeta donde abriste Studio. No está dada de alta.</p>{{end}}<p class="datos"><span>{{if .Fallo}}No se pudo leer{{else}}{{if .Esperan}}<strong class="tuyo">{{.Esperan}} por decidir</strong>{{else}}Nada por decidir{{end}}</span><span>{{.Vivas}} en marcha{{end}}</span></p></li>{{end}}</ul>{{end}}
+{{if and .Varios (not .Sel.ID)}}<ul class="tarjetas" id="l-proy">{{range .Proyectos}}<li id="p-{{.ID}}"><h2><a href="{{ruta "/" .ID}}">{{.Nombre}}</a></h2>{{if .Proposito}}<p>{{.Proposito}}</p>{{else if not .Registrado}}<p class="suave">Es la carpeta donde abriste Studio. No está dada de alta.</p>{{end}}<p class="datos"><span>{{if .Fallo}}No se pudo leer: {{.Fallo}}{{else}}{{if .Esperan}}<strong class="tuyo">{{.Esperan}} por decidir</strong>{{else}}Nada por decidir{{end}}</span><span>{{.Vivas}} en marcha{{end}}</span></p></li>{{end}}</ul>{{end}}
 {{if .Vacio}}<div class="vacio" id="vacio">{{template "pulpo" (pulpo "think" "l" true)}}<div>
 <p>Una misión empieza cuando le cuentas a Atena qué necesitas. Te propondrá una tarjeta, y aparecerá aquí para que decidas.</p>
 {{template "orden" (orden "Chat" "/cthulhu" "Escríbelo en Claude Code, en la carpeta del proyecto")}}</div></div>{{end}}
@@ -139,20 +139,20 @@
 {{define "arquitectura"}}<div class="titular" id="titular"><h1>Cómo está hecho</h1><p>Los componentes de {{.Nombre}} y quién usa a quién. Abre uno para ver sus funciones.</p></div>
 {{with .Plano}}{{if .Fallo}}<p class="causa">No se pudo leer: {{.Fallo}}.</p>
 {{else if not .Componentes}}<p>No se encontraron componentes en este proyecto.</p>
-{{else}}{{with .Una}}<section class="ahora" id="una"><h2>{{.Nombre}}</h2>{{if .Proposito}}<p>{{.Proposito}}</p>{{end}}<p class="datos suave"><span><code>{{.Ruta}}</code></span><span>{{.Archivos}} archivos</span><span>{{.Lineas}} líneas</span></p>
+{{else}}{{with .Una}}<section class="ahora" id="una"><h2>{{.Nombre}}</h2>{{if .Proposito}}<p>{{.Proposito}}</p>{{end}}<p class="datos suave"><span><code>{{.Ruta}}</code></span><span>{{plural .Archivos "archivo" "archivos"}}</span><span>{{plural .Lineas "línea" "líneas"}}</span></p>
 {{with $.Plano.Usa}}<p><strong>Usa:</strong> {{range $i,$x:=.}}{{if $i}}, {{end}}<a href="{{$.Abrir $x.ID}}">{{$x.Nombre}}</a>{{end}}</p>{{end}}
 {{with $.Plano.LaUsan}}<p><strong>Lo usan:</strong> {{range $i,$x:=.}}{{if $i}}, {{end}}<a href="{{$.Abrir $x.ID}}">{{$x.Nombre}}</a>{{end}}</p>{{end}}
 <h3>Funciones principales</h3>{{if .Funciones}}<ul class="notas">{{range .Funciones}}<li><p><strong>{{.Nombre}}</strong> <code>{{.Ruta}}:{{.Linea}}</code></p>{{if .Doc}}<p class="suave">{{.Doc}}</p>{{end}}</li>{{end}}</ul>{{else}}<p class="suave">Ninguna registrada.</p>{{end}}
 <p><a href="{{$.Abrir ""}}">Cerrar</a></p></section>{{end}}
-<section id="plano"><h2>Mapa</h2><div class="plano" tabindex="0" role="region" aria-label="Mapa de componentes, se desplaza de lado"><svg viewBox="0 0 {{.Ancho}} {{.Alto}}" width="{{.Ancho}}" height="{{.Alto}}" role="group" aria-label="Componentes y relaciones">
-<defs><marker id="punta" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z"/></marker></defs>
+<section id="plano"><h2>Mapa</h2><div class="plano" tabindex="0" role="region" aria-label="Mapa de componentes, se desplaza de lado"><svg{{if .Una}} class="foco"{{end}} viewBox="0 0 {{.Ancho}} {{.Alto}}" width="{{.Ancho}}" height="{{.Alto}}" role="group" aria-label="Componentes y relaciones">
+<defs><marker id="punta" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z"/></marker></defs>
 {{range .Lineas}}<line class="{{if .Viva}}viva{{end}}" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}" marker-end="url(#punta)"/>{{end}}
-{{range .Capas}}<text class="capa" x="4" y="{{.Y}}">{{.Nombre}}</text>{{range .Cajas}}<a href="{{$.Abrir .ID}}" aria-label="{{.Nombre}}, {{.Archivos}} archivos"><g class="caja{{if .Elegida}} elegida{{else if .Cerca}} cerca{{end}}"><title>{{.Nombre}}</title><rect x="{{.X}}" y="{{.Y}}" width="176" height="54"/><text x="{{.X}}" y="{{.Y}}" dx="10" dy="23">{{.Corto}}</text><text class="menor" x="{{.X}}" y="{{.Y}}" dx="10" dy="42">{{.Archivos}} archivos</text></g></a>{{end}}{{end}}</svg></div>
+{{range .Capas}}<text class="capa" x="4" y="{{.Y}}">{{.Nombre}}</text>{{range .Cajas}}<a href="{{$.Abrir .ID}}" aria-label="{{.Nombre}}, {{plural .Archivos "archivo" "archivos"}}"><g class="caja{{if .Elegida}} elegida{{else if .Cerca}} cerca{{end}}"><title>{{.Nombre}}</title><rect x="{{.X}}" y="{{.Y}}" width="176" height="54"/><text x="{{.X}}" y="{{.Y}}" dx="10" dy="23">{{.Corto}}</text><text class="menor" x="{{.X}}" y="{{.Y}}" dx="10" dy="42">{{plural .Archivos "archivo" "archivos"}}</text></g></a>{{end}}{{end}}</svg></div>
 <p class="suave">{{if .Una}}Resaltado: lo que toca a este componente.{{else}}Una flecha va de quien usa a lo que usa.{{end}} La capa se deduce del nombre de la carpeta: es una pista. Leído a las {{.Leido}}{{if .Revision}}, revisión <code>{{.Revision}}</code>{{end}}.</p></section>
 {{if .Omitido}}<section id="omitido"><details id="d-omitido"><summary>Lo que no se leyó ({{len .Omitido}})</summary><ul class="lista">{{range .Omitido}}<li>{{.}}</li>{{end}}</ul></details></section>{{end}}{{end}}{{end}}{{end}}
 
 {{define "skills"}}<div class="titular" id="titular"><h1>Lo que saben hacer</h1><p>Una skill es una guía que siguen los agentes. Nunca les da permisos.</p></div>
-{{range .Skills}}<section id="s-{{.ID}}"><h2>{{.Proyecto}}</h2>
+{{range .Skills}}<section class="skills" id="s-{{.ID}}"><h2>{{.Proyecto}}</h2>
 {{if .Fallo}}<p class="causa">No se pudieron leer: {{.Fallo}}.</p>{{else if not (or .Activas .Propuestas .Problemas .Fuera)}}<p class="suave">Ninguna todavía.</p>{{end}}
 {{with .Problemas}}<h3 class="causa">Con problemas ({{len .}})</h3>{{template "listaskills" .}}{{end}}
 {{with .Propuestas}}<h3>Propuestas, esperan que las adoptes ({{len .}})</h3>{{template "listaskills" .}}<div class="ordenes">{{template "orden" (orden "Terminal" "cthulhu skills lista" "Ahí están sus huellas para adoptarlas, en la carpeta del proyecto")}}</div>{{end}}
@@ -160,4 +160,4 @@
 {{with .Fuera}}<h3>Retiradas ({{len .}})</h3>{{template "listaskills" .}}{{end}}</section>{{end}}
 {{with .Personales}}<section id="s-personales"><h2>Tuyas, en toda la máquina</h2><details id="d-personales"><summary>{{len .}} skills que no son de ningún proyecto{{with $.PersonalesMal}} · {{.}} con problemas{{end}}</summary>{{template "listaskills" .}}</details></section>{{end}}{{end}}
 
-{{define "listaskills"}}<ul class="notas">{{range .}}<li><p><strong>{{.Nombre}}</strong>{{if .Version}} <span class="suave">versión {{.Version}}</span>{{end}}</p>{{if .Descripcion}}<p>{{.Descripcion}}</p>{{end}}{{if .Motivo}}<p{{if eq .Estado "con problemas"}} class="causa"{{end}}>{{.Motivo}}</p>{{end}}<p class="datos suave"><span>Origen: {{or .Origen "desconocido"}}</span><span>Usos: {{if .Usos}}{{.Usos}}{{else}}desconocido{{end}}</span><span>Comprobada: {{if .Comprobada}}{{cuando .Comprobada}}{{else}}desconocido{{end}}</span></p></li>{{end}}</ul>{{end}}
+{{define "listaskills"}}<ul class="notas">{{range .}}<li><p><strong>{{.Nombre}}</strong>{{if .Version}} <span class="suave">versión {{.Version}}</span>{{end}}</p>{{if .Descripcion}}<p>{{.Descripcion}}</p>{{end}}{{if .Motivo}}<p class="{{if eq .Estado "activa" "propuesta" "retirada"}}suave{{else}}causa{{end}}">{{.Motivo}}</p>{{end}}<p class="datos suave"><span>Origen: {{or .Origen "desconocido"}}</span><span>Usos: {{if .Usos}}{{.Usos}}{{else}}desconocido{{end}}</span><span>Comprobada: {{if .Comprobada}}{{cuando .Comprobada}}{{else}}desconocido{{end}}</span></p></li>{{end}}</ul>{{end}}
