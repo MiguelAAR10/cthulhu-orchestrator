@@ -164,8 +164,16 @@ func cinta(m app.MisionStudio) cintaStudio {
 	}
 	for _, e := range entregas(m, jefe) {
 		de, a := clavePuesto[e.De], clavePuesto[e.A]
+		// El diario apunta cuándo empieza a comprobar, pero no como entrega: sin esto el trabajo saltaría.
+		if n := len(c.Viajes); n > 0 && de == "cthulhu" && c.Viajes[n-1].A != de {
+			c.Viajes = append(c.Viajes, aComprobar(c.Viajes[n-1].A, jefe))
+		}
 		c.Ultimo = e.De + " → " + e.A + ". " + e.Texto
 		c.Viajes = append(c.Viajes, viajeStudio{cmp.Or(de, a), a, c.Ultimo})
+	}
+	if n, h := len(c.Viajes), len(m.Historia); n > 0 && h > 0 && m.Historia[h-1].Clave == "comprobar" && m.Historia[h-1].Fin.IsZero() && c.Viajes[n-1].A != "cthulhu" {
+		c.Viajes = append(c.Viajes, aComprobar(c.Viajes[n-1].A, jefe))
+		c.Ultimo = c.Viajes[n].Texto
 	}
 	if n := len(c.Viajes); n > 0 {
 		for i := range c.Puestos {
@@ -173,6 +181,10 @@ func cinta(m app.MisionStudio) cintaStudio {
 		}
 	}
 	return c
+}
+
+func aComprobar(de, jefe string) viajeStudio {
+	return viajeStudio{de, "cthulhu", jefe + " → Comprobación. Le toca comprobar"}
 }
 
 // contarPendientes deja «te toca» a la vista en todas las pantallas. Trabaja sobre una copia: no toca lo que muestra la vista.
