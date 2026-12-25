@@ -156,7 +156,7 @@ func TestMedirAceptadoNoEsEntregado(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := s.Medicion()
-	if err != nil || p.Resumen.Aceptadas != 0 || p.Resumen.MinutosPorAceptada != nil || p.Misiones[0].Aceptacion != "pendiente" {
+	if err != nil || p.Resumen.Aceptadas != 0 || p.Resumen.MinutosPropiosPorAceptada != nil || p.Misiones[0].Aceptacion != "pendiente" {
 		t.Fatalf("contó lo entregado: %v %+v", err, p)
 	}
 	if err = s.Aceptar(e.ID); err != nil {
@@ -167,7 +167,7 @@ func TestMedirAceptadoNoEsEntregado(t *testing.T) {
 	}
 	p, _ = s.Medicion()
 	r := p.Resumen
-	if r.Aceptadas != 1 || r.MinutosPorAceptada == nil || *r.MinutosPorAceptada != 8 || p.Misiones[0].Aceptacion != "aceptada" ||
+	if r.Aceptadas != 1 || r.MinutosPropiosPorAceptada == nil || *r.MinutosPropiosPorAceptada != 8 || p.Misiones[0].Aceptacion != "aceptada" ||
 		r.Comparadas != 1 || *r.AManoMin != 30 || *r.ConCthulhuMin != 8 || !strings.Contains(r.Nota, "Pocos casos") {
 		t.Fatalf("%+v", r)
 	}

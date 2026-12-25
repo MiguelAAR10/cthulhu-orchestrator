@@ -89,15 +89,21 @@ type MedicionProyecto struct {
 }
 
 type ResumenMedicion struct {
-	Aceptadas          int      `json:"aceptadas"`
-	ConMinutos         int      `json:"aceptadas_con_minutos"`
-	MinutosPorAceptada *float64 `json:"minutos_por_aceptada"`
-	OtrasMin           *int     `json:"minutos_en_otras"` // en lo que no se aceptó
-	SinSaber           int      `json:"aceptacion_desconocida"`
-	Comparadas         int      `json:"comparadas"` // aceptadas, con sus minutos y los de hacerlo a mano
-	ConCthulhuMin      *int     `json:"con_cthulhu_min"`
-	AManoMin           *int     `json:"a_mano_min"`
-	Nota               string   `json:"nota"`
+	Aceptadas  int `json:"aceptadas"`
+	ConMinutos int `json:"aceptadas_con_minutos"`
+	// MinutosPropiosPorAceptada solo mira los minutos de cada aceptada: no cuenta lo fallido ni lo cancelado.
+	MinutosPropiosPorAceptada *float64 `json:"minutos_propios_por_aceptada"`
+	// MinutosTotalesPorAceptada reparte entre lo aceptado todos tus minutos: también los de lo que
+	// falló, se canceló o no se sabe de qué misión es.
+	MinutosTotalesPorAceptada *float64 `json:"minutos_totales_por_aceptada"`
+	OtrasMin                  *int     `json:"minutos_en_otras"`     // en lo que no se aceptó
+	SinAsignar                int      `json:"mensajes_sin_asignar"` // se referían a más de una misión
+	SinAsignarMin             *int     `json:"minutos_sin_asignar"`
+	SinSaber                  int      `json:"aceptacion_desconocida"`
+	Comparadas                int      `json:"comparadas"` // aceptadas, con sus minutos y los de hacerlo a mano
+	ConCthulhuMin             *int     `json:"con_cthulhu_min"`
+	AManoMin                  *int     `json:"a_mano_min"`
+	Nota                      string   `json:"nota"`
 }
 
 // Medicion es lo que lee Studio: una llamada, sin cambiar ninguna misión.
@@ -127,7 +133,7 @@ func (s Encargos) Medicion() (MedicionProyecto, error) {
 		}
 		return b.Propuesta.Compare(*a.Propuesta)
 	})
-	out.Resumen = resumir(out.Misiones)
+	out.Resumen = resumir(out.Misiones, b.mensajes[""])
 	return out, nil
 }
 
@@ -142,9 +148,14 @@ func (s Encargos) MedirMision(id string) (MedicionMision, error) {
 	return b.medir(id), nil
 }
 
-func resumir(ms []MedicionMision) ResumenMedicion {
+func resumir(ms []MedicionMision, sinAsignar []time.Time) ResumenMedicion {
 	var r ResumenMedicion
-	suma := 0
+	suma, total, hayTotal := 0, 0, false
+	if len(sinAsignar) > 0 {
+		n := minutosActivos(sinAsignar)
+		r.SinAsignar, r.SinAsignarMin = len(sinAsignar), &n
+		total, hayTotal = n, true
+	}
 	sumar := func(p **int, n int) {
 		if *p == nil {
 			*p = new(int)
@@ -153,6 +164,9 @@ func resumir(ms []MedicionMision) ResumenMedicion {
 	}
 	for _, m := range ms {
 		n := m.Minutos()
+		if n != nil {
+			total, hayTotal = total+*n, true
+		}
 		switch m.Aceptacion {
 		case "integrada", "aceptada":
 			r.Aceptadas++
@@ -175,7 +189,11 @@ func resumir(ms []MedicionMision) ResumenMedicion {
 	}
 	if r.ConMinutos > 0 {
 		v := math.Round(float64(suma)/float64(r.ConMinutos)*10) / 10
-		r.MinutosPorAceptada = &v
+		r.MinutosPropiosPorAceptada = &v
+	}
+	if r.Aceptadas > 0 && hayTotal {
+		v := math.Round(float64(total)/float64(r.Aceptadas)*10) / 10
+		r.MinutosTotalesPorAceptada = &v
 	}
 	switch {
 	case r.Aceptadas == 0:
@@ -544,9 +562,10 @@ type sesionHoras struct {
 }
 
 type horaMensaje struct {
-	ID     string    `json:"id"`
-	Cuando time.Time `json:"cuando"`
-	Mision string    `json:"mision,omitempty"`
+	ID      string    `json:"id"`
+	Cuando  time.Time `json:"cuando"`
+	Mision  string    `json:"mision,omitempty"`
+	Ambiguo bool      `json:"ambiguo,omitempty"` // se refería a más de una misión: no es de ninguna
 }
 
 var (
@@ -587,12 +606,16 @@ func (s Encargos) sincronizar(sesion, transcripcion string) sesionHoras {
 	for i, m := range h.Mensajes {
 		vistos[m.ID] = i
 	}
+	// Un mensaje es de la misión a la que se refiere lo dicho desde el anterior, él incluido, solo
+	// si es una. Si son varias es ambiguo, no se elige por el orden. Si no nombra ninguna, sigue
+	// con la de antes, también si aquella era ambigua.
 	var orden []int
-	actual := ""
+	actual, ambiguo := "", false
+	citadas := map[string]bool{}
 	for _, f := range filas {
 		for _, id := range posibleID.FindAllString(f.texto(), -1) {
 			if _, err := os.Stat(filepath.Join(s.dir(id), "propuesta.json")); err == nil {
-				actual = id
+				citadas[id] = true
 			}
 		}
 		hora, _ := f.Cuando.(string)
@@ -600,19 +623,33 @@ func (s Encargos) sincronizar(sesion, transcripcion string) sesionHoras {
 		if f.PromptID == "" || !f.humana() || !f.entra() || err != nil {
 			continue
 		}
+		switch len(citadas) {
+		case 0:
+		case 1:
+			for id := range citadas {
+				actual, ambiguo = id, false
+			}
+		default:
+			actual, ambiguo = "", true
+		}
+		clear(citadas)
 		i, ok := vistos[f.PromptID]
 		if !ok {
 			i = len(h.Mensajes)
 			vistos[f.PromptID] = i
 			h.Mensajes = append(h.Mensajes, horaMensaje{ID: f.PromptID, Cuando: cuando.UTC()})
 		}
-		h.Mensajes[i].Mision = cmp.Or(actual, h.Mensajes[i].Mision)
+		if ambiguo {
+			h.Mensajes[i].Mision, h.Mensajes[i].Ambiguo = "", true
+		} else {
+			h.Mensajes[i].Mision, h.Mensajes[i].Ambiguo = cmp.Or(actual, h.Mensajes[i].Mision), false
+		}
 		orden = append(orden, i)
 	}
-	// Lo hablado antes de la primera tarjeta es de esa tarjeta.
+	// Lo hablado antes de la primera tarjeta es de esa tarjeta, si no era ambiguo.
 	siguiente := ""
 	for _, i := range slices.Backward(orden) {
-		if h.Mensajes[i].Mision == "" {
+		if h.Mensajes[i].Mision == "" && !h.Mensajes[i].Ambiguo {
 			h.Mensajes[i].Mision = siguiente
 		}
 		siguiente = h.Mensajes[i].Mision
@@ -644,9 +681,9 @@ func (s Encargos) horas() map[string][]time.Time {
 			continue
 		}
 		for _, m := range s.sincronizar(sesion, transcripcion).Mensajes {
-			if m.Mision != "" && !vistos[m.ID] { // una sesión bifurcada repite los suyos
+			if (m.Mision != "" || m.Ambiguo) && !vistos[m.ID] { // una sesión bifurcada repite los suyos
 				vistos[m.ID] = true
-				out[m.Mision] = append(out[m.Mision], m.Cuando)
+				out[m.Mision] = append(out[m.Mision], m.Cuando) // "" son los sin asignar
 			}
 		}
 	}
