@@ -113,7 +113,10 @@ func (v *MisionStudio) encolar(e EstadoEncargo) {
 	v.PorTurno = e.Resultado == esperandoTurno || enCola && !v.Terminada && !v.Detenida
 	if v.PorTurno {
 		v.Estado = "Espera turno para " + e.Etapa
-		if e.Etapa == "decidir" {
+		switch e.Etapa {
+		case "preparar":
+			v.Estado = "Espera turno para empezar"
+		case "decidir":
 			v.Estado = "Espera turno para seguir"
 		}
 	}
@@ -155,6 +158,8 @@ var nombreEtapa = map[string]string{"proponer": "Propuesta", "aprobar": "Tu sí"
 func historia(eventos []diario.Evento, e EstadoEncargo) []EtapaStudio {
 	var out []EtapaStudio
 	por := ""
+	var pide time.Time       // desde cuándo espera sitio en la cola
+	var enCola time.Duration // lo que esperó antes de la etapa siguiente
 	abierta := func() *EtapaStudio {
 		if n := len(out); n > 0 && (out[n-1].Estado == EtapaEnCurso || out[n-1].Estado == EtapaEnEspera) {
 			return &out[n-1]
@@ -163,6 +168,15 @@ func historia(eventos []diario.Evento, e EstadoEncargo) []EtapaStudio {
 	}
 	for _, v := range eventos {
 		a := abierta()
+		switch v.Paso {
+		case "aprobar", "continuar", "detener":
+			pide = v.TS
+		case "entrar":
+			if !pide.IsZero() {
+				enCola += v.TS.Sub(pide)
+			}
+			pide = time.Time{}
+		}
 		switch v.Paso {
 		case "proponer":
 			out = append(out, EtapaStudio{Clave: "aprobar", Nombre: nombreEtapa["aprobar"], Estado: EtapaEnEspera, Inicio: v.TS})
@@ -173,8 +187,8 @@ func historia(eventos []diario.Evento, e EstadoEncargo) []EtapaStudio {
 		case "elegir":
 			por = v.Detalle
 		case "inicio":
-			out = append(out, EtapaStudio{Clave: v.De, Nombre: cmp.Or(nombreEtapa[v.De], v.De), Estado: EtapaEnCurso, Inicio: v.TS, Por: por, Log: v.Ruta})
-			por = ""
+			out = append(out, EtapaStudio{Clave: v.De, Nombre: cmp.Or(nombreEtapa[v.De], v.De), Estado: EtapaEnCurso, Inicio: v.TS, Por: por, Log: v.Ruta, Espera: enCola})
+			por, enCola = "", 0
 		case "espera":
 			if a != nil {
 				a.Estado = EtapaEnEspera
@@ -182,14 +196,14 @@ func historia(eventos []diario.Evento, e EstadoEncargo) []EtapaStudio {
 			}
 		case "turno":
 			if a != nil {
-				a.Espera, a.Inicio, a.Estado, a.Causa, a.Tecnico = v.TS.Sub(a.Inicio), v.TS, EtapaEnCurso, "", ""
+				a.Espera, a.Inicio, a.Estado, a.Causa, a.Tecnico = a.Espera+v.TS.Sub(a.Inicio), v.TS, EtapaEnCurso, "", ""
 			}
 		case "fin":
 			if a == nil {
 				continue
 			}
 			if a.Estado == EtapaEnEspera { // no llegó a correr
-				a.Espera, a.Inicio = v.TS.Sub(a.Inicio), v.TS
+				a.Espera, a.Inicio = a.Espera+v.TS.Sub(a.Inicio), v.TS
 			}
 			a.Estado, a.Fin, a.Causa, a.Tecnico = EtapaHecha, v.TS, "", ""
 			if v.Resultado == "interrumpido" {
@@ -352,6 +366,9 @@ func (s Encargos) agentes(e EstadoEncargo, v *MisionStudio, runs []recordedRun) 
 		m := AgenteStudio{Rol: "Cthulhu", Modelo: "sin modelo", Estado: AgenteDescansa}
 		activo(&m, que)
 		out = append(out, m)
+	}
+	if v.PorTurno && e.Etapa == "preparar" { // en la cola: quien va a empezar es quien espera
+		out[0].Estado, out[0].Haciendo = AgenteEspera, "Espera turno en la máquina"
 	}
 	return out
 }
