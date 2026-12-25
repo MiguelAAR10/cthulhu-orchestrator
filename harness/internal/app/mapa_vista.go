@@ -147,6 +147,9 @@ func (m MisionStudio) cuentaEnMapa() bool {
 }
 
 func enMapa(m MisionStudio) MisionMapa {
+	if m.Ilegible {
+		return MisionMapa{m.ID, m.Titulo, Desconocido, false}
+	}
 	return MisionMapa{m.ID, m.Titulo, m.Estado, m.integradaYa()}
 }
 
@@ -171,7 +174,9 @@ func avanceDe(ms []MisionStudio) Avance {
 }
 
 func estadoFuncion(f VistaFuncion, ms []MisionStudio) string {
-	hay := func(si func(MisionStudio) bool) bool { return slices.ContainsFunc(ms, si) }
+	hay := func(si func(MisionStudio) bool) bool { // de una ilegible no se deduce nada
+		return slices.ContainsFunc(ms, func(m MisionStudio) bool { return !m.Ilegible && si(m) })
+	}
 	switch {
 	case hay(func(m MisionStudio) bool { return m.Detenida && !m.Terminada }):
 		return FuncionParada
