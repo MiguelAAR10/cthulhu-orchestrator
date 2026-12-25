@@ -186,7 +186,7 @@ func listarHabilidades(raiz string, soloProblemas, formatoJSON bool, out io.Writ
 		for _, h := range vistas {
 			usos := ""
 			if h.Usos != nil {
-				usos = fmt.Sprintf(" · %d encargos", *h.Usos)
+				usos = " · " + plural(*h.Usos, "encargo", "encargos")
 			}
 			fmt.Fprintf(out, "%s · %s · %s · %s%s\n   %s\n", una(h.Nombre), h.Estado, h.Origen, h.Version, usos, una(h.Descripcion))
 			if h.Motivo != "" {
