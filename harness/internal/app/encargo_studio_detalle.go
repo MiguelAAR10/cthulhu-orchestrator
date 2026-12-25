@@ -120,6 +120,12 @@ func (s Encargos) detallar(v *MisionStudio, e EstadoEncargo, runs []recordedRun)
 		v.Siguiente = e.siguiente()
 		eventos, _ := diario.Leer(diario.Ruta(e.dir))
 		v.Historia = historia(eventos, e)
+		if n := len(v.Historia); n > 0 && v.Historia[n-1].Estado == EtapaFallida && e.Motivo != "" && !strings.Contains(e.Motivo, "Nadie dirige") && !strings.Contains(e.Motivo, "Se agotaron") {
+			v.Causa, v.Tecnico = v.Historia[n-1].Causa, v.Historia[n-1].Tecnico
+			if strings.HasPrefix(e.Motivo, "dos fallos seguidos") {
+				v.Causa = "Falló dos veces seguidas. " + v.Causa
+			}
+		}
 	}
 	v.contar(e)
 	v.Pasos = pasosDe(v.Historia, p.Ruta)
@@ -174,6 +180,9 @@ func historia(eventos []diario.Evento, e EstadoEncargo) []EtapaStudio {
 			if v.Resultado != "ok" {
 				a.Estado = EtapaFallida
 				a.Causa, a.Tecnico = enClaro(v.Detalle)
+				if v.De == "revisar" && v.Resultado == "corregir" { // son palabras del revisor, no un motivo del motor
+					a.Causa, a.Tecnico = "El revisor pidió cambios: "+v.Detalle, ""
+				}
 			}
 		case "continuar", "cancelar":
 			if a != nil { // no consta cuándo se cortó

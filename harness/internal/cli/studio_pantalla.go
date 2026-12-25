@@ -104,6 +104,9 @@ func retrato(a app.AgenteStudio) pulpoStudio {
 	return p
 }
 
+var verboEtapa = map[string]string{"En preparar": "Preparando", "En construir": "Construyendo", "En reparar": "Corrigiendo", "En comprobar": "Comprobando",
+	"En revisar": "Revisando", "En entregar": "Entregando"}
+
 // palabra resume una misión en lenguaje cotidiano.
 func palabra(m app.MisionStudio) string {
 	switch {
@@ -118,9 +121,8 @@ func palabra(m app.MisionStudio) string {
 	case m.TuTurno:
 		return "Espera tu sí"
 	}
-	if n := len(m.Historia); n > 0 && !m.Terminada && m.Historia[n-1].Estado == app.EtapaEnCurso {
-		return cmp.Or(map[string]string{"preparar": "Preparando", "construir": "Construyendo", "reparar": "Corrigiendo", "comprobar": "Comprobando",
-			"revisar": "Revisando", "entregar": "Entregando"}[m.Historia[n-1].Clave], m.Estado)
+	if verbo := verboEtapa[m.Estado]; verbo != "" {
+		return verbo
 	}
 	return m.Estado
 }

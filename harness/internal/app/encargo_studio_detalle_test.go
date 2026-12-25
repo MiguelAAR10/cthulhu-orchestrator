@@ -201,3 +201,31 @@ func TestStudioNoDiceQueEligeQuienEsperaHueco(t *testing.T) {
 		t.Fatalf("%+v estado %q", a, v.Estado)
 	}
 }
+
+// Lo que pide el revisor se lee tal cual, aunque use palabras que en un motivo del motor significan otra cosa.
+func TestStudioNoTraduceLoQueDiceElRevisor(t *testing.T) {
+	s, id := misionLista(t, "")
+	pasoMision(t, s, id, "construir")
+	pasoMision(t, s, id, "comprobar")
+	r, err := s.Relevo(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.LanzarPaso(id, "revisar", "toca", "", r.Revision); err != nil {
+		t.Fatal(err)
+	}
+	e, err := s.leer(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pide := "la carga del JSON no valida la huella"
+	for _, ev := range []diario.Evento{{Paso: "inicio"}, {Paso: "fin", Resultado: "corregir", Detalle: pide}} {
+		if err = e.anotar(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v := studioDe(t, s, id)
+	if want := "El revisor pidió cambios: " + pide; v.Historia[len(v.Historia)-1].Causa != want || v.Causa != want {
+		t.Fatalf("%q %q", v.Historia[len(v.Historia)-1].Causa, v.Causa)
+	}
+}
