@@ -380,14 +380,10 @@ func (s Encargos) Dirigir(id string) error {
 		if e.definitivo || e.Resultado == "bloqueado" {
 			return cierreMision(e)
 		}
-		if err = s.dentroDelTope(e); err != nil {
-			if e.Etapa == "decidir" {
+		if e.Etapa == "decidir" {
+			if err = s.dentroDelTope(e); err != nil {
 				return s.pararMision(id, err)
 			}
-			time.Sleep(s.pausa / 5) // el paso en marcha acaba en su motor, y lo aprobado aún se puede entregar
-			continue
-		}
-		if e.Etapa == "decidir" {
 			if err = s.esperarSitio(&e); err != nil {
 				return s.parar(&e, err)
 			}
@@ -459,13 +455,9 @@ func (s Encargos) orquestar(e EstadoEncargo) (bool, error) {
 	if err = os.WriteFile(prompt, []byte(e.promptOrquestador(bin)), 0600); err != nil {
 		return false, s.pararMision(e.ID, err)
 	}
-	comando, err := s.conPresupuesto(e, comandoOrquestador(bin, e.Propuesta.Config.Orquestador))
-	if err != nil {
-		return false, s.pararMision(e.ID, err)
-	}
 	o := &ordenEncargo{estado: &e, plazo: time.Duration(e.Propuesta.Config.OrquestarS) * time.Second, rol: rolOrquestador}
 	code, err := s.conTurno(RunSpec{Ticket: e.Rama + "/orquestador", Attempt: n, Role: rolOrquestador, Provider: "claude",
-		Worktree: base, Log: base + ".log", Command: comando, encargo: o}, prompt)
+		Worktree: base, Log: base + ".log", Command: comandoOrquestador(bin, e.Propuesta.Config.Orquestador), encargo: o}, prompt)
 	fin, readErr := s.leer(e.ID)
 	switch {
 	case readErr != nil:
