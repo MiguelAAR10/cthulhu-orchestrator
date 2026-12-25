@@ -12,6 +12,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu producto [--retomar]          mapa del producto con citas comprobadas; --modelo F|- [--guardar] lo revisa o conserva
   cthulhu entrada github [N]            issues abiertos del repositorio, o uno entero. Solo lee
   cthulhu entrada linear [ID]           lo mismo con tus tareas de Linear. La clave, en LINEAR_API_KEY
+  cthulhu integraciones [--json]        con qué habla Cthulhu, qué lee, qué escribe y qué falta. No cambia nada
   cthulhu avisos [--todos] [--json]     lo que te necesita en todos tus proyectos | visto ID en tu terminal
 
   cthulhu publicar preparar ID | aprobar HUELLA | ver ID   lo entregado, a un PR en borrador con tu sí
@@ -34,6 +35,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu brain anotar < nota.json | ver [NOTA] | buscar 'NECESIDAD' | adoptar NOTA [--reemplaza OTRA] | retirar NOTA
 
   cthulhu skills lista | comprobar [--json]   skills del proyecto, personales y aprendidas, y qué les falla
+  cthulhu skills uso [--json]           qué skills y herramientas tuvo cada agente, por misión
   cthulhu skills proponer ARCHIVO.json | ver HUELLA | adoptar HUELLA | retirar NOMBRE
   cthulhu calidad detectar | ver [--json]   controles que propone el proyecto, y los declarados. No ejecuta nada
   cthulhu calidad guardar [ARCHIVO.json]    en tu terminal: declara los detectados, o los del archivo

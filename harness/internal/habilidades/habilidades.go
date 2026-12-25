@@ -38,9 +38,9 @@ type Habilidad struct {
 	Ruta        string     `json:"ruta"`
 	Version     string     `json:"version"`
 	Estado      string     `json:"estado"`
-	Motivo      string     `json:"motivo"`     // qué falla, o de dónde salió
-	Usos        *int       `json:"usos"`       // encargos que la recibieron; nil si no se registra
-	Comprobada  *time.Time `json:"comprobada"` // cuándo se miró; nil si no se pudo
+	Motivo      string     `json:"motivo"`          // qué falla, o de dónde salió
+	Usos        *int       `json:"usos"`            // encargos que la recibieron; nil si no se registra
+	Comprobada  *time.Time `json:"comprobada"`      // cuándo se miró; nil si no se pudo
 	Casos       []string   `json:"casos,omitempty"` // de dónde se aprendió: encargo:ID o nota:NOMBRE
 }
 

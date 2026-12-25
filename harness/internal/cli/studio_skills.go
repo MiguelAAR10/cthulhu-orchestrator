@@ -8,7 +8,12 @@ import (
 	"orq/internal/identidad"
 )
 
-type casoSkill struct{ Clase, Texto, Enlace string }
+type casoSkill struct {
+	Clase  string `json:"clase"`
+	Texto  string `json:"texto"`
+	ID     string `json:"id"`
+	Enlace string `json:"-"`
+}
 
 type fichaSkill struct {
 	habilidades.Habilidad
@@ -92,9 +97,9 @@ func nuevaFicha(h habilidades.Habilidad, x proyectoStudio, titulos map[string]st
 		}
 		for _, c := range h.Casos {
 			tipo, id, _ := strings.Cut(c, ":")
-			k := casoSkill{Clase: "Decisión", Texto: id}
+			k := casoSkill{Clase: "Decisión", Texto: id, ID: id}
 			if tipo == "encargo" {
-				k = casoSkill{Clase: "Misión", Texto: id}
+				k = casoSkill{Clase: "Misión", Texto: id, ID: id}
 				if t := titulos[id]; t != "" {
 					k.Texto, k.Enlace = t, enlace("/mision/"+id, "p", x.ID)
 				}
@@ -113,4 +118,17 @@ func nuevaFicha(h habilidades.Habilidad, x proyectoStudio, titulos map[string]st
 		f.Orden = app.OrdenStudio{Donde: "Chat", Texto: "/cthulhu Revisa la skill " + h.Nombre + " y propónme cómo arreglarla", Para: "Pide que la revisen"}
 	}
 	return f
+}
+
+// aprendidasDe da solo las que salieron del trabajo de este proyecto.
+func aprendidasDe(x proyectoStudio, s app.Encargos) ([]fichaSkill, error) {
+	lista, err := habilidades.Listar(x.Ruta)
+	titulos := s.Titulos()
+	var out []fichaSkill
+	for _, h := range lista {
+		if h.Origen == "aprendida" {
+			out = append(out, nuevaFicha(h, x, titulos))
+		}
+	}
+	return out, err
 }
