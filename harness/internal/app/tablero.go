@@ -107,6 +107,9 @@ func nivelPrioridad(p string) string {
 }
 
 func columna(m MisionStudio, etapa string) string {
+	if etapa == "" { // las misiones de ejemplo no tienen diario
+		etapa = strings.TrimPrefix(m.Estado, "En ")
+	}
 	switch {
 	case m.Ilegible:
 		return ColDesconocida
