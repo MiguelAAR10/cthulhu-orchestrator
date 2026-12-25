@@ -1,42 +1,108 @@
 <!doctype html>
-<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="10">
-<title>{{if .Esperan}}({{.Esperan}}) {{end}}Studio · {{.Nombre}}</title>
-{{template "estilo"}}
-<style>
-.mision{margin:1rem 0;padding:1rem 1.2rem;background:var(--paper-2);border-top:3px solid #859260}
-.mision.turno{border-color:#ac4c08;background:#fff9e3}
-.mision.fin{border-color:var(--line)}
-.mision h2{font-size:1.5rem;margin:.2em 0}
-.mision dl{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:.35rem 1rem;margin:.8rem 0 0}
-.mision dt{color:#535849;font-weight:600}
-.mision dd{margin:0}
-.mision dd ul,.mision dd li{margin:0;padding:0;border:0}
-.mision pre{margin:0;overflow-x:auto;font-size:.85rem}
-.proxima{font-weight:700}
-@media(max-width:36rem){.mision dl{grid-template-columns:minmax(0,1fr);gap:.1rem}.mision dd{margin-bottom:.6rem}}
-</style>
-<nav class="top" aria-label="Studio"><strong class="brand">Cthulhu Studio</strong><a href="/" aria-current="page">Misiones</a><a href="/producto">Producto</a></nav>
-<main>
-<h1>{{.Nombre}}</h1>
-<p>{{if .Esperan}}<strong>{{.Esperan}} {{if eq .Esperan 1}}espera{{else}}esperan{{end}} tu decisión.</strong>{{else}}Nada espera tu decisión.{{end}} Leído a las {{.Hora}}, se actualiza cada 10 segundos. Esta página solo lee: tu sí se da en el chat o en la terminal.</p>
-{{if .Error}}<p class="warning inventory">No se pudieron leer los encargos: {{.Error}}</p>
-{{else if not .Misiones}}<p class="inventory">Todavía no hay encargos en este proyecto. Empieza con <code>/cthulhu</code> en Claude Code.</p>{{end}}
-{{range .Misiones}}
-<article class="mision{{if .TuTurno}} turno{{else if .Terminada}} fin{{end}}" id="m-{{.ID}}">
- <div class="state">{{.Estado}} · {{.ID}}</div>
- <h2>{{.Titulo}}</h2>
- {{if .ParaQue}}<p>{{.ParaQue}}</p>{{end}}
- <dl>
-  <dt>Próxima decisión</dt><dd class="proxima">{{.Proxima}}</dd>
-  <dt>Responsable</dt><dd>{{.Responsable}}</dd>
-  <dt>Bloqueo</dt><dd>{{if .Bloqueo}}{{.Bloqueo}}{{else}}Ninguno{{end}}</dd>
-  <dt>Evidencia</dt><dd>{{if .Evidencia}}<ul>{{range .Evidencia}}<li>{{.}}</li>{{end}}</ul>{{else}}Todavía ninguna{{end}}{{if .Informe}}<code>{{.Informe}}</code>{{end}}</dd>
-  <dt>Cambios</dt><dd>{{if .Commit}}<code>{{printf "%.12s" .Commit}}</code> en <code>{{.Rama}}</code><pre> {{.Cambios}}</pre>{{else}}Ninguno confirmado{{end}}</dd>
-  {{if .Reglas}}<dt>No se puede romper</dt><dd><ul>{{range .Reglas}}<li>{{.}}</li>{{end}}</ul></dd>{{end}}
-  {{if .Decisiones}}<dt>Pasos elegidos</dt><dd><ul>{{range .Decisiones}}<li>{{.Cuando.Local.Format "15:04"}} · {{.Paso}} · {{.Motivo}}</li>{{end}}</ul></dd>{{end}}
- </dl>
-</article>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<noscript><meta http-equiv="refresh" content="10"></noscript>
+<title>{{if .Esperan}}({{len .Esperan}}) {{end}}{{.Titulo}} · Studio</title>
+<link rel="icon" href="/web/pulpo-think.png"><link rel="stylesheet" href="/web/estudio.css"><script src="/web/estudio.js" defer></script></head>
+<body data-cada="{{.Cada}}">
+<a class="salto" href="#contenido">Ir al contenido</a>
+<nav class="barra" aria-label="Studio"><span class="marca">Cthulhu Studio</span>
+<a href="/"{{if eq .Vista "misiones"}} aria-current="page"{{end}}>Misiones</a><a href="/conocimiento"{{if eq .Vista "conocimiento"}} aria-current="page"{{end}}>Conocimiento</a>
+<span id="vivo">{{.Nombre}} · leído a las <span id="hora">{{.Hora}}</span> · se actualiza solo · solo lectura</span></nav>
+<p id="corte" role="alert" hidden></p><p id="dicho" class="vh" role="status"></p>
+<main id="contenido" tabindex="-1">
+{{if .Error}}<div class="titular"><h1>No se pudo leer</h1><p class="causa">{{.Error}}</p></div>
+{{else if eq .Vista "misiones"}}{{template "general" .}}
+{{else if eq .Vista "mision"}}{{template "mision" .M}}
+{{else}}{{template "conocimiento" .Saber}}{{end}}
+</main></body></html>
+
+{{define "general"}}
+<div class="titular" id="titular"><h1>{{.Titular}}</h1>
+{{if .Cuenta}}<p class="cuenta">{{range .Cuenta}}<span>{{.}}</span>{{end}}</p>{{end}}</div>
+{{if .Vacio}}<div class="vacio" id="vacio">{{template "pulpo" (pulpo "think" "l" true)}}<div>
+<p>Una misión empieza cuando le cuentas a Atena qué necesitas. Te propondrá una tarjeta, y aparecerá aquí para que decidas.</p>
+{{template "orden" (orden "Chat" "/cthulhu" "Escríbelo en Claude Code, en la carpeta del proyecto")}}</div></div>{{end}}
+{{if .Esperan}}<section class="toca" id="toca" aria-labelledby="t-toca"><h2 id="t-toca">Te toca</h2><ul id="l-toca">
+{{range .Esperan}}<li id="m-{{.ID}}"><div class="pide">
+<span class="etiqueta {{tono .}}">{{palabra .}}</span>
+<h3><a href="/mision/{{.ID}}">{{.Titulo}}</a></h3>
+{{if and .ParaQue (not .Detenida)}}<p>{{.ParaQue}}</p>{{end}}
+{{if .Causa}}<p class="causa">{{.Causa}}</p>{{end}}
+{{template "via" .Pasos}}
+{{if .Ordenes}}<div class="ordenes">{{template "orden" (index .Ordenes 0)}}</div>{{end}}
+<p class="datos suave">{{template "tiempos" .}}<a href="/mision/{{.ID}}">Ver el detalle<span class="vh"> de {{.Titulo}}</span></a></p>
+</div></li>{{end}}</ul></section>{{end}}
+{{if .Vivas}}<section id="marcha" aria-labelledby="t-marcha"><h2 id="t-marcha">En marcha</h2><ul class="vivas" id="l-marcha">
+{{range .Vivas}}<li id="m-{{.ID}}">
+<span class="etiqueta {{tono .}}">{{palabra .}}</span>
+<h3><a href="/mision/{{.ID}}">{{.Titulo}}</a></h3>
+{{if .Causa}}<p>{{if .PorTurno}}Espera porque: {{.Causa}}{{else}}Lo último: {{.Causa}}{{end}}</p>{{end}}
+{{template "via" .Pasos}}
+{{template "equipo" .Agentes}}
+<p class="datos suave"><span>Prioridad: {{.Prioridad}}</span>{{if .PorTurno}}<span>Puesto en la cola: {{.Puesto}}</span>{{end}}{{template "tiempos" .}}</p>
+</li>{{end}}</ul></section>{{end}}
+{{if .Cerradas}}<section id="terminadas" aria-labelledby="t-fin"><h2 id="t-fin">Terminadas</h2><ul class="fin" id="l-fin">
+{{range .Cerradas}}<li id="m-{{.ID}}"><a href="/mision/{{.ID}}">{{.Titulo}}</a><span class="etiqueta {{tono .}}">{{palabra .}}</span><span class="suave">{{cuando .Ultimo}}</span></li>{{end}}</ul>
+{{if .Omitidas}}<p class="suave">Hay {{.Omitidas}} más antiguas. Lista completa: <code>cthulhu encargo ver</code></p>{{end}}</section>{{end}}
 {{end}}
-{{if .Omitidas}}<p>{{.Omitidas}} encargos antiguos no se muestran. Lista completa: <code>cthulhu encargo ver</code></p>{{end}}
-</main></html>
+
+{{define "tiempos"}}{{if not .Creada.IsZero}}<span>Propuesta {{cuando .Creada}}</span>{{end}}{{end}}
+
+{{define "via"}}{{if .}}<ol class="via" aria-label="Etapas">{{range .}}<li class="{{.Estado}}">{{.Nombre}}{{if gt .Veces 1}} ×{{.Veces}}{{end}}<span class="vh">: {{estado .Estado}}</span></li>{{end}}</ol>{{end}}{{end}}
+
+{{define "equipo"}}{{if .}}<ul class="equipo" aria-label="Agentes">{{range .}}<li class="agente {{.Estado}}">{{template "pulpo" (retrato .)}}<div><strong>{{.Rol}}</strong><span class="hace">{{.Haciendo}}</span>{{if and (eq .Estado "trabaja") (not .Desde.IsZero)}} <span class="suave">desde {{cuando .Desde}}</span>{{end}}<br><span class="suave">{{.Modelo}}</span></div></li>{{end}}</ul>{{end}}{{end}}
+
+{{define "pulpo"}}<picture class="mascota {{.Talla}}">{{if .Quieto}}<img src="/web/pulpo-{{.Gesto}}.png" alt="" width="240" height="224">{{else}}<source media="(prefers-reduced-motion:reduce)" srcset="/web/pulpo-{{.Gesto}}.png"><img src="/web/pulpo-{{.Gesto}}.gif" alt="" width="240" height="224">{{end}}</picture>{{end}}
+
+{{define "orden"}}<div class="orden"><p>{{.Para}}. <span class="suave">{{if eq .Donde "Chat"}}En el chat:{{else}}En tu terminal:{{end}}</span></p><code>{{.Texto}}</code><button type="button" data-copia="{{.Texto}}" aria-label="Copiar: {{.Texto}}">Copiar</button></div>{{end}}
+
+{{define "mision"}}
+<div class="titular" id="titular"><a class="volver" href="/">← Todas las misiones</a>
+<h1>{{.Titulo}}</h1>{{if .ParaQue}}<p>{{.ParaQue}}</p>{{end}}</div>
+<section class="ahora{{if .Detenida}} fallo{{end}}" id="ahora" aria-labelledby="t-ahora"><h2 id="t-ahora">{{palabra .}}</h2>
+{{if .Causa}}<div><p{{if .Detenida}} class="causa"{{end}}>{{if .PorTurno}}Espera porque: {{end}}{{.Causa}}</p>{{if .Tecnico}}<details id="d-tecnico"><summary>Lo que quedó registrado</summary><pre>{{.Tecnico}}</pre></details>{{end}}</div>{{end}}
+{{template "via" .Pasos}}
+{{template "equipo" .Agentes}}
+{{if .Ordenes}}<div class="ordenes">{{range .Ordenes}}{{template "orden" .}}{{end}}</div>
+{{else if .Viva}}<p>No tienes que hacer nada. Siguiente paso: {{.Siguiente}}.</p>{{end}}</section>
+<div class="detalle"><div>
+{{if .Historia}}<section id="recorrido" aria-labelledby="t-rec"><h2 id="t-rec">Qué ha pasado</h2><ol class="linea" id="l-rec">
+{{range $i,$h:=.Historia}}<li class="{{.Estado}}" id="h-{{$i}}"><div class="cabeza"><h3>{{.Nombre}}</h3><span class="etiqueta {{.Estado}}">{{if eq .Clave "aprobar"}}{{if eq .Estado "hecha"}}Aprobado{{else}}{{estado .Estado}}{{end}}{{else}}{{estado .Estado}}{{end}}</span></div>
+<p class="suave">{{cuando .Inicio}}{{if eq .Estado "curso" "espera"}} · lleva {{lleva .Inicio}}{{else if .Fin.IsZero}} · duración desconocida{{else if ne .Clave "cancelar"}} · {{if eq .Clave "aprobar"}}esperó tu respuesta {{end}}{{dura .Duracion}}{{end}}{{if .Espera}} · antes esperó turno {{dura .Espera}}{{end}}</p>
+{{if .Por}}<p><strong>Por qué este paso:</strong> {{.Por}}</p>{{end}}
+{{if .Causa}}<p{{if eq .Estado "fallo" "interrumpida"}} class="causa"{{end}}>{{.Causa}}</p>{{end}}
+{{if or .Tecnico .Log}}<details id="hd-{{$i}}"><summary>Detalle técnico<span class="vh"> de {{.Nombre}}</span></summary>{{if .Tecnico}}<pre>{{.Tecnico}}</pre>{{end}}{{if .Log}}<p>Registro: <code>{{.Log}}</code></p>{{end}}</details>{{end}}</li>{{end}}</ol></section>{{end}}
+</div><div>
+{{if .Reglas}}<section id="reglas"><h2>No se puede romper</h2><ul class="lista">{{range .Reglas}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
+{{if .Fin}}<section id="acordado"><h2>Lo acordado</h2><div class="bloque"><h3>Termina cuando</h3><p>{{.Fin}}</p>
+<details id="d-acordado"><summary>Instrucciones y alcance</summary><p>{{.Instrucciones}}</p><h3>Puede tocar</h3><ul class="lista">{{range .Toca}}<li><code>{{.}}</code></li>{{end}}</ul>{{if .NoToca}}<h3>No toca</h3><ul class="lista">{{range .NoToca}}<li><code>{{.}}</code></li>{{end}}</ul>{{end}}<h3>Se comprueba con</h3><pre>{{.Comando}}</pre></details></div></section>{{end}}
+<section id="prueba"><h2>Evidencia</h2>{{if .Evidencia}}<ul class="lista">{{range .Evidencia}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="suave">Todavía ninguna.</p>{{end}}</section>
+<section id="cambios"><h2>Cambios</h2>{{if .Commit}}<p>{{resumen .Cambios}}</p><details id="d-cambios"><summary>Archivos y rama</summary><pre> {{.Cambios}}</pre><dl class="tecnica"><dt>Rama</dt><dd><code>{{.Rama}}</code></dd><dt>Commit</dt><dd><code>{{.Commit}}</code></dd></dl></details>{{else}}<p class="suave">Ninguno confirmado.</p>{{end}}</section>
+<section id="cuentas"><h2>En números</h2><dl class="ficha">
+<dt>Tus minutos</dt>{{template "dato" .Minutos}}
+<dt>Tiempo trabajado</dt><dd>{{dura .Trabajo}}{{if .SinMedir}} y {{.SinMedir}} sin medir{{end}}</dd>
+<dt>Esperando turno</dt><dd>{{dura .Espera}}</dd>
+<dt>Veces que se construyó</dt><dd>{{.Construcciones}}</dd>
+<dt>Pasos que no pasaron</dt><dd>{{.Fallos}}</dd>
+<dt>Prioridad</dt>{{template "dato" .Prioridad}}</dl></section>
+<section id="tecnica"><details id="d-tecnica"><summary>Datos técnicos</summary><dl class="tecnica"><dt>Encargo</dt><dd><code>{{.ID}}</code></dd>{{if .Carpeta}}<dt>Carpeta</dt><dd><code>{{.Carpeta}}</code></dd>{{end}}{{if .Log}}<dt>Último registro</dt><dd><code>{{.Log}}</code></dd>{{end}}{{if .Informe}}<dt>Informe</dt><dd><code>{{.Informe}}</code></dd>{{end}}{{if .Huella}}<dt>Huella de lo aprobado</dt><dd><code>{{.Huella}}</code></dd>{{end}}{{if .Apartado}}<dt>Trabajo a medias, guardado aparte</dt>{{range .Apartado}}<dd><code>{{.}}</code></dd>{{end}}{{end}}</dl></details></section>
+</div></div>{{end}}
+
+{{define "dato"}}<dd{{if eq . "desconocido"}} class="nada"{{end}}>{{.}}</dd>{{end}}
+
+{{define "conocimiento"}}
+<div class="titular" id="titular"><h1>Lo que ya se sabe</h1><p>Decisiones que valen para todo el proyecto, y el mapa del producto.</p></div>
+{{if .FalloBrain}}<section id="brain"><h2>Decisiones</h2><p class="causa">No se pudieron leer: {{.FalloBrain}}</p></section>
+{{else if .SinBrain}}<section id="brain"><h2>Decisiones</h2><p>Este proyecto aún no guarda decisiones. Con un Brain, los agentes consultan lo ya decidido y no te lo vuelven a preguntar.</p><div class="ordenes">{{template "orden" .Crear}}</div></section>
+{{else}}{{if .Propuestas}}<section id="propuestas"><h2>Esperan que las adoptes</h2><ul class="propuestas" id="l-prop">{{range .Propuestas}}<li id="n-{{.Nota}}" class="pide"><h3>{{.Titulo}}</h3>{{template "nota" .}}<div class="ordenes">{{template "orden" .Orden}}</div></li>{{end}}</ul></section>{{end}}
+<section id="vigentes"><h2>Decisiones vigentes</h2>{{if .Vigentes}}<ul class="notas" id="l-vig">{{range .Vigentes}}<li id="n-{{.Nota}}"><h3>{{.Titulo}}</h3>{{template "nota" .}}</li>{{end}}</ul>{{else}}<p class="suave">Ninguna adoptada todavía. Cuando decidas algo que valga para más de un encargo, pídele a Atena que lo anote.</p>{{end}}</section>
+{{if .Pasadas}}<section id="pasadas"><details id="d-pasadas"><summary>Ya no cuentan ({{len .Pasadas}})</summary><ul class="notas">{{range .Pasadas}}<li id="n-{{.Nota}}"><h3>{{.Titulo}}</h3><p class="suave">{{.Porque}}</p></li>{{end}}</ul></details></section>{{end}}
+{{if .Ilegibles}}<section id="ilegibles"><p class="causa">Hay notas que no se pueden leer: {{range .Ilegibles}}<code>{{.}}</code> {{end}}</p></section>{{end}}{{end}}
+<section id="mapa" class="mapa"><h2>Mapa del producto</h2>
+{{if .FalloMapa}}<p class="causa">No se pudo leer: {{.FalloMapa}}</p>
+{{else if .Mapa}}{{if .Pendientes}}<p class="causa">Cambiaron las fuentes de {{.Pendientes}} {{if eq .Pendientes 1}}afirmación{{else}}afirmaciones{{end}}. Pide a Atena que las vuelva a leer.</p>{{end}}
+{{range .Mapa}}<h3>{{.Title}}</h3><ul class="notas">{{range .Claims}}<li id="c-{{.ID}}"><p>{{.Text}}</p><details id="dc-{{.ID}}"><summary>{{afirmacion .State}} · de dónde sale</summary><ul class="lista">{{range .Sources}}<li><code>{{.Path}}{{if ne .Kind "history"}}:{{.Line}}{{end}}</code></li>{{end}}</ul></details></li>{{end}}</ul>{{end}}
+{{else}}<p>Todavía no hay un mapa guardado. Con él verás quién participa, qué flujo sigue y qué reglas no se rompen.</p><div class="ordenes">{{template "orden" (orden "Chat" "/cthulhu explícame este producto y guarda su mapa" "Pídeselo a Atena")}}</div>{{end}}
+<p class="pie">Las citas dicen de dónde sale cada afirmación, no que funcione. <a href="/producto">Ficha técnica de la revisión actual</a></p></section>{{end}}
+
+{{define "nota"}}<p>{{.Texto}}</p><p class="suave">Fuente: {{.Fuente}} · {{.Porque}}</p>{{end}}
