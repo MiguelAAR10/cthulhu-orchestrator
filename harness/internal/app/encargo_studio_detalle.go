@@ -40,6 +40,7 @@ type DetalleStudio struct {
 	Causa, Tecnico                     string // por qué se detuvo: en claro, y tal como se registró
 	Siguiente                          string
 	Prioridad, Puesto, Minutos         string
+	Consumo                            []string      // por modelo; vacío es desconocido
 	Pasos                              []PasoStudio  // el camino, de tu sí a la entrega
 	Historia                           []EtapaStudio // todo lo que ocurrió, en orden
 	Agentes                            []AgenteStudio
@@ -104,7 +105,7 @@ func (s Encargos) StudioDe(id string) (MisionStudio, error) {
 	guardadas, _ := s.propuestas()
 	v.sustituida(e, guardadas)
 	s.detallar(&v, e, runs)
-	v.Minutos = s.minutos(e)
+	v.Minutos, v.Consumo = s.minutos(e)
 	v.cambios(s.root)
 	return v, nil
 }
@@ -296,15 +297,16 @@ func (v *MisionStudio) contar(e EstadoEncargo) {
 	}
 }
 
-func (s Encargos) minutos(e EstadoEncargo) string {
+func (s Encargos) minutos(e EstadoEncargo) (string, []string) {
 	m, err := s.MedirMision(e.ID)
+	gasto := consumoTexto(m.Consumo, m.ConsumoParcial)
 	switch n := m.Minutos(); {
 	case err != nil || n == nil:
-		return Desconocido
+		return Desconocido, gasto
 	case m.MinutosCorregidos != nil:
-		return fmt.Sprintf("%d, corregidos por ti", *n)
+		return fmt.Sprintf("%d, corregidos por ti", *n), gasto
 	default:
-		return fmt.Sprintf("%d, estimados", *n)
+		return fmt.Sprintf("%d, estimados", *n), gasto
 	}
 }
 

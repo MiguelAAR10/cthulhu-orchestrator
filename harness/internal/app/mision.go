@@ -214,6 +214,11 @@ func (s Encargos) Retomar(id string) (RelevoMision, error) {
 	if !e.mision() || e.Resultado != "bloqueado" || e.definitivo {
 		return s.Relevo(id) // nada interrumpido
 	}
+	if soyOrquestador() { // subir el tope es del responsable, retomar sin más no lo salta
+		if err = s.dentroDelTope(e); err != nil {
+			return RelevoMision{}, err
+		}
+	}
 	if !soyOrquestador() && !s.dirigida(e) {
 		if err = s.sinOrquestador(e, true); err != nil {
 			return RelevoMision{}, err
@@ -376,6 +381,9 @@ func (s Encargos) Dirigir(id string) error {
 			return cierreMision(e)
 		}
 		if e.Etapa == "decidir" {
+			if err = s.dentroDelTope(e); err != nil {
+				return s.pararMision(id, err)
+			}
 			if err = s.esperarSitio(&e); err != nil {
 				return s.parar(&e, err)
 			}
@@ -505,7 +513,7 @@ func (s Encargos) pararMision(id string, motivo error) error {
 // Su única terminal son las herramientas de misión. No edita, no usa Git y no aprueba.
 func comandoOrquestador(bin string, c config.AgenteEncargo) []string {
 	return comandoAgente(c, "claude", "-p", "--restricted", "--strict-mcp-config", "--no-session-persistence",
-		"--tools", "Bash,Read,Glob,Grep", "--allowedTools", "Bash("+bin+" mision *)", "--permission-mode", "dontAsk", "--permission-prompts", "none")
+		"--tools", "Bash,Read,Glob,Grep", "--allowedTools", "Bash("+bin+" mision *)", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--output-format", "json")
 }
 
 func (e EstadoEncargo) promptOrquestador(bin string) string {

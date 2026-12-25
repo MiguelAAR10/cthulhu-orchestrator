@@ -22,6 +22,7 @@ var comandos = map[string][]string{
 	"arquitectura": nil,                                                                                                                     // orq2 only
 	"medir":        nil,                                                                                                                     // orq2 only
 	"limpiar":      {"aplicar"},                                                                                                             // orq2 only
+	"servicio":     {"instalar", "ver", "quitar", "reanudar"},                                                                               // orq2 only
 	"retomar":      nil,                                                                                                                     // orq2 only
 	"ticket":       {"check", "canvas"},
 	"historia":     {"abrir", "pausar", "reanudar"},

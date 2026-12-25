@@ -145,7 +145,7 @@ func (s Encargos) repetida(titulo string) (string, error) {
 			continue
 		}
 		if e.Resultado == "entregado" {
-			if ok, err := gitx.EsAncestro(context.Background(), s.root, e.Commit, "HEAD"); err == nil && ok {
+			if ok, err := integradoEn(context.Background(), s.root, e.Commit, "HEAD"); err == nil && ok {
 				continue
 			}
 			if sustituta(e.ID, lista) == "" {
@@ -384,15 +384,15 @@ func (s Encargos) puedeEmpezar(e EstadoEncargo) error {
 			return falta("ahora está en «" + previa.Resultado + "»")
 		}
 		ctx := context.Background()
-		if ok, err := gitx.EsAncestro(ctx, s.root, previa.Commit, p.Base); err != nil {
+		if ok, err := integradoEn(ctx, s.root, previa.Commit, p.Base); err != nil {
 			return falta("no se pudo comprobar en Git, " + err.Error())
 		} else if ok {
 			continue
 		}
-		if ok, err := gitx.EsAncestro(ctx, s.root, previa.Commit, "HEAD"); err != nil {
+		if ok, err := integradoEn(ctx, s.root, previa.Commit, "HEAD"); err != nil {
 			return falta("no se pudo comprobar en Git, " + err.Error())
 		} else if !ok {
-			return falta("está entregada en la rama " + previa.Rama + ", pero su commit no está en la rama actual")
+			return falta("está entregada en la rama " + previa.Rama + ", pero su trabajo no está en la rama actual")
 		}
 		renovar = true
 	}
@@ -422,7 +422,7 @@ func (s Encargos) renovar(id, archivo string) (EstadoEncargo, error) {
 	}
 	switch {
 	case e.Resultado == "entregado":
-		if ok, err := gitx.EsAncestro(context.Background(), s.root, e.Commit, "HEAD"); err != nil {
+		if ok, err := integradoEn(context.Background(), s.root, e.Commit, "HEAD"); err != nil {
 			return nada, err
 		} else if ok {
 			return nada, fmt.Errorf("%s ya está integrada: propón una tarjeta nueva", id)

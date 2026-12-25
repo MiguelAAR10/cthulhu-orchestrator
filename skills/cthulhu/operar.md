@@ -2,7 +2,9 @@
 
 ## Cola
 
-Varias tarjetas aprobadas esperan en una cola, y dos que tocan lo mismo no construyen a la vez. `cthulhu encargo cola` dice quién va, quién espera y por qué. Si el responsable pide adelantar una: `cthulhu encargo prioridad ID alta`. Tras reiniciar la máquina, `cthulhu encargo reanudar` sigue con lo que quedó a medias.
+Varias tarjetas aprobadas esperan en una cola, y dos que tocan lo mismo no construyen a la vez. `cthulhu encargo cola` dice quién va, quién espera y por qué. Si el responsable pide adelantar una: `cthulhu encargo prioridad ID alta`. Tras reiniciar la máquina, `cthulhu encargo reanudar` sigue con lo que quedó a medias. Para que ocurra solo, él puede correr `cthulhu servicio instalar` en su terminal; `cthulhu servicio ver` enseña antes qué crearía.
+
+Si una misión se para por «tope de gasto» o «tope de tiempo», díselo con la cifra. Subir el tope es decisión suya: no cambies la configuración por tu cuenta.
 
 ## Descartar lo entregado
 
