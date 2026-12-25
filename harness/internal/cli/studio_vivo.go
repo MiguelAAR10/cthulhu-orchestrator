@@ -3,11 +3,11 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"errors"
 	"flag"
 	"fmt"
-	"html/template"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -28,7 +29,6 @@ const usoStudio = `  orq2 studio [--puerto N]                                   
 
 //go:embed studio_misiones.html.tmpl
 var misionesPage string
-var misionesTemplate = template.Must(template.Must(studioTemplate.Clone()).New("misiones").Parse(misionesPage))
 
 func runStudioVivo(args []string, out, errs io.Writer) int {
 	fallo := func(err error) int {
@@ -83,30 +83,48 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			http.Error(w, "Studio es de solo lectura", http.StatusMethodNotAllowed)
 			return
 		}
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		csp := "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'"
+		if archivo, ok := strings.CutPrefix(r.URL.Path, "/web/"); ok {
+			raw, err := studioWeb.ReadFile("studio_web/" + archivo)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			h.Set("Cache-Control", "no-cache")
+			h.Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(raw)))
+			http.ServeContent(w, r, archivo, time.Time{}, bytes.NewReader(raw))
+			return
+		}
 		turno.Lock()
 		defer turno.Unlock()
 		var page, errs bytes.Buffer
-		switch r.URL.Path {
-		case "/":
-			v := struct {
-				Nombre, Hora, Error string
-				Misiones            []app.MisionStudio
-				Esperan, Omitidas   int
-			}{Nombre: nombre, Hora: time.Now().Format("15:04:05")}
-			var err error
-			if v.Misiones, v.Omitidas, err = s.Studio(); err != nil {
+		v := paginaStudio{Nombre: nombre, Titulo: nombre, Hora: time.Now().Format("15:04:05"), Cada: 4}
+		id, esMision := strings.CutPrefix(r.URL.Path, "/mision/")
+		switch {
+		case r.URL.Path == "/":
+			v.Vista = "misiones"
+			ms, omitidas, err := s.Studio()
+			if err != nil {
 				v.Error = err.Error()
 			}
-			for _, m := range v.Misiones {
-				if m.TuTurno {
-					v.Esperan++
-				}
-			}
-			if err := misionesTemplate.Execute(&page, v); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+			v.Omitidas = omitidas
+			v.repartir(ms)
+		case esMision:
+			v.Vista = "mision"
+			m, err := s.StudioDe(id)
+			if err != nil {
+				http.NotFound(w, r)
 				return
 			}
-		case "/producto":
+			v.M, v.Titulo = m, m.Titulo
+		case r.URL.Path == "/conocimiento":
+			v.Vista, v.Titulo, v.Cada = "conocimiento", "Conocimiento de "+nombre, 20
+			v.Saber = leerSaber(time.Now().Format(time.DateOnly))
+		case r.URL.Path == "/producto":
+			csp = "default-src 'none'; style-src 'unsafe-inline'"
 			if runStudio(nil, &page, &errs) != 0 {
 				http.Error(w, errs.String(), http.StatusServiceUnavailable)
 				return
@@ -115,11 +133,14 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		h := w.Header()
+		if v.Vista != "" {
+			if err := pantallaTemplate.Execute(&page, v); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
 		h.Set("Content-Type", "text/html; charset=utf-8")
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", csp+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		h.Set("Cache-Control", "no-store")
 		_, _ = w.Write(page.Bytes())
 	})

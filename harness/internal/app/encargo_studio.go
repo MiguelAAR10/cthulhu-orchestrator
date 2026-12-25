@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ type MisionStudio struct {
 	Cambios, Commit, Rama, Informe, Proxima           string
 	TuTurno, Terminada                                bool
 	Ultimo                                            time.Time
+	DetalleStudio
 }
 
 const maxStudio = 30
@@ -29,13 +31,17 @@ func (s Encargos) Studio() ([]MisionStudio, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	principal, _ := buscarPrincipal(ctx, s.root) // sin saberla, nada figura como integrado
-	cancel()
+	principal := s.principal()
+	runs, _ := s.readRuns() // sin registro de agentes, ninguno figura trabajando
 	var out []MisionStudio
 	for _, e := range lista {
+		if e.Propuesta.Titulo == "" { // dañado: se rescata lo que aún se pueda leer, para reconocerlo
+			leido, _ := s.leer(e.ID)
+			e.Propuesta = leido.Propuesta
+		}
 		v := s.vista(e)
 		v.integrada(principal, s.root)
+		s.detallar(&v, e, runs)
 		out = append(out, v)
 	}
 	out, sobran := elegirStudio(out)
@@ -43,6 +49,14 @@ func (s Encargos) Studio() ([]MisionStudio, int, error) {
 		out[i].cambios(s.root)
 	}
 	return out, sobran, nil
+}
+
+// principal da la rama donde cuenta lo integrado. Sin saberla, nada figura como integrado.
+func (s Encargos) principal() ramaPrincipal {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	p, _ := buscarPrincipal(ctx, s.root)
+	return p
 }
 
 // elegirStudio ordena y recorta. Solo sobra lo que ya no espera nada de nadie.
@@ -91,6 +105,12 @@ func (s Encargos) vista(e EstadoEncargo) MisionStudio {
 	case "propuesto":
 		v.Estado, v.Responsable, v.TuTurno = "Espera tu sí", "Tú", true
 		v.Proxima = "Leer la tarjeta y decir sí o no"
+		if falta := s.puedeEmpezar(e); falta != nil { // la misma regla que rechaza el sí
+			v.Estado, v.Responsable, v.TuTurno, v.Bloqueo, v.Proxima = "Espera a otra tarjeta", "Cthulhu", false, falta.Error(), falta.Error()
+			if errors.Is(falta, errRenovar) {
+				v.Estado, v.Responsable, v.TuTurno = "Hay que ponerla al día", "Tú", true
+			}
+		}
 	case "entregado":
 		v.Estado, v.Responsable, v.TuTurno, v.Terminada = "Terminada", "Tú", true, true
 		v.Proxima = "Revisar la rama " + e.Rama + " y decidir si se integra"
@@ -130,13 +150,20 @@ func (v *MisionStudio) cambios(root string) {
 	if v.Commit == "" {
 		return
 	}
+	clave := claveCambios(root, base, v.Commit)
+	if leido, ok := cambiosLeidos.Load(clave); ok {
+		v.Cambios = leido.(string)
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	stat, err := gitx.Principal(ctx, root, "diff", "--stat", base, v.Commit, "--")
 	if err != nil {
-		stat = "No se pudo leer el cambio en Git"
+		v.Cambios = "No se pudo leer el cambio en Git"
+		return
 	}
 	v.Cambios = strings.TrimRight(stat, "\n")
+	cambiosLeidos.Store(clave, v.Cambios)
 }
 
 // integrada mira si lo entregado ya está en la rama principal, con la misma regla que medir y limpiar.

@@ -325,6 +325,8 @@ func vigenteDe(id string, lista []EstadoEncargo) string {
 	return id
 }
 
+var errRenovar = errors.New("lo anterior ya está integrado y esta tarjeta parte de un commit viejo")
+
 // puedeEmpezar dice qué le falta a una tarjeta para admitir el sí.
 func (s Encargos) puedeEmpezar(e EstadoEncargo) error {
 	p := e.Propuesta
@@ -368,7 +370,7 @@ func (s Encargos) puedeEmpezar(e EstadoEncargo) error {
 		renovar = true
 	}
 	if renovar {
-		return fmt.Errorf("lo anterior ya está integrado y esta tarjeta parte de un commit viejo. Ponla al día con %s encargo renovar %s", identidad.Comando(), e.ID)
+		return fmt.Errorf("%w. Ponla al día con %s encargo renovar %s", errRenovar, identidad.Comando(), e.ID)
 	}
 	return nil
 }
