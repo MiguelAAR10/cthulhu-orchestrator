@@ -26,6 +26,8 @@ function organize(){
 }
 const look=f=>f.estado==='en marcha'?'inflight':['parada','espera tu decisión'].includes(f.estado)?'active':f.estado==='prevista'?'future':''
 const functionState=f=>f.avance.porcentaje===100?'Integrado':cap(f.estado)
+// Las compartidas cuelgan de otro componente: se cuentan aparte para que cuadre con lo dibujado.
+const amounts=g=>{const own=g.leaves.length,rest=g.raw.funciones.length-own;return [own||!rest?count(own,'función','funciones'):'',rest?count(rest,'compartida'):''].filter(Boolean).join(' · ')}
 const paint=()=>{world.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')'}
 function fit(){
  const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return
@@ -52,12 +54,14 @@ function graph(){
  if(!map){W=H=1;const p=add(world,'p',data.faults.mapa||'No se pudo leer el mapa.');p.className='notice';x=y=20;zoom=1;paint();return}
  if(map.propuesta||!map.adoptado){
   const note=$('#mapstate');note.hidden=false;note.replaceChildren()
-  add(note,'button',map.propuesta?'Propuesto · sin adoptar':'Sin mapa · componentes de las carpetas').onclick=()=>showProduct()
+  add(note,'button',map.propuesta?'Propuesto · sin adoptar':groups.length?'Sin mapa · componentes de las carpetas':'Sin mapa ni código · qué hacer').onclick=()=>showProduct()
  }
  const pitch=mobile?79:88,gap=mobile?13:16
  for(const g of groups)g.rows=Math.max(1,g.leaves.length)
- const rows=groups.reduce((a,g)=>a+g.rows,0)
- W=mobile?410:1055;H=mobile?115+rows*pitch+groups.length*gap:Math.max(220,rows*pitch+groups.length*gap)
+ // Sin funciones que colgar, muchos componentes en una sola columna no se leen: se reparten en varias.
+ const flat=!mobile&&groups.length>8&&groups.every(g=>!g.leaves.length),cols=flat?Math.ceil(Math.sqrt(groups.length/1.5)):1
+ const rows=flat?Math.ceil(groups.length/cols):groups.reduce((a,g)=>a+g.rows,0),blocks=flat?rows:groups.length
+ W=mobile?410:flat?365+cols*280:groups.length?1055:246;H=mobile?115+rows*pitch+blocks*gap:Math.max(220,rows*pitch+blocks*gap)
  svg.setAttribute('width',W);svg.setAttribute('height',H)
  function wire(parent,left,cy,type,cls){
   const path=svgNode('path'),a=parent.right,b=parent.cy,m=(left+a)/2
@@ -84,10 +88,12 @@ function graph(){
  }
  const root=node({label:map.producto.nombre},'root',mobile?5:12,mobile?53:H/2,mobile?396:222,mobile?98:192,map.propuesta?'Mapa propuesto ↗':'Visión y arquitectura ↗')
  let top=mobile?115:0
- for(const g of groups){
+ for(const [n,g] of groups.entries()){
+  if(flat&&n%rows===0)top=0
   const cy=top+pitch*g.rows/2+8,c=g.raw,a=c.avance
   const amount=c.deducido?'Sin describir':(a.porcentaje==null?'sin medir':a.integradas+'/'+a.total+' · '+a.porcentaje+'%')
-  const mid=node(g,'branch',mobile?47:365,cy,mobile?127:252,mobile?Math.min(100,g.rows*79):92,(mobile||c.deducido?'':count(c.funciones.length,'función','funciones')+' · ')+amount,root)
+  const mid=node(g,'branch',mobile?47:365+(flat?Math.floor(n/rows)*280:0),cy,mobile?127:252,mobile?Math.min(100,g.rows*79):92,(mobile||c.deducido?'':amounts(g)+' · ')+amount,flat&&n>=rows?null:root)
+  if(flat&&n>=rows)wire({right:mid.right-532,cy},mid.right-252,cy,'branch','')
   g.leaves.forEach((l,i)=>{
    const f=l.raw,a=f.avance
    const sub=[look(f)==='inflight'?'● En curso':functionState(f),a.porcentaje==null?'sin medir':a.integradas+'/'+a.total+' · '+a.porcentaje+'%',f.en_duda?'en duda':''].filter(Boolean).join(' · ')
