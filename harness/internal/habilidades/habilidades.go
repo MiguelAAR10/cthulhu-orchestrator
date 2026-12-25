@@ -41,6 +41,7 @@ type Habilidad struct {
 	Motivo      string     `json:"motivo"`     // qué falla, o de dónde salió
 	Usos        *int       `json:"usos"`       // encargos que la recibieron; nil si no se registra
 	Comprobada  *time.Time `json:"comprobada"` // cuándo se miró; nil si no se pudo
+	Casos       []string   `json:"casos,omitempty"` // de dónde se aprendió: encargo:ID o nota:NOMBRE
 }
 
 // OrdenesRotas la pone la cli, que es quien conoce sus órdenes. Devuelve las que ya no existen.

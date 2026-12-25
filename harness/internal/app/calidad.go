@@ -303,12 +303,16 @@ func (e EstadoEncargo) pedirEvidencia() string {
 	return b.String() + "\n"
 }
 
-// evidencia une cada criterio con lo que lo respalda.
-func (e EstadoEncargo) evidencia() string {
-	var b strings.Builder
-	b.WriteString("\n## Evidencia por criterio\n\n")
+// criterioEvidencia es un criterio con lo que lo respalda. Sin respaldo, nadie lo comprobó.
+type criterioEvidencia struct {
+	criterio
+	respaldo []string
+}
+
+func (e EstadoEncargo) criteriosConEvidencia() []criterioEvidencia {
 	todos := e.Propuesta.criterios()
 	unico := len(todos)-len(e.Propuesta.Reglas) == 1 // con varios, el comando no dice cuál demuestra
+	var out []criterioEvidencia
 	for i, c := range todos {
 		var pruebas []string
 		for _, o := range e.Calidad.Observaciones {
@@ -324,10 +328,20 @@ func (e EstadoEncargo) evidencia() string {
 		if len(pruebas) == 0 && unico && c.clase == "Termina cuando" && e.Calidad.paso(nombreComando) {
 			pruebas = append(pruebas, "control «"+nombreComando+"», pasó. Es el que la tarjeta asigna a este criterio, nadie más lo observó")
 		}
-		if len(pruebas) == 0 {
-			pruebas = append(pruebas, "**sin comprobar**")
+		out = append(out, criterioEvidencia{c, pruebas})
+	}
+	return out
+}
+
+// evidencia une cada criterio con lo que lo respalda.
+func (e EstadoEncargo) evidencia() string {
+	var b strings.Builder
+	b.WriteString("\n## Evidencia por criterio\n\n")
+	for _, c := range e.criteriosConEvidencia() {
+		if len(c.respaldo) == 0 {
+			c.respaldo = []string{"**sin comprobar**"}
 		}
-		fmt.Fprintf(&b, "- %s: %s\n  - %s\n", c.clase, c.texto, strings.Join(pruebas, "\n  - "))
+		fmt.Fprintf(&b, "- %s: %s\n  - %s\n", c.clase, c.texto, strings.Join(c.respaldo, "\n  - "))
 	}
 	if len(e.Calidad.Controles) > 0 {
 		b.WriteString("\n## Controles\n\n")
