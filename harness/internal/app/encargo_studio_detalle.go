@@ -50,6 +50,7 @@ type DetalleStudio struct {
 	Trabajo, Espera                    time.Duration
 	Construcciones, Fallos, SinMedir   int
 	Detenida, PorTurno, Ilegible, Viva bool
+	EsperaIncompleta                   bool // hubo esperas que nadie anotó
 }
 
 type PasoStudio struct {
@@ -141,6 +142,7 @@ func (s Encargos) detallar(v *MisionStudio, e EstadoEncargo, runs []recordedRun)
 		}
 	}
 	v.contar(e)
+	v.EsperaIncompleta = e.mision()
 	v.Pasos = pasosDe(v.Historia, p.Ruta)
 	v.Agentes = s.agentes(e, v, runs)
 	v.Ordenes = ordenes(e, *v)

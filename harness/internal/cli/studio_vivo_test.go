@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"orq/internal/app"
 )
@@ -127,5 +128,23 @@ func TestStudioSeparaLoVigenteDeLoPropuesto(t *testing.T) {
 	}
 	if v = leerSaber(hoy); len(v.Vigentes) != 0 || len(v.Propuestas) != 0 || len(v.Pasadas) != 2 || !strings.HasPrefix(v.Pasadas[0].Porque, "Venció") {
 		t.Fatalf("%+v", v)
+	}
+}
+
+// Lo que frena el trabajo va antes que lo ya entregado, y una espera sin anotar no es un cero.
+func TestStudioOrdenaPorUrgenciaYNoInventaLaEspera(t *testing.T) {
+	var p paginaStudio
+	p.repartir([]app.MisionStudio{
+		{ID: "entregada", TuTurno: true, Terminada: true}, {ID: "propuesta", TuTurno: true}, {ID: "detenida", TuTurno: true, DetalleStudio: app.DetalleStudio{Detenida: true}}, {ID: "viva"}, {ID: "cerrada", Terminada: true},
+	})
+	if len(p.Esperan) != 3 || p.Esperan[0].ID != "detenida" || p.Esperan[1].ID != "propuesta" || len(p.Vivas) != 1 || len(p.Cerradas) != 1 || !strings.HasPrefix(p.Titular, "3 cosas") {
+		t.Fatalf("%+v", p)
+	}
+	m := app.MisionStudio{DetalleStudio: app.DetalleStudio{EsperaIncompleta: true}}
+	if turno(m) != app.Desconocido {
+		t.Fatal(turno(m))
+	}
+	if m.Espera = time.Minute; turno(m) != "al menos 1 min 0 s" {
+		t.Fatal(turno(m))
 	}
 }

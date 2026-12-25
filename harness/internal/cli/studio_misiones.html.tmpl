@@ -76,12 +76,12 @@
 {{if .Reglas}}<section id="reglas"><h2>No se puede romper</h2><ul class="lista">{{range .Reglas}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
 {{if .Fin}}<section id="acordado"><h2>Lo acordado</h2><div class="bloque"><h3>Termina cuando</h3><p>{{.Fin}}</p>
 <details id="d-acordado"><summary>Instrucciones y alcance</summary><p>{{.Instrucciones}}</p><h3>Puede tocar</h3><ul class="lista">{{range .Toca}}<li><code>{{.}}</code></li>{{end}}</ul>{{if .NoToca}}<h3>No toca</h3><ul class="lista">{{range .NoToca}}<li><code>{{.}}</code></li>{{end}}</ul>{{end}}<h3>Se comprueba con</h3><pre>{{.Comando}}</pre></details></div></section>{{end}}
-<section id="prueba"><h2>Evidencia</h2>{{if .Evidencia}}<ul class="lista">{{range .Evidencia}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="suave">Todavía ninguna.</p>{{end}}</section>
+<section id="prueba"><h2>Evidencia</h2>{{if .Evidencia}}<ul class="lista">{{range .Evidencia}}<li>{{claro .}}</li>{{end}}</ul>{{else}}<p class="suave">Todavía ninguna.</p>{{end}}</section>
 <section id="cambios"><h2>Cambios</h2>{{if .Commit}}<p>{{resumen .Cambios}}</p><details id="d-cambios"><summary>Archivos y rama</summary><pre> {{.Cambios}}</pre><dl class="tecnica"><dt>Rama</dt><dd><code>{{.Rama}}</code></dd><dt>Commit</dt><dd><code>{{.Commit}}</code></dd></dl></details>{{else}}<p class="suave">Ninguno confirmado.</p>{{end}}</section>
 <section id="cuentas"><h2>En números</h2><dl class="ficha">
 <dt>Tus minutos</dt>{{template "dato" .Minutos}}
 <dt>Tiempo trabajado</dt><dd>{{dura .Trabajo}}{{if .SinMedir}} y {{.SinMedir}} sin medir{{end}}</dd>
-<dt>Esperando turno</dt><dd>{{dura .Espera}}</dd>
+<dt>Esperando turno</dt>{{template "dato" (turno .)}}
 <dt>Veces que se construyó</dt><dd>{{.Construcciones}}</dd>
 <dt>Pasos que no pasaron</dt><dd>{{.Fallos}}</dd>
 <dt>Prioridad</dt>{{template "dato" .Prioridad}}</dl></section>

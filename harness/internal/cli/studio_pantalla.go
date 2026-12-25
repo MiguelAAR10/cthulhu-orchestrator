@@ -63,6 +63,17 @@ func (p *paginaStudio) repartir(ms []app.MisionStudio) {
 			}
 		}
 	}
+	// Lo detenido no avanza sin él, lo propuesto no empieza y lo entregado ya está a salvo.
+	urge := func(m app.MisionStudio) int {
+		switch {
+		case m.Detenida:
+			return 0
+		case !m.Terminada:
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(p.Esperan, func(a, b app.MisionStudio) int { return urge(a) - urge(b) })
 	p.Vacio = len(ms) == 0
 	switch {
 	case p.Vacio:
@@ -148,6 +159,20 @@ func palabraEstado(e string) string {
 		app.EtapaFallida: "No pasó", app.EtapaInterrumpida: "Se cortó"}[e], app.Desconocido)
 }
 
+var evidenciaClara = strings.NewReplacer("Comprobación: exit 0 · ", "La comprobación acordada pasó: ", "Comprobación: falló · ", "La comprobación acordada no pasó: ",
+	"Revisión: aprobar", "El revisor aprobó el cambio", "Revisión: corregir", "El revisor pidió cambios")
+
+// turno suma lo esperado. En una misión, el motor no anota lo que espera el orquestador.
+func turno(m app.MisionStudio) string {
+	switch {
+	case !m.EsperaIncompleta:
+		return dura(m.Espera)
+	case m.Espera > 0:
+		return "al menos " + dura(m.Espera)
+	}
+	return app.Desconocido
+}
+
 func cuando(t time.Time) string {
 	if t.IsZero() {
 		return app.Desconocido
@@ -192,7 +217,7 @@ func resumenDiff(stat string) string {
 }
 
 var pantallaTemplate = template.Must(template.New("studio").Funcs(template.FuncMap{
-	"palabra": palabra, "tono": tono, "estado": palabraEstado, "cuando": cuando, "dura": dura, "resumen": resumenDiff, "retrato": retrato,
+	"palabra": palabra, "turno": turno, "claro": evidenciaClara.Replace, "tono": tono, "estado": palabraEstado, "cuando": cuando, "dura": dura, "resumen": resumenDiff, "retrato": retrato,
 	"lleva": func(t time.Time) string { return dura(max(time.Since(t), time.Millisecond)) },
 	"pulpo": func(gesto, talla string, quieto bool) pulpoStudio { return pulpoStudio{gesto, talla, quieto} },
 	"orden": func(donde, texto, para string) app.OrdenStudio {
