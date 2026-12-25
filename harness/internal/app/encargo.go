@@ -188,6 +188,10 @@ type Encargos struct {
 func AbrirEncargosDe(id string) (Encargos, error) {
 	if idEncargo.MatchString(id) {
 		if raiz, err := os.ReadFile(rutaRegistro(id)); err == nil {
+			// Un agente trabaja en copias dentro de su proyecto: desde ahí no alcanza otro.
+			if aqui, err := os.Getwd(); os.Getenv("ORQ_ROL") != "" && (err != nil || !relativeTo(aqui, string(raiz))) {
+				return Encargos{}, errors.New("ese encargo no es de este proyecto")
+			}
 			if err = os.Chdir(string(raiz)); err != nil {
 				return Encargos{}, err
 			}
