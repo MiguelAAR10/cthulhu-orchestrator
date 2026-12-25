@@ -15,7 +15,7 @@ import (
 	"orq/internal/state"
 )
 
-const productUsage = "  orq2 producto [--modelo FILE|-] [--topic TAG] [--retomar | --guardar [--contexto SHA]]   mapa local del commit actual\n"
+const productUsage = "  orq2 producto [--modelo FILE|-] [--topic TAG] [--retomar [--pendientes] | --guardar [--contexto SHA]]   mapa local del commit actual\n"
 
 const maxProductBytes = 256 << 10
 
@@ -26,11 +26,12 @@ func runProduct(args []string, in io.Reader, out, errs io.Writer) int {
 	topic := fs.String("topic", "", "etiqueta autorizada del Brain vinculado")
 	save := fs.Bool("guardar", false, "conservar una lectura privada en el estado local")
 	resume := fs.Bool("retomar", false, "recuperar las afirmaciones cuyas fuentes sigan vigentes")
+	pending := fs.Bool("pendientes", false, "con --retomar, incluir lo que decían las afirmaciones en duda")
 	digest := fs.String("contexto", "", "huella de Brain usada al interpretar el producto")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return 2
 	}
-	if (*save && *file == "") || (*resume && *file != "") || (*digest != "" && !*save) {
+	if (*save && *file == "") || (*resume && *file != "") || (*digest != "" && !*save) || (*pending && !*resume) {
 		fmt.Fprintln(errs, "--guardar requiere --modelo. --retomar solo lee. Usa --contexto al guardar con Brain.")
 		return 2
 	}
@@ -50,6 +51,11 @@ func runProduct(args []string, in io.Reader, out, errs io.Writer) int {
 	var report app.ProductReport
 	if *resume {
 		report, err = resumeProduct(*topic)
+		for i := range report.Review {
+			if !*pending {
+				report.Review[i].Text = ""
+			}
+		}
 	} else {
 		report, err = productReport(raw, *topic)
 		if err == nil && *save {

@@ -167,6 +167,12 @@ func TestProductoRetomar(t *testing.T) {
 		t.Fatal(out)
 	}
 	request(model, 2, "--modelo", "-", "--guardar")
+	// Para releer solo lo que cambió hace falta saber qué decía y qué archivo la dejó en duda.
+	if out := request("", 0, "--retomar", "--pendientes"); !strings.Contains(out, `"id":"sales","kind":"component","text":"Unconfirmed","sources":[{"path":"sales.go","kind":"code","line":1}],"changed":["sales.go"]`) ||
+		!strings.Contains(out, `"text":"Check transfer"`) || !strings.Contains(out, `"depends_on":["sales"]`) || strings.Count(out, "Sales desk") != 1 {
+		t.Fatal(out)
+	}
+	request("", 2, "--pendientes")
 
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "notes"), 0700); err != nil {
@@ -195,7 +201,7 @@ func TestProductoRetomar(t *testing.T) {
 	}
 	write(path, metadata+"DIFFERENT")
 	request(model, 2, save...)
-	if out := request("", 0, "--retomar", "--topic", "sales"); !strings.Contains(out, `"status":"partial"`) || strings.Contains(out, "With knowledge") || strings.Contains(out, "DIFFERENT") {
+	if out := request("", 0, "--retomar", "--pendientes", "--topic", "sales"); !strings.Contains(out, `"status":"partial"`) || strings.Contains(out, "With knowledge") || strings.Contains(out, "DIFFERENT") {
 		t.Fatal(out)
 	}
 	if err := configureBrain([]string{"off"}, &bytes.Buffer{}); err != nil {

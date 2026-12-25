@@ -4,9 +4,9 @@ Lee solo la sección que necesites. Las reglas del sí están en `SKILL.md` y no
 
 ## Entender el producto
 
-1. `cthulhu producto --retomar` da el mapa guardado, comprobado contra el commit actual. No escribe nada.
+1. `cthulhu producto --retomar --pendientes` da el mapa guardado, comprobado contra el commit actual. No escribe nada.
    - `reviewed`: las citas siguen iguales. Úsalo sin volver a leer esos archivos. Si trae `previous`, mira además qué cambió desde ahí (`git diff --stat PREVIOUS HEAD`), por si algo nuevo lo contradice.
-   - `partial`: relee solo lo que nombra `pending`.
+   - `partial`: `claims` vale como en `reviewed`: respóndelo sin abrir esos archivos. `review` trae lo que quedó en duda, con lo que decía y el archivo que cambió (`changed`). Mira solo `git diff PREVIOUS HEAD -- ARCHIVO`; si el cambio no la afecta, corrige la línea y sigue valiendo.
    - `inventory`: no hay mapa. Empieza por el recorrido que toque.
 2. Lee en proporción. Una necesidad concreta: su recorrido, de quien lo inicia a quien recibe el resultado, con sus pruebas. «¿Qué conviene mejorar?»: el README, el glosario y los dos o tres recorridos principales.
 3. **Antes de responder**, escribe en un JSON temporal fuera del repositorio cada afirmación que vayas a contar y pásala por `cthulhu producto --modelo ARCHIVO`. Este paso termina cuando devuelve `"status":"reviewed"`. Go rechaza la cita que no existe; que el texto diga la verdad depende de ti.
@@ -17,10 +17,13 @@ Lee solo la sección que necesites. Las reglas del sí están en `SKILL.md` y no
    ```
 
    - `kind`: `actor`, `process`, `capability`, `component`, `rule`, `decision`, `conflict`, `recommendation`.
+   - Toda afirmación lleva al menos una fuente, también lo desconocido (dónde debería constar) y la recomendación.
    - `state`: `documented` pide una fuente `doc`; `implemented`, una `code` y otra `test`; `conflicting` es para `conflict`, con dos citas. Lo que no consta es `unknown`. Una `recommendation` siempre es `hypothesis` y lleva en `related` las afirmaciones en que se apoya.
 4. Cuenta lo comprobado en lenguaje cotidiano, en menos de una pantalla: **quién participa · qué recorrido sigue · qué reglas no se rompen · qué existe ya · qué no se sabe**. Cada afirmación, con su `ruta:línea`.
 
 Al final ofrece en una línea guardar el mapa para la próxima vez. Con su sí, repite el paso 3 con `--guardar`. Guardar reemplaza el mapa anterior: incluye también las afirmaciones vigentes que devolvió `--retomar`.
+
+Si la pregunta se contesta entera con un mapa `reviewed`, responde ya: los pasos 2 y 3 son para lo nuevo o lo cambiado.
 
 Una pregunta abierta termina aquí: respuesta, tu recomendación con su motivo y «¿lo preparo en tarjetas?». Sin tarjetas todavía.
 

@@ -143,3 +143,10 @@ func TestEntradaGitHubLimpiaYRecorta(t *testing.T) {
 		t.Fatalf("%+v", i.Comentarios)
 	}
 }
+
+// Una página es parte del producto: sin poder citarla, el mapa no habla de lo que ve la persona.
+func TestProductoCitaPaginas(t *testing.T) {
+	if k := sourceKind("web/index.html"); k != "code" {
+		t.Fatalf("%q", k)
+	}
+}
