@@ -150,7 +150,7 @@ func aceptacion(v string) string {
 	case "pendiente":
 		return "sin aceptar todavía"
 	case "no":
-		return "no llegó a entregarse"
+		return "cerrada sin aceptar"
 	}
 	return "no se sabe si está aceptada"
 }

@@ -4,6 +4,10 @@
 
 Varias tarjetas aprobadas esperan en una cola, y dos que tocan lo mismo no construyen a la vez. `cthulhu encargo cola` dice quién va, quién espera y por qué. Si el responsable pide adelantar una: `cthulhu encargo prioridad ID alta`. Tras reiniciar la máquina, `cthulhu encargo reanudar` sigue con lo que quedó a medias.
 
+## Descartar lo entregado
+
+Si el responsable dice que ya no quiere algo entregado: `cthulhu encargo descartar ID 'su motivo'`, con sus palabras. Solo cuando él lo pida. Deja de esperarle y queda en la historia; la rama y la carpeta no se borran. Si quiere lo mismo sobre el código de hoy, no la descartes: `cthulhu encargo renovar ID` hace otra tarjeta que sustituye a la vieja y necesita su propio sí.
+
 ## Medir
 
 `cthulhu medir [ID]` dice cuántos minutos le cuesta al responsable cada cambio aceptado. Si él te da otra cifra, `cthulhu medir ID --minutos N`. Lo que salga «desconocido» dilo así, nunca como cero.

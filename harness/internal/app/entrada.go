@@ -273,7 +273,7 @@ func (s Encargos) comprobarFuente(f *FuenteTarjeta, sustituidas []string) error 
 		return err
 	}
 	for _, u := range usos {
-		if u.Estado != "cancelado" && !slices.Contains(sustituidas, u.ID) {
+		if u.Estado != "cancelado" && u.Estado != descartado && !slices.Contains(sustituidas, u.ID) {
 			f.Otras = append(f.Otras, u.ID)
 		}
 	}

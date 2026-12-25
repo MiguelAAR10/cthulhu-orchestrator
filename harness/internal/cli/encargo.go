@@ -14,7 +14,7 @@ import (
 )
 
 const usoEncargo = `  orq2 encargo proponer ARCHIVO.json | aprobar ID [--chat] | ver [ID] [--json] | esperar ID | continuar ID
-  orq2 encargo plan [ID] [--json] | renovar ID [ARCHIVO.json]
+  orq2 encargo plan [ID] [--json] | renovar ID [ARCHIVO.json] | descartar ID MOTIVO   cierra lo entregado que ya no quieres
 `
 
 func runEncargo(args []string, in io.Reader, out, errs io.Writer) int {
@@ -22,6 +22,12 @@ func runEncargo(args []string, in io.Reader, out, errs io.Writer) int {
 	chat := len(args) == 3 && args[0] == "aprobar" && args[2] == "--chat"
 	if chat {
 		args = args[:2]
+		if err := noEsResponsable(); err != nil {
+			fmt.Fprintln(errs, identidad.Comando()+" encargo:", err)
+			return 1
+		}
+	}
+	if len(args) > 0 && args[0] == "descartar" {
 		if err := noEsResponsable(); err != nil {
 			fmt.Fprintln(errs, identidad.Comando()+" encargo:", err)
 			return 1
@@ -80,7 +86,14 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 	if hecho, err := encargoPlan(s, cmd, args, out); hecho || err != nil {
 		return err
 	}
-	if len(args) != 1 {
+	if cmd == "descartar" && len(args) > 1 {
+		if err := s.Descartar(args[0], strings.Join(args[1:], " "), esTerminal(in)); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "Descartada. Su rama y su carpeta siguen donde estaban.")
+		return nil
+	}
+	if len(args) != 1 || cmd == "descartar" {
 		return uso
 	}
 	id := args[0]
@@ -140,7 +153,7 @@ func encargo(s app.Encargos, args []string, in io.Reader, out io.Writer) error {
 				time.Sleep(500 * time.Millisecond)
 				continue
 			}
-			if cmd != "esperar" || e.Resultado == "entregado" || e.Resultado == "bloqueado" || e.Resultado == "cancelado" {
+			if cmd != "esperar" || e.Resultado == "entregado" || e.Resultado == "bloqueado" || e.Resultado == "cancelado" || e.Resultado == "descartado" {
 				mostrarEncargo(out, e)
 				if cmd == "esperar" && e.Resultado != "entregado" {
 					return errors.New("encargo " + e.Resultado)

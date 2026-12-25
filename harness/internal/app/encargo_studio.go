@@ -33,6 +33,7 @@ func (s Encargos) Studio() ([]MisionStudio, int, error) {
 	}
 	principal := s.principal()
 	runs, _ := s.readRuns() // sin registro de agentes, ninguno figura trabajando
+	guardadas, _ := s.propuestas()
 	var out []MisionStudio
 	for _, e := range lista {
 		if e.Propuesta.Titulo == "" { // dañado: se rescata lo que aún se pueda leer, para reconocerlo
@@ -41,6 +42,7 @@ func (s Encargos) Studio() ([]MisionStudio, int, error) {
 		}
 		v := s.vista(e)
 		v.integrada(principal, s.root)
+		v.sustituida(e, guardadas)
 		s.detallar(&v, e, runs)
 		out = append(out, v)
 	}
@@ -114,6 +116,9 @@ func (s Encargos) vista(e EstadoEncargo) MisionStudio {
 	case "entregado":
 		v.Estado, v.Responsable, v.TuTurno, v.Terminada = "Terminada", "Tú", true, true
 		v.Proxima = "Revisar la rama " + e.Rama + " y decidir si se integra"
+	case descartado:
+		v.Estado, v.Responsable, v.Terminada = "Descartada", "Nadie", true
+		v.Bloqueo, v.Proxima = e.Motivo, "Ninguna"
 	case "cancelado":
 		v.Estado, v.Responsable, v.Terminada = "Cancelada", "Nadie", true
 		v.Bloqueo, v.Proxima = e.Motivo, "Ninguna"
@@ -164,6 +169,14 @@ func (v *MisionStudio) cambios(root string) {
 	}
 	v.Cambios = strings.TrimRight(stat, "\n")
 	cambiosLeidos.Store(clave, v.Cambios)
+}
+
+// sustituida quita de «Te toca» lo entregado que se volvió a proponer.
+func (v *MisionStudio) sustituida(e EstadoEncargo, lista []EstadoEncargo) {
+	if nueva := sustituta(e.ID, lista); nueva != "" && e.Resultado == "entregado" && v.TuTurno {
+		v.TuTurno, v.Estado, v.Responsable, v.Proxima = false, "Se volvió a proponer", "Nadie", "Ninguna"
+		v.Bloqueo = "La sustituye la tarjeta " + nueva + "."
+	}
 }
 
 // integrada mira si lo entregado ya está en la rama principal, con la misma regla que medir y limpiar.

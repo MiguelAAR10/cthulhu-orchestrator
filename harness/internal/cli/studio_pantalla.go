@@ -155,7 +155,7 @@ func tono(m app.MisionStudio) string {
 	switch {
 	case m.Detenida || m.Ilegible:
 		return app.EtapaFallida
-	case m.Terminada && m.Commit != "" && strings.HasPrefix(m.Estado, "Cancelada"):
+	case m.Terminada && m.Commit != "" && (m.Estado == "Descartada" || m.Estado == "Se volvió a proponer" || strings.HasPrefix(m.Estado, "Cancelada")):
 		return ""
 	case m.Terminada && m.Commit != "":
 		return app.EtapaHecha
@@ -180,6 +180,8 @@ func turno(m app.MisionStudio) string {
 	switch {
 	case !m.EsperaIncompleta:
 		return dura(m.Espera)
+	case m.Espera > 0 && m.Espera < 500*time.Millisecond:
+		return dura(m.Espera) + ", que conste"
 	case m.Espera > 0:
 		return "al menos " + dura(m.Espera)
 	}

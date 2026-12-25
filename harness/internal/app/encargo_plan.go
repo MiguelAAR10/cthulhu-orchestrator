@@ -132,12 +132,14 @@ func (s Encargos) comprobarOrigen(p *propuestaEncargo, sustituidas []string) err
 }
 
 // repetida solo reconoce el mismo título en algo vivo o entregado sin integrar. Que dos textos
-// distintos pidan lo mismo lo juzga quien propone.
-func (s Encargos) repetida(titulo string) error {
+// distintos pidan lo mismo lo juzga quien propone. Lo entregado no estorba: devuelve su ID para que
+// la tarjeta nueva lo sustituya.
+func (s Encargos) repetida(titulo string) (string, error) {
 	lista, err := s.propuestas()
 	if err != nil {
-		return err
+		return "", err
 	}
+	vieja := ""
 	for _, e := range lista {
 		if !mismoTexto(e.Propuesta.Titulo, titulo) || !e.cuenta() {
 			continue
@@ -146,10 +148,24 @@ func (s Encargos) repetida(titulo string) error {
 			if ok, err := gitx.EsAncestro(context.Background(), s.root, e.Commit, "HEAD"); err == nil && ok {
 				continue
 			}
+			if sustituta(e.ID, lista) == "" {
+				vieja = vigenteDe(e.ID, lista)
+			}
+			continue // si ya tiene sustituta viva, la encuentra este mismo recorrido por su título
 		}
-		return fmt.Errorf("ya existe esa tarjeta: %s (%s). Sigue con ella, o cancélala antes de proponer otra igual", e.ID, e.Resultado)
+		return "", fmt.Errorf("ya existe esa tarjeta: %s (%s). Sigue con ella, o cancélala antes de proponer otra igual", e.ID, e.Resultado)
 	}
-	return nil
+	return vieja, nil
+}
+
+// sustituta da la tarjeta que ocupa el lugar de esta, o vacío. Una cancelada no sustituye a nada:
+// lo entregado vuelve a esperar decisión.
+func sustituta(id string, lista []EstadoEncargo) string {
+	v := vigenteDe(id, lista)
+	if i := slices.IndexFunc(lista, func(e EstadoEncargo) bool { return e.ID == v }); v != id && i >= 0 && lista[i].cuenta() {
+		return v
+	}
+	return ""
 }
 
 func mismoTexto(a, b string) bool {
@@ -257,17 +273,18 @@ func (s Encargos) ProponerPlan(archivo string) (PlanEncargo, error) {
 				return nada, fmt.Errorf("tarjeta %s: repite el título o el para_que de otra. Cada una necesita su propio valor", t.Clave)
 			}
 		}
-		p, err := s.preparar(t.TarjetaEncargo, nil)
+		vieja, err := s.repetida(t.Titulo)
 		if err != nil {
 			return nada, fmt.Errorf("tarjeta %s: %w", t.Clave, err)
 		}
-		if err = s.repetida(t.Titulo); err != nil {
+		p, err := s.preparar(t.TarjetaEncargo, []string{vieja})
+		if err != nil {
 			return nada, fmt.Errorf("tarjeta %s: %w", t.Clave, err)
 		}
 		if len(ps) > 0 && p.Base != ps[0].Base {
 			return nada, errors.New("el proyecto cambió de commit mientras se guardaba el plan, repítelo")
 		}
-		p.LugarPlan = LugarPlan{Plan: g.ID, Orden: i + 1, Total: len(in.Tarjetas), Motivo: t.Motivo}
+		p.LugarPlan = LugarPlan{Plan: g.ID, Orden: i + 1, Total: len(in.Tarjetas), Motivo: t.Motivo, Renueva: vieja}
 		for _, clave := range t.Depende {
 			d, ok := previas[clave]
 			if !ok || slices.Contains(p.Despues, d) {
@@ -385,18 +402,30 @@ func (s Encargos) puedeEmpezar(e EstadoEncargo) error {
 // Renovar vuelve a proponer una tarjeta sobre el commit actual, con el mismo lugar en su plan. Es
 // otra tarjeta, con otro ID y sin aprobar. Con archivo, también cambia su contenido.
 func (s Encargos) Renovar(id, archivo string) (EstadoEncargo, error) {
-	var nada EstadoEncargo
 	soltar, err := s.candadoPlan()
 	if err != nil {
-		return nada, err
+		return EstadoEncargo{}, err
 	}
 	defer soltar()
+	return s.renovar(id, archivo)
+}
+
+// renovar se llama con el candado de los planes.
+func (s Encargos) renovar(id, archivo string) (EstadoEncargo, error) {
+	var nada EstadoEncargo
 	e, err := s.leer(id)
 	if err != nil {
 		return nada, err
 	}
-	if e.Resultado != "propuesto" && e.cuenta() {
-		return nada, fmt.Errorf("%s está en «%s»: solo se renueva lo que no se aprobó, se canceló o falló sin arreglo", id, e.Resultado)
+	switch {
+	case e.Resultado == "entregado":
+		if ok, err := gitx.EsAncestro(context.Background(), s.root, e.Commit, "HEAD"); err != nil {
+			return nada, err
+		} else if ok {
+			return nada, fmt.Errorf("%s ya está integrada: propón una tarjeta nueva", id)
+		}
+	case e.Resultado != "propuesto" && e.cuenta():
+		return nada, fmt.Errorf("%s está en «%s»: solo se renueva lo que no se aprobó, se entregó sin integrar, se canceló o falló sin arreglo", id, e.Resultado)
 	}
 	lista, err := s.propuestas()
 	if err != nil {

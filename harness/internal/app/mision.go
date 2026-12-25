@@ -262,6 +262,40 @@ func (s Encargos) Cancelar(id, motivo string) error {
 	return err
 }
 
+const descartado = "descartado"
+
+// Descartar cierra algo entregado que el responsable ya no quiere. Solo lo anota: la rama, la carpeta
+// y el informe se quedan como están.
+func (s Encargos) Descartar(id, motivo string, terminal bool) error {
+	if !lineaVisible(motivo) {
+		return errors.New("di por qué se descarta, en una línea")
+	}
+	soltar, err := s.candadoPlan()
+	if err != nil {
+		return err
+	}
+	defer soltar()
+	e, err := s.leer(id)
+	if err != nil {
+		return err
+	}
+	if e.Resultado != "entregado" {
+		return fmt.Errorf("solo se descarta algo entregado, esta está en «%s»", e.Resultado)
+	}
+	m, err := s.MedirMision(id)
+	if err != nil {
+		return err
+	}
+	if m.Aceptacion == "integrada" || m.Aceptacion == "aceptada" {
+		return fmt.Errorf("ya está %s: para deshacerla, propón otra tarjeta", m.Aceptacion)
+	}
+	via := "chat"
+	if terminal {
+		via = "terminal"
+	}
+	return e.anotar(diario.Evento{Paso: "descartar", Actor: porPersona, Detalle: strings.TrimSpace(motivo), Datos: map[string]any{"via": via}})
+}
+
 func (s Encargos) detener(e EstadoEncargo) error {
 	// Un paso que ya se estaba admitiendo termina de registrarse con este candado. El siguiente
 	// verá la misión cerrada y no arrancará.
@@ -601,6 +635,8 @@ func (e EstadoEncargo) siguiente() string {
 		return "Mostrar la tarjeta y esperar el sí"
 	case e.Resultado == "entregado":
 		return "Revisar la rama " + e.Rama + " y decidir si se integra"
+	case e.Resultado == descartado:
+		return "Ninguno: el responsable la descartó"
 	case e.definitivo:
 		return "Leer el motivo y proponer otro encargo si aún hace falta"
 	case e.SeRetoma:

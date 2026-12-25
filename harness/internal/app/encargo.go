@@ -243,6 +243,9 @@ func (s Encargos) Proponer(archivo string) (EstadoEncargo, error) {
 		return EstadoEncargo{}, err
 	}
 	defer soltar()
+	if vieja, err := s.repetida(t.Titulo); err == nil && vieja != "" { // se entregó y se vuelve a pedir
+		return s.renovar(vieja, archivo)
+	}
 	p, err := s.preparar(t, nil)
 	if err != nil {
 		return EstadoEncargo{}, err

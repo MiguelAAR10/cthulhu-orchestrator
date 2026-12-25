@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -232,6 +233,8 @@ func revisarCapacidades(h *Habilidad, dir string) {
 		return
 	}
 	home, _ := os.UserHomeDir()
+	principal, _ := leer(filepath.Join(dir, "SKILL.md"))
+	faltan := map[string][]string{} // por la guía que las usa
 	for _, c := range cs {
 		p := c.Path
 		if r, ok := strings.CutPrefix(p, "~/"); ok {
@@ -242,11 +245,39 @@ func revisarCapacidades(h *Habilidad, dir string) {
 		}
 		texto, err := leer(p)
 		if err != nil {
+			// Si solo la nombra una guía aparte, el resto de la skill funciona sin ella.
+			if guias := guiasDe(dir, c.Name); len(guias) > 0 && !nombra(principal, c.Name) {
+				faltan[strings.Join(guias, " y ")] = append(faltan[strings.Join(guias, " y ")], c.Name)
+				continue
+			}
 			h.problema("usa " + c.Name + ", que no está instalada")
 		} else if s := sha256.Sum256(texto); hex.EncodeToString(s[:]) != c.SHA256 {
 			h.problema("usa " + c.Name + ", que cambió desde que se revisó")
 		}
 	}
+	for _, g := range slices.Sorted(maps.Keys(faltan)) {
+		aviso := "para seguir " + g + " falta instalar: " + strings.Join(faltan[g], ", ")
+		if h.Motivo != "" {
+			aviso = h.Motivo + " · " + aviso
+		}
+		h.Motivo = aviso
+	}
+}
+
+func nombra(texto []byte, skill string) bool {
+	return regexp.MustCompile("[`/]" + regexp.QuoteMeta(skill) + "[`/]").Match(texto)
+}
+
+// guiasDe da los otros .md de la carpeta que nombran una skill externa.
+func guiasDe(dir, skill string) []string {
+	var out []string
+	mds, _ := filepath.Glob(filepath.Join(dir, "*.md"))
+	for _, p := range mds {
+		if texto, err := leer(p); err == nil && filepath.Base(p) != "SKILL.md" && nombra(texto, skill) {
+			out = append(out, filepath.Base(p))
+		}
+	}
+	return out
 }
 
 // cabecera lee pares de una línea, y los textos plegados con > o |. No interpreta YAML entero.

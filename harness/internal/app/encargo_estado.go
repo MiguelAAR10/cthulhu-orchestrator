@@ -137,6 +137,14 @@ func (e *EstadoEncargo) aplicar(v diario.Evento) error {
 
 func (e *EstadoEncargo) transicion(v diario.Evento) error {
 	invalido := fmt.Errorf("transición de encargo inválida en %s (%s)", e.Etapa, v.Paso)
+	if v.Paso == "descartar" { // lo único que admite algo ya cerrado. La hora de la entrega no cambia
+		if v.De != e.Etapa || e.Resultado != "entregado" || strings.TrimSpace(v.Detalle) == "" {
+			return invalido
+		}
+		e.eventos++
+		e.Resultado, e.Motivo = descartado, v.Detalle
+		return nil
+	}
 	if v.De != e.Etapa || e.definitivo {
 		return invalido
 	}

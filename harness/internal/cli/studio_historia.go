@@ -43,7 +43,7 @@ func (p *paginaStudio) leerHistoria(ver string) {
 					pon("tuyas", "Dijiste sí", "", app.EtapaHecha, h.Fin)
 				}
 			case h.Clave == "cancelar":
-				pon("tuyas", "Cancelada", h.Causa, "", h.Inicio)
+				pon("tuyas", h.Nombre, h.Causa, "", h.Inicio)
 			case h.Estado == app.EtapaFallida || h.Estado == app.EtapaInterrumpida:
 				t := h.Fin
 				if t.IsZero() {

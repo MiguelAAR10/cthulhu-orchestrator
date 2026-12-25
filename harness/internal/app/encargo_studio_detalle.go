@@ -101,6 +101,8 @@ func (s Encargos) StudioDe(id string) (MisionStudio, error) {
 	runs, _ := s.readRuns()
 	v := s.vista(e)
 	v.integrada(s.principal(), s.root)
+	guardadas, _ := s.propuestas()
+	v.sustituida(e, guardadas)
 	s.detallar(&v, e, runs)
 	v.Minutos = s.minutos(e)
 	v.cambios(s.root)
@@ -143,8 +145,11 @@ func (s Encargos) detallar(v *MisionStudio, e EstadoEncargo, runs []recordedRun)
 	v.encolar(e)
 	v.Viva = !v.Terminada && !v.TuTurno
 	v.Causa, v.Tecnico = enClaro(e.Motivo)
-	if e.Resultado == "propuesto" {
-		v.Causa = v.Bloqueo // qué le falta para admitir el sí
+	if e.Resultado == "propuesto" || e.Resultado == "entregado" {
+		v.Causa = v.Bloqueo // qué le falta para admitir el sí, o cuál la sustituye
+	}
+	if e.Resultado == descartado {
+		v.Causa, v.Tecnico = e.Motivo, "" // son palabras del responsable
 	}
 	if !v.Ilegible {
 		v.Siguiente = e.siguiente()
@@ -174,6 +179,7 @@ var nombreEtapa = map[string]string{"proponer": "Propuesta", "aprobar": "Tu sí"
 func historia(eventos []diario.Evento, e EstadoEncargo) []EtapaStudio {
 	var out []EtapaStudio
 	por := ""
+	solo := true             // nadie intervino desde el último corte
 	var pide time.Time       // desde cuándo espera sitio en la cola
 	var enCola time.Duration // lo que esperó antes de la etapa siguiente
 	abierta := func() *EtapaStudio {
@@ -201,8 +207,14 @@ func historia(eventos []diario.Evento, e EstadoEncargo) []EtapaStudio {
 				a.Estado, a.Fin = EtapaHecha, v.TS
 			}
 		case "elegir":
-			por = v.Detalle
+			por, solo = v.Detalle, false
+		case "descartar":
+			out = append(out, EtapaStudio{Clave: "cancelar", Nombre: "Descartada", Estado: EtapaHecha, Inicio: v.TS, Fin: v.TS, Causa: v.Detalle})
 		case "inicio":
+			if n := len(out); n > 0 && solo && out[n-1].Estado == EtapaInterrumpida && out[n-1].Clave == v.De {
+				out[n-1].Causa += " Cthulhu lo retomó solo."
+			}
+			solo = true
 			out = append(out, EtapaStudio{Clave: v.De, Nombre: cmp.Or(nombreEtapa[v.De], v.De), Estado: EtapaEnCurso, Inicio: v.TS, Por: por, Log: v.Ruta, Espera: enCola})
 			por, enCola = "", 0
 		case "espera":
@@ -233,11 +245,13 @@ func historia(eventos []diario.Evento, e EstadoEncargo) []EtapaStudio {
 				}
 			}
 		case "detener":
+			solo = false
 			if a != nil {
 				a.Estado, a.Fin = EtapaInterrumpida, v.TS
 				a.Causa, a.Tecnico = enClaro(v.Detalle)
 			}
 		case "continuar", "cancelar":
+			solo = solo && v.Actor == porMotor
 			if a != nil { // no consta cuándo se cortó
 				a.Estado, a.Causa, a.Tecnico = EtapaInterrumpida, "Se interrumpió. No consta en qué momento.", ""
 				if v.Paso == "cancelar" {
@@ -426,6 +440,7 @@ func ordenes(e EstadoEncargo, v MisionStudio) []OrdenStudio {
 		return []OrdenStudio{
 			{"Terminal", "git diff " + e.Propuesta.Base[:min(12, len(e.Propuesta.Base))] + " " + e.Commit[:min(12, len(e.Commit))], "Mira el cambio, en la carpeta del proyecto"},
 			{"Chat", "Integra la rama " + e.Rama + " en la rama principal", "Si lo aceptas"},
+			{"Chat", "Descarta " + e.ID + ", ya no la quiero", "Si ya no la quieres"},
 		}
 	}
 	return []OrdenStudio{
@@ -446,12 +461,16 @@ func enClaro(motivo string) (claro, tecnico string) {
 		prefijo = "Falló dos veces seguidas. "
 	}
 	for _, t := range [][2]string{
+		{"veces seguidas", "El agente se cortó varias veces seguidas."},
+		{"algo mató al agente", "Algo cortó al agente a mitad del trabajo."},
 		{"plazo agotado", "Se acabó el tiempo previsto para este paso."},
 		{"comprobación exit", "La comprobación acordada no pasó."},
 		{"cambio fuera de «toca»", "Se cambió algo fuera de lo acordado."},
 		{"no dejó cambios", "El constructor terminó sin cambiar nada."},
 		{"veredicto ilegible", "El revisor no dio un veredicto claro."},
 		{"sin turno en la máquina", "La máquina no tuvo hueco a tiempo."},
+		{"el orquestador agotó su plazo", "Quien la dirige agotó el tiempo previsto."},
+		{"el orquestador terminó", "Quien la dirige terminó sin cerrar la misión."},
 		{"se detuvo en", "El programa que lo llevaba se cortó a mitad."},
 		{"Nadie dirige", "Se quedó sin nadie que la dirija."},
 		{"Se agotaron los", "Se usaron todos los pasos permitidos sin terminar."},

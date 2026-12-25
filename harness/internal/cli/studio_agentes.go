@@ -115,7 +115,7 @@ func entregas(m app.MisionStudio, jefe string) []entregaStudio {
 			}
 			continue
 		case h.Clave == "cancelar":
-			out = append(out, entregaStudio{"Tú", jefe, "Se canceló. " + h.Causa, "", h.Inicio})
+			out = append(out, entregaStudio{"Tú", jefe, h.Nombre + ". " + h.Causa, "", h.Inicio})
 			continue
 		case h.Clave == "entregar" && h.Estado == app.EtapaHecha:
 			out = append(out, entregaStudio{jefe, "Tú", "Entregó el trabajo", app.EtapaHecha, h.Fin})
