@@ -241,3 +241,4 @@ main{flex:none;min-height:0}.nota{bottom:auto;top:40px}
 .enlace{display:inline-flex;align-items:center;gap:6px;color:var(--blue)}.enlace .ic{width:12px;height:12px}
 .sololectura{background:var(--olive-t)}b.fecha{font-size:19px}
 @media(max-width:860px){.c4,.c4.con-panel{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.c4 .panel{display:none}.c4.con-panel .panel{display:flex;border-left:0;border-top:1px solid var(--ink)}.c4-lienzo{gap:40px;padding:24px 12px}.c4-caja,.c4-caja.t-producto{width:min(300px,100%)}.hoja{padding:16px}.startup .panel{display:none}.startup.con-panel .panel{display:flex}}
+.tarjeta .k em.fecha{color:var(--meta)}
