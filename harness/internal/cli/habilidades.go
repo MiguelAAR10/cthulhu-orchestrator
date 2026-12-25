@@ -44,9 +44,11 @@ func ordenesRotas(texto string) []string {
 	return malas
 }
 
+var ordenesHabilidades = []string{"lista", "comprobar", "ver", "proponer", "adoptar", "retirar"}
+
 // esHabilidades dice si la orden es de aquí o de las skills del perfil, que siguen igual.
 func esHabilidades(args []string) bool {
-	return len(args) > 0 && (slices.Contains([]string{"lista", "comprobar", "proponer", "adoptar", "retirar"}, args[0]) || args[0] == "ver" && len(args) == 2)
+	return len(args) > 0 && slices.Contains(ordenesHabilidades, args[0]) && (args[0] != "ver" || len(args) == 2)
 }
 
 func runHabilidades(args []string, in io.Reader, out, errs io.Writer) int {
