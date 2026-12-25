@@ -153,9 +153,9 @@ func (e EstadoEncargo) comandoControles() []string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "r=%s\nf=0\n: > \"$r\" || exit 97\n", comillas(rutaResultados(e)))
 	fmt.Fprintf(&b, `corre() {
-  i=$1; ob=$2; shift 2
+  i=$1; ob=$2; n=$3; shift 3
   git reset -q --hard %s && git clean -fdq || exit 97
-  printf '\n== control %%s\n' "$i"
+  printf '\n== control: %%s\n' "$n"
   ( exec "$@" ) </dev/null
   c=$?
   printf '%%s %%s\n' "$i" "$c" >> "$r" || exit 97
@@ -168,7 +168,7 @@ func (e EstadoEncargo) comandoControles() []string {
 		if !c.Obligatorio {
 			ob = "no"
 		}
-		fmt.Fprintf(&b, "corre %d %s", i, ob)
+		fmt.Fprintf(&b, "corre %d %s %s", i, ob, comillas(c.Nombre))
 		for _, a := range c.Comando {
 			b.WriteString(" " + comillas(a))
 		}
@@ -290,7 +290,9 @@ func (e EstadoEncargo) pedirEvidencia() string {
 func (e EstadoEncargo) evidencia() string {
 	var b strings.Builder
 	b.WriteString("\n## Evidencia por criterio\n\n")
-	for i, c := range e.Propuesta.criterios() {
+	todos := e.Propuesta.criterios()
+	unico := len(todos)-len(e.Propuesta.Reglas) == 1 // con varios, el comando no dice cuál demuestra
+	for i, c := range todos {
 		var pruebas []string
 		for _, o := range e.Calidad.Observaciones {
 			if o.Criterio != i+1 || strings.TrimSpace(o.Evidencia) == "" {
@@ -302,7 +304,7 @@ func (e EstadoEncargo) evidencia() string {
 			}
 			pruebas = append(pruebas, t)
 		}
-		if len(pruebas) == 0 && c.clase == "Termina cuando" && e.Calidad.paso(nombreComando) {
+		if len(pruebas) == 0 && unico && c.clase == "Termina cuando" && e.Calidad.paso(nombreComando) {
 			pruebas = append(pruebas, "control «"+nombreComando+"», pasó. Es el que la tarjeta asigna a este criterio, nadie más lo observó")
 		}
 		if len(pruebas) == 0 {
