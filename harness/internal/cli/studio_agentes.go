@@ -65,7 +65,9 @@ func (p *paginaStudio) leerAgentes(ctx context.Context) {
 			if m.Terminada != cerradas || m.Ilegible || cerradas && visto[m.DeProyecto] {
 				continue
 			}
-			visto[m.DeProyecto] = true
+			if cerradas {
+				visto[m.DeProyecto] = true
+			}
 			p.Equipos = append(p.Equipos, p.equipo(m))
 		}
 	}
