@@ -452,6 +452,7 @@ func dictamen(raw []byte, fin *diario.Evento) error {
 			}
 		}
 		fin.Resultado, fin.Detalle = "corregir", strings.Join(d.Hallazgos, "\n")
+		fin.Datos = map[string]any{"errores": len(d.Hallazgos)}
 		return nil
 	default:
 		return invalido

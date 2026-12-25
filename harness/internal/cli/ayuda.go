@@ -39,6 +39,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu calidad detectar | ver [--json]   controles que propone el proyecto, y los declarados. No ejecuta nada
   cthulhu calidad guardar [ARCHIVO.json]    en tu terminal: declara los detectados, o los del archivo
   cthulhu arquitectura [--json]         componentes, relaciones y funciones del último commit
+  cthulhu ejecucion [ID | --todos] [--json]   quién trabaja, cuánto lleva, qué marcó la revisión y cómo van las pruebas
   cthulhu medir [ID] [--json]           tiempo, esperas, intentos y tus minutos; ID --minutos N los corrige
   cthulhu medir ID --a-mano N [--tarea T] | --aceptar
   cthulhu limpiar                       qué carpetas y ramas de Cthulhu sobran y por qué. No borra
