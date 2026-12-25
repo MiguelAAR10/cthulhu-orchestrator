@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"orq/internal/config"
 	"orq/internal/gitx"
 )
 
@@ -141,6 +142,8 @@ func MisionesEjemplo() []MisionStudio {
 		}
 		return a
 	}
+	c := config.Defecto().Encargo // los modelos que usaría una instalación sin configurar
+	dirige, construye, revisa := "claude "+c.Orquestador.Modelo, "claude "+c.Constructor.Modelo, "claude "+c.Revisor.Modelo
 	const sigue = -1
 	prueba := "python3 -m unittest"
 
@@ -151,23 +154,23 @@ func MisionesEjemplo() []MisionStudio {
 		Historia: []EtapaStudio{etapa("aprobar", EtapaEnEspera, 6, sigue, "", "")}}
 
 	curso := MisionStudio{ID: "ejemplo-en-curso", Titulo: "Buscar pedidos por nombre del cliente", ParaQue: "Encontrar un pedido sin pedirle el número al cliente.",
-		Estado: "En construir", Responsable: "Constructor claude opus", Rama: "encargo/ejemplo-en-curso", Reglas: []string{"La búsqueda no cambia ningún pedido."}}
+		Estado: "En construir", Responsable: "Constructor " + construye, Rama: "encargo/ejemplo-en-curso", Reglas: []string{"La búsqueda no cambia ningún pedido."}}
 	curso.DetalleStudio = DetalleStudio{Instrucciones: "Búsqueda sin distinguir mayúsculas ni tildes.", Fin: "Buscar «jose» encuentra a «José».", Toca: []string{"tienda/buscar.py", "tests/"}, Viva: true, Siguiente: "comprobar el cambio",
 		Historia: []EtapaStudio{etapa("aprobar", EtapaHecha, 19, 14, "", ""), etapa("preparar", EtapaHecha, 14, 13, "", ""),
 			etapa("construir", EtapaEnCurso, 12, sigue, "La búsqueda aún no existe en el código.", "")},
-		Agentes: []AgenteStudio{agente("Orquestador", "claude opus", AgenteEspera, "Espera al constructor", 0),
-			agente("Constructor", "claude opus", AgenteTrabaja, "Construyendo el cambio", 12), agente("Revisor", "claude sonnet", AgenteDescansa, "Aún no le toca", 0)}}
+		Agentes: []AgenteStudio{agente("Orquestador", dirige, AgenteEspera, "Espera al constructor", 0),
+			agente("Constructor", construye, AgenteTrabaja, "Construyendo el cambio", 12), agente("Revisor", revisa, AgenteDescansa, "Aún no le toca", 0)}}
 
 	retomada := MisionStudio{ID: "ejemplo-retomada", Titulo: "Que un pago repetido no cobre dos veces", ParaQue: "Que nadie pague doble si se corta la conexión.",
-		Estado: "En revisar", Responsable: "Revisor claude sonnet", Rama: "encargo/ejemplo-retomada", Reglas: []string{"Un pedido se cobra una sola vez, aunque se repita la petición."},
+		Estado: "En revisar", Responsable: "Revisor " + revisa, Rama: "encargo/ejemplo-retomada", Reglas: []string{"Un pedido se cobra una sola vez, aunque se repita la petición."},
 		Evidencia: []string{"Comprobación: exit 0 · " + prueba}}
 	retomada.DetalleStudio = DetalleStudio{Instrucciones: "Guardar cada cobro con el número de pedido y rechazar el segundo.", Fin: "Repetir el cobro devuelve el primero.", Toca: []string{"tienda/pagos.py", "tests/"}, Viva: true, Siguiente: "entregar, si el revisor aprueba",
 		Historia: []EtapaStudio{etapa("aprobar", EtapaHecha, 52, 47, "", ""), etapa("preparar", EtapaHecha, 47, 46, "", ""),
 			etapa("construir", EtapaInterrumpida, 46, 38, "Falta la regla de cobro único.", "Algo cortó al agente a mitad del trabajo. Cthulhu lo retomó solo."),
 			etapa("construir", EtapaHecha, 37, 21, "Se retoma lo que quedó a medias.", ""),
 			etapa("comprobar", EtapaHecha, 21, 20, "", ""), etapa("revisar", EtapaEnCurso, 3, sigue, "La comprobación pasó; falta otra mirada.", "")},
-		Agentes: []AgenteStudio{agente("Orquestador", "claude opus", AgenteEspera, "Espera al revisor", 0),
-			agente("Constructor", "claude opus", AgenteTermino, "Entregó el cambio", 0), agente("Revisor", "claude sonnet", AgenteTrabaja, "Revisando el cambio", 3)}}
+		Agentes: []AgenteStudio{agente("Orquestador", dirige, AgenteEspera, "Espera al revisor", 0),
+			agente("Constructor", construye, AgenteTermino, "Entregó el cambio", 0), agente("Revisor", revisa, AgenteTrabaja, "Revisando el cambio", 3)}}
 
 	entregada := MisionStudio{ID: "ejemplo-entregada", Titulo: "El total nunca baja de cero", ParaQue: "Que un cupón grande no deje un pedido en negativo.",
 		Estado: "Terminada", Responsable: "Tú", TuTurno: true, Terminada: true, Rama: "encargo/ejemplo-entregada", Commit: "commit-de-ejemplo", Cambios: " 2 files changed, 14 insertions(+), 1 deletion(-)",
@@ -176,8 +179,8 @@ func MisionesEjemplo() []MisionStudio {
 		Historia: []EtapaStudio{etapa("aprobar", EtapaHecha, 130, 122, "", ""), etapa("preparar", EtapaHecha, 122, 121, "", ""),
 			etapa("construir", EtapaHecha, 121, 108, "El límite no existía.", ""), etapa("comprobar", EtapaHecha, 108, 107, "", ""),
 			etapa("revisar", EtapaHecha, 106, 98, "", ""), etapa("entregar", EtapaHecha, 97, 95, "", "")},
-		Agentes: []AgenteStudio{agente("Orquestador", "claude opus", AgenteTermino, "Entregó la misión", 0),
-			agente("Constructor", "claude opus", AgenteTermino, "Entregó el cambio", 0), agente("Revisor", "claude sonnet", AgenteTermino, "Aprobó el cambio", 0)}}
+		Agentes: []AgenteStudio{agente("Orquestador", dirige, AgenteTermino, "Entregó la misión", 0),
+			agente("Constructor", construye, AgenteTermino, "Entregó el cambio", 0), agente("Revisor", revisa, AgenteTermino, "Aprobó el cambio", 0)}}
 
 	out := []MisionStudio{propuesta, entregada, curso, retomada}
 	for i := range out {
