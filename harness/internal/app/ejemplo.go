@@ -61,6 +61,7 @@ def descuento(suma, cupon):
     """Devuelve cuánto se resta. Un cupón desconocido no resta nada."""
     return suma * CUPONES.get(cupon, 0) // 100
 `,
+	"tests/__init__.py": "",
 	"tests/test_pedidos.py": `import unittest
 
 from tienda.pedidos import total
