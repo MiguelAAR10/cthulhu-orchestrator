@@ -63,6 +63,23 @@ func validarControles(cs []Control) error {
 	return nil
 }
 
+// RaizControles da la carpeta del proyecto. Solo vale el checkout principal: los controles se
+// declaran una vez por proyecto.
+func RaizControles(ctx context.Context) (string, error) {
+	raiz, err := gitx.Principal(ctx, ".", "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", err
+	}
+	dirs, err := gitx.Principal(ctx, ".", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+	if err != nil {
+		return "", err
+	}
+	if d := strings.Split(dirs, "\n"); len(d) != 2 || d[0] != d[1] {
+		return "", errors.New("usa calidad desde el checkout principal: los controles se declaran una vez por proyecto")
+	}
+	return raiz, nil
+}
+
 // LeerControles devuelve los declarados, en el orden en que corren. Sin archivo no hay ninguno.
 func LeerControles(raiz string) ([]Control, error) {
 	raw, err := os.ReadFile(rutaCalidad(raiz))

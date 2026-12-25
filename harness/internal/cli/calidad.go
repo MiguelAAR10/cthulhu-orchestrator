@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"orq/internal/app"
-	"orq/internal/gitx"
 	"orq/internal/identidad"
 )
 
@@ -40,14 +39,9 @@ func calidad(args []string, in io.Reader, out io.Writer) error {
 	enJSON := slices.Equal(args, []string{"--json"})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	raiz, err := gitx.Principal(ctx, ".", "rev-parse", "--show-toplevel")
+	raiz, err := app.RaizControles(ctx)
 	if err != nil {
 		return err
-	}
-	if dirs, err := gitx.Principal(ctx, ".", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"); err != nil {
-		return err
-	} else if d := strings.Split(dirs, "\n"); len(d) != 2 || d[0] != d[1] {
-		return errors.New("usa calidad desde el checkout principal: los controles se declaran una vez por proyecto")
 	}
 	cs := []app.Control{}
 	switch {
