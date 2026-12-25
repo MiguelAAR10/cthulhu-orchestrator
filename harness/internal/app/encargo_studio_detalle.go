@@ -103,10 +103,9 @@ func (s Encargos) StudioDe(id string) (MisionStudio, error) {
 	return v, nil
 }
 
-// cola y minutos son los dos huecos que llenan otras piezas: la cola con prioridad y la medición.
+// cola es el hueco que llena el motor, y minutos, más abajo, el que llena la medición.
 // Un puesto distinto de vacío y de desconocido basta para que Studio enseñe la misión en la cola.
 func (s Encargos) cola(EstadoEncargo) (prioridad, puesto string) { return Desconocido, Desconocido }
-func (s Encargos) minutos(EstadoEncargo) string                  { return Desconocido }
 
 func (v *MisionStudio) encolar(e EstadoEncargo) {
 	enCola := v.Puesto != "" && v.Puesto != Desconocido
@@ -265,6 +264,8 @@ func (v *MisionStudio) contar(e EstadoEncargo) {
 		v.Cierre = e.ultimo
 	}
 }
+
+func (s Encargos) minutos(EstadoEncargo) string { return Desconocido }
 
 // pasosDe resume la historia en el camino visible. Volver a construir deja pendiente lo que sigue.
 func pasosDe(h []EtapaStudio, ruta string) []PasoStudio {
