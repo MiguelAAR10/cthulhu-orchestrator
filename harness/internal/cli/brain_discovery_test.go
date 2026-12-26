@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"orq/internal/discovery"
 	"orq/internal/mapa"
@@ -181,5 +182,24 @@ func TestBrainLeeUnOriginalLargoSinMultiplicarElTope(t *testing.T) {
 	out, code := brain("", "subir", archivo, "--tipo", "research", "--modelo", "m", "--tope", "3")
 	if code != 0 || len(topes) != 4 || topes[0] != "0.75" || !strings.Contains(out, "contradicho según el juez") || !strings.Contains(out, "2 afirmaciones comprobadas, 1 descartadas") || !strings.Contains(out, "L401") {
 		t.Fatalf("topes %v, exit %d:\n%s", topes, code, out)
+	}
+}
+
+// Una extracción larga no deja al resumen sin plazo: antes, pasados cinco minutos, git se cortaba y
+// el Brain decía «el mapa necesita al menos un commit» después de haber guardado todo.
+func TestBrainExtraccionLargaNoAgotaElPlazoDelResumen(t *testing.T) {
+	brain := entornoBrain(t)
+	repoConBrain(t, "lenta")
+	antes, plazo := preguntarEscriba, plazoBrain
+	t.Cleanup(func() { preguntarEscriba, plazoBrain = antes, plazo })
+	plazoBrain = 300 * time.Millisecond
+	preguntarEscriba = func(_, p string, _ map[string]string, _ string) (string, error) {
+		time.Sleep(400 * time.Millisecond)
+		return `{"texto":"La tienda abre a las nueve","desde":1,"hasta":1,"cita":"la tienda abre a las nueve","clase":"dicho","tipo":"hecho","horizonte":"senal","relaciones":[]}`, nil
+	}
+	archivo := filepath.Join(t.TempDir(), "nota.md")
+	os.WriteFile(archivo, []byte("Nota: la tienda abre a las nueve.\n"), 0o600)
+	if out, code := brain("", "subir", archivo, "--tipo", "idea", "--modelo", "m"); code != 0 || !strings.Contains(out, "Recomendación") {
+		t.Fatalf("exit %d:\n%s", code, out)
 	}
 }

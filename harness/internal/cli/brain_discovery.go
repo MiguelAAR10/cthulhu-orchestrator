@@ -29,6 +29,9 @@ const usoDiscovery = `  orq2 brain subir ARCHIVO --tipo reunion|daily|idea|resea
   orq2 brain vincular AFIRMACION   el responsable acepta sus vínculos con el mapa, en su terminal
 `
 
+// plazoBrain acota las lecturas locales (git, mapa). Las preguntas al modelo tienen su propio tope.
+var plazoBrain = 5 * time.Minute
+
 // preguntarEscriba es la sesión de Claude con la suscripción; las pruebas la cambian por un doble.
 var preguntarEscriba = func(modelo, prompt string, entorno map[string]string, tope string) (string, error) {
 	return agente.PreguntarConTope(context.Background(), modelo, prompt, entorno, tope)
@@ -56,7 +59,7 @@ func (b brainAbierto) discoveryOrden(cmd string, args []string, in io.Reader, ou
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
 		return true, errors.New(strings.TrimSpace(strings.ReplaceAll(usoDiscovery, "orq2", identidad.Comando())))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), plazoBrain)
 	defer cancel()
 	switch cmd {
 	case "subir":
@@ -200,6 +203,10 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 		return err
 	}
 	fmt.Fprintf(out, "✍️ Escriba (%s): %d afirmaciones comprobadas, %d descartadas\n", modelo, len(x.Afirmaciones), len(x.Descartadas))
+	// Leer un original largo puede durar más que el plazo de las lecturas locales: el resumen
+	// empieza su propio plazo, o un git cortado por tiempo pasaría por «no hay commits».
+	ctx, cancel := context.WithTimeout(context.Background(), plazoBrain)
+	defer cancel()
 	return b.resumen(ctx, huella, false, out)
 }
 
