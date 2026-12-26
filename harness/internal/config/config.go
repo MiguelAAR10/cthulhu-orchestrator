@@ -216,6 +216,8 @@ type Config struct {
 	Modelos Modelos `json:"modelos"`
 	// Encargo configures the agents and time limits of `orq2 encargo` (orq2 only).
 	Encargo Encargo `json:"encargo"`
+	// Equipo detects accounts and scores providers per role for `cthulhu equipo` (orq2 only).
+	Equipo Equipo `json:"equipo"`
 	// Contexto says when a Claude session is renewed (orq2 only).
 	Contexto Contexto `json:"contexto"`
 	// Owner is who may approve a ticket (orq2 only).
@@ -270,6 +272,7 @@ func Defecto() Config {
 		Alertas:  Alertas{SinProgresoMin: 30},
 		Modelos:  modelosDefecto(),
 		Encargo:  encargoDefecto(),
+		Equipo:   equipoDefecto(),
 		Contexto: contextoDefecto(),
 		Owner:    OwnerDefecto,
 		Idioma:   IdiomaDefecto,
@@ -605,6 +608,9 @@ func (c Config) validar() error {
 		return fmt.Errorf("alertas.sin_progreso_min debe ser mayor que 0, no %d", c.Alertas.SinProgresoMin)
 	}
 	if err := c.Modelos.validar(); err != nil {
+		return err
+	}
+	if err := c.Equipo.validar(); err != nil {
 		return err
 	}
 	if err := c.Contexto.validar(); err != nil {
