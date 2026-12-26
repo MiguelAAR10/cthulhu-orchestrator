@@ -65,7 +65,9 @@ func TestBrainDeUnaReunionAUnaDecision(t *testing.T) {
 	antes := preguntarEscriba
 	t.Cleanup(func() { preguntarEscriba = antes })
 	preguntarEscriba = func(modelo, p string, _ map[string]string, tope string) (string, error) {
-		prompt = p
+		if !strings.Contains(p, "juez de atribución") {
+			prompt = p
+		}
 		return strings.Join([]string{
 			`{"texto":"Recepción quiere dar el aviso por entregado sin confirmación","desde":2,"hasta":2,"cita":"el aviso cuente como entregado aunque nadie lo confirme","clase":"dicho","tipo":"hecho","horizonte":"ahora","relaciones":[{"tipo":"contradice","a":"nota/acuse"},{"tipo":"implementa","a":"avisar-recepcion"}]}`,
 			`{"texto":"No se sabe cuántos avisos se pierden","desde":3,"hasta":3,"cita":"no sabemos cuántos avisos se pierden","clase":"desconocido","tipo":"pregunta","horizonte":"senal","relaciones":[{"tipo":"depende_de","a":"avisos"}]}`,
@@ -147,8 +149,9 @@ func TestBrainDeUnaReunionAUnaDecision(t *testing.T) {
 	}
 }
 
-// Un original largo se lee por tramos y el tope de gasto se reparte entre ellos: «--tope 3» no
-// puede convertirse en tres dólares por tramo.
+// Un original largo se lee por tramos, un juez revisa cada cita y el tope de gasto se reparte entre
+// todas las preguntas: «--tope 3» no puede convertirse en tres dólares por tramo. Lo que el juez da
+// por contradicho no entra en el Brain.
 func TestBrainLeeUnOriginalLargoSinMultiplicarElTope(t *testing.T) {
 	brain := entornoBrain(t)
 	repoConBrain(t, "tramos")
@@ -157,6 +160,11 @@ func TestBrainLeeUnOriginalLargoSinMultiplicarElTope(t *testing.T) {
 	t.Cleanup(func() { preguntarEscriba = antes })
 	preguntarEscriba = func(_, p string, _ map[string]string, tope string) (string, error) {
 		topes = append(topes, tope)
+		if strings.Contains(p, "juez de atribución") {
+			var a struct{ ID string }
+			json.Unmarshal([]byte(strings.SplitN(p[strings.Index(p, "Afirmaciones:\n")+14:], "\n", 2)[0]), &a)
+			return `{"id":"` + a.ID + `","veredicto":"contradicho"}`, nil
+		}
 		primera := strings.TrimPrefix(strings.SplitN(p[strings.Index(p, "Original:\n")+10:], ":", 2)[0], "L")
 		return `{"texto":"Tramo desde L` + primera + `","desde":` + primera + `,"hasta":` + primera + `,"cita":"de la Tienda de ejemplo","clase":"dicho","tipo":"hecho","horizonte":"senal","relaciones":[]}`, nil
 	}
@@ -167,7 +175,7 @@ func TestBrainLeeUnOriginalLargoSinMultiplicarElTope(t *testing.T) {
 	archivo := filepath.Join(t.TempDir(), "largo.md")
 	os.WriteFile(archivo, []byte(b.String()), 0o600)
 	out, code := brain("", "subir", archivo, "--tipo", "research", "--modelo", "m", "--tope", "3")
-	if code != 0 || len(topes) != 3 || topes[0] != "1.00" || !strings.Contains(out, "3 afirmaciones comprobadas") || !strings.Contains(out, "L401") {
+	if code != 0 || len(topes) != 4 || topes[0] != "0.75" || !strings.Contains(out, "contradicho según el juez") || !strings.Contains(out, "2 afirmaciones comprobadas, 1 descartadas") || !strings.Contains(out, "L401") {
 		t.Fatalf("topes %v, exit %d:\n%s", topes, code, out)
 	}
 }

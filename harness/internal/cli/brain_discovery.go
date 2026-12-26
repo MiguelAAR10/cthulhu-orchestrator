@@ -154,11 +154,12 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 	if lista.Len() == 0 {
 		lista.WriteString("(ninguno: no hay mapa adoptado ni decisiones)\n")
 	}
-	// Un original largo se lee por tramos; el tope se reparte entre ellos, no se multiplica.
+	// Un original largo se lee por tramos y un juez revisa las citas; el tope se reparte entre todas
+	// las preguntas, no se multiplica.
 	tramos := discovery.Tramos(lineas, discovery.TamTramo)
 	topeTramo := tope
 	if t, err := strconv.ParseFloat(tope, 64); err == nil && t > 0 {
-		topeTramo = strconv.FormatFloat(t/float64(len(tramos)), 'f', 2, 64)
+		topeTramo = strconv.FormatFloat(t/float64(len(tramos)+1), 'f', 2, 64)
 	}
 	e := escriba.Escriba{Modelo: modelo, Ask: func(modelo, prompt string) (string, error) {
 		return preguntarEscriba(modelo, prompt, entorno, topeTramo)
@@ -178,6 +179,19 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 	}
 	if err != nil {
 		return err
+	}
+	if pendientes := discovery.ParaJuzgar(x); pendientes != "" {
+		juicio, err := e.Juzgar(pendientes)
+		if err != nil {
+			fmt.Fprintln(out, "  ⚠️ el juez de atribución no respondió: esas afirmaciones quedan sin juzgar:", err)
+		} else {
+			antes := len(x.Descartadas)
+			n := discovery.AplicarJuicio(&x, juicio)
+			for _, d := range x.Descartadas[antes:] {
+				fmt.Fprintf(out, "  ✗ descartada: %s · %s\n", d.Motivo, d.Propuesta)
+			}
+			fmt.Fprintf(out, "⚖️ Juez: %d afirmaciones juzgadas contra su cita\n", n)
+		}
 	}
 	if err := discovery.GuardarExtraccion(b.dir, x); err != nil {
 		return err

@@ -1,7 +1,9 @@
 package discovery
 
 import (
+	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -34,4 +36,43 @@ func Atribuir(cita, texto, clase, tipo string) string {
 		return Ambiguo
 	}
 	return ""
+}
+
+// AplicarJuicio incorpora el veredicto del juez a las afirmaciones que la capa determinista no
+// pudo juzgar. Lo contradicho sale y queda entre las descartadas con su motivo; lo demás guarda su
+// veredicto. Una línea ilegible, un id que no está o un veredicto desconocido no cambian nada.
+func AplicarJuicio(x *Extraccion, salida string) (juzgadas int) {
+	veredictos := map[string]string{}
+	for l := range strings.SplitSeq(salida, "\n") {
+		var v struct{ ID, Veredicto string }
+		if json.Unmarshal([]byte(strings.TrimSpace(l)), &v) == nil && slices.Contains([]string{Respaldado, Contradicho, Insuficiente, Ambiguo}, v.Veredicto) {
+			veredictos[v.ID] = v.Veredicto
+		}
+	}
+	quedan := x.Afirmaciones[:0]
+	for _, a := range x.Afirmaciones {
+		if v, ok := veredictos[a.ID]; ok && a.Atribucion == "" {
+			juzgadas++
+			if v == Contradicho {
+				x.Descartadas = append(x.Descartadas, Descartada{corto(a.Texto), "contradicho según el juez: la cita «" + corto(a.Cita.Texto) + "» no lo sostiene"})
+				continue
+			}
+			a.Atribucion = v
+		}
+		quedan = append(quedan, a)
+	}
+	x.Afirmaciones = quedan
+	return juzgadas
+}
+
+// ParaJuzgar presenta al juez las afirmaciones sin veredicto, una por línea en JSON.
+func ParaJuzgar(x Extraccion) string {
+	var b strings.Builder
+	for _, a := range x.Afirmaciones {
+		if a.Atribucion == "" {
+			raw, _ := json.Marshal(map[string]string{"id": a.ID, "afirmacion": a.Texto, "cita": a.Cita.Texto})
+			b.Write(append(raw, '\n'))
+		}
+	}
+	return b.String()
 }

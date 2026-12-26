@@ -160,3 +160,16 @@ Original:
 func (e Escriba) Extraer(tipo, nodos, original string) (string, error) {
 	return e.Ask(e.Modelo, fmt.Sprintf(promptExtraer, tipo, nodos, original))
 }
+
+const promptJuzgar = `Eres un juez de atribución. Para cada afirmación decide si su cita, tomada del original, la sostiene.
+Responde solo JSONL, una línea por afirmación, sin texto alrededor: {"id":"...","veredicto":"..."}.
+veredicto es respaldado (la cita sostiene la afirmación), contradicho (la cita dice algo incompatible, por ejemplo «se evalúa» frente a «se aprobó»), insuficiente (la cita no basta para concluirla) o ambiguo (admite varias lecturas razonables).
+Juzga solo con la cita. No uses lo que sepas fuera de ella.
+
+Afirmaciones:
+%s`
+
+// Juzgar devuelve la salida cruda del juez: quien llama valida cada línea.
+func (e Escriba) Juzgar(afirmaciones string) (string, error) {
+	return e.Ask(e.Modelo, fmt.Sprintf(promptJuzgar, afirmaciones))
+}
