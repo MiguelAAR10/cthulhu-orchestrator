@@ -17,6 +17,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("ORQ_CONFIG", filepath.Join(dir, "config.json"))
+	// Nunca el estado real del usuario (p. ej. el freno de recursos que guarda orq status).
+	os.Setenv("ORQ_STATE", filepath.Join(dir, "state"))
 	// The suite may run from a linked worktree (a worker for the gate), where orq refuses the
 	// orchestrator's slice commands: run from a directory that belongs to no repository.
 	if err := os.Chdir(dir); err != nil {

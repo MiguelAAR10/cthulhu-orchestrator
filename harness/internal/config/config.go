@@ -43,6 +43,12 @@ type Recursos struct {
 	CPUPorAgente   float64 `json:"cpu_por_agente"`    // núcleos que se presupuestan por agente
 	ReservaCPUs    float64 `json:"reserva_cpus"`      // núcleos que nunca se entregan
 	CargaMax       float64 `json:"carga_max"`         // carga de 1 min por núcleo a partir de la cual no se lanza
+	// CargaReanudar es la fracción de carga_max por debajo de la cual se vuelve a lanzar tras frenar
+	// (histéresis): con 0,85 y carga_max 1,5 se frena por encima de 1,5 y se reanuda por debajo de 1,275.
+	CargaReanudar float64 `json:"carga_reanudar"`
+	// PSIMemoriaMax es el % de tiempo con tareas esperando memoria (PSI some avg10) por encima del cual
+	// no se lanza aunque la carga sea baja; 0 lo apaga. Sin PSI en el kernel se ignora.
+	PSIMemoriaMax float64 `json:"psi_memoria_max"`
 }
 
 // Skills decide qué skills recibe un worker según su nota (orq skill eval).
@@ -268,7 +274,7 @@ func Defecto() Config {
 			"media": {"claude": {Modelo: "sonnet", Esfuerzo: "medium"}},
 			"alta":  {"claude": {Modelo: "opus", Esfuerzo: "high"}},
 		},
-		Recursos: Recursos{RAMPorAgenteGB: 1.5, ReservaRAMGB: 2, CPUPorAgente: 1, ReservaCPUs: 1, CargaMax: 1.5},
+		Recursos: Recursos{RAMPorAgenteGB: 1.5, ReservaRAMGB: 2, CPUPorAgente: 1, ReservaCPUs: 1, CargaMax: 1.5, CargaReanudar: 0.85, PSIMemoriaMax: 10},
 		Alertas:  Alertas{SinProgresoMin: 30},
 		Modelos:  modelosDefecto(),
 		Encargo:  encargoDefecto(),
@@ -635,6 +641,10 @@ func (c Config) validar() error {
 		return errors.New("recursos: una reserva no puede ser negativa")
 	case r.CargaMax <= 0:
 		return errors.New("recursos.carga_max debe ser mayor que 0")
+	case r.CargaReanudar <= 0 || r.CargaReanudar > 1:
+		return errors.New("recursos.carga_reanudar debe estar entre 0 (sin incluir) y 1: es la fracción de carga_max por debajo de la cual se vuelve a lanzar")
+	case r.PSIMemoriaMax < 0 || r.PSIMemoriaMax > 100:
+		return errors.New("recursos.psi_memoria_max debe estar entre 0 y 100 (% de tiempo); 0 lo apaga")
 	}
 	return nil
 }
