@@ -610,7 +610,7 @@ func (c Config) validar() error {
 	if err := c.Modelos.validar(); err != nil {
 		return err
 	}
-	if err := c.Equipo.validar(); err != nil {
+	if err := c.Equipo.validar(c.Modelos); err != nil {
 		return err
 	}
 	if err := c.Contexto.validar(); err != nil {
