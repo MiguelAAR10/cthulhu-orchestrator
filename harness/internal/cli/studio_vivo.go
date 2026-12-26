@@ -69,7 +69,7 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 		defer cancel()
 		_ = srv.Shutdown(cierre)
 	}()
-	fmt.Fprintf(out, "Studio en http://%s · solo lectura · Ctrl+C para cerrar\n", ln.Addr())
+	fmt.Fprintf(out, "Studio en http://%s · solo lee; escribe a Atena solo cuando pulsas Enviar · Ctrl+C para cerrar\n", ln.Addr())
 	if app.EsEjemplo(s.Raiz()) {
 		fmt.Fprintf(out, "%s: ábrelos en http://%s/?p=%s\n", app.RotuloEjemplo, ln.Addr(), aqui)
 	}
@@ -83,10 +83,23 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 	_, puerto, _ := net.SplitHostPort(addr)
 	planos := &planosStudio{}
+	atena := nuevoEnvioAtena()
 	var turno sync.Mutex // una lectura a la vez: muchas pestañas no cargan la máquina
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != "127.0.0.1:"+puerto && r.Host != "localhost:"+puerto {
 			http.Error(w, "solo desde esta máquina", http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == rutaEnvioAtena { // la única escritura: con token, Origin y JSON
+			atena.servir(w, r, func() (string, error) {
+				turno.Lock()
+				defer turno.Unlock()
+				v := paginaStudio{Nombre: nombre}
+				if !v.elegir(s, nombre, r.URL.Query().Get("p")) || v.Sel.ID == "" || v.Sel.Ruta == "" {
+					return "", errors.New("elige un proyecto: el mensaje va a la Atena de uno")
+				}
+				return v.Sel.Ruta, nil
+			})
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -117,6 +130,9 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			if !ok {
 				http.NotFound(w, r)
 				return
+			}
+			if nombre == "index.html" {
+				raw = atena.conToken(raw)
 			}
 			h.Set("Content-Security-Policy", csp+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 			h.Set("Cache-Control", "no-cache")

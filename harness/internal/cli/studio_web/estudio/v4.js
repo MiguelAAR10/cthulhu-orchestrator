@@ -6,6 +6,7 @@ import { crearKanban } from './v4-kanban.js'
 import { crearC4 } from './v4-c4.js'
 import { crearEvolucion, crearRespuestas } from './v4-evolucion.js'
 import { crearStartup } from './v4-startup.js'
+import { iniciarAtena } from './v4-atena.js'
 
 const MODOS = {
   negocio: { n: 'Negocio', num: '01', tabs: [['mapa', 'Mapa'], ['vision', 'Visión C4'], ['evolucion', 'Evolución']] },
@@ -216,6 +217,7 @@ $('.skip').addEventListener('click', (e) => { e.preventDefault(); main.focus() }
 
 // ---------- arranque ----------
 pintarTema()
+iniciarAtena()
 for (const [k, m] of Object.entries(MODOS)) $('#modes').append(el('a', { href: '#' + k, data: { modo: k } }, glifo(k === 'negocio' ? 'negocio' : k), el('span', {}, el('small', { text: m.num }), m.n)))
 await elegirProyecto()
 await leerMapa(true)

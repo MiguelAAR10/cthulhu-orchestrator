@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cthulhu Studio</title>
+<html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="studio-token" content=""><title>Cthulhu Studio</title>
 <link rel="icon" href="octo.png">
 <script src="v4-tema.js"></script>
 <link rel="preload" href="jersey10.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,8 +24,8 @@
 <div id="dock">
  <form id="ask" aria-label="Hablar con Atena">
   <span id="dock-m" aria-hidden="true"></span>
-  <div class="dock-t"><label class="sr" for="say">Escribe a Atena</label><textarea id="say" rows="1" maxlength="4000" placeholder="Cuéntale algo a Atena"></textarea><p id="dock-e" class="dock-e" aria-live="polite"></p></div>
-  <button class="btn ink" type="button" disabled title="Enviar desde aquí aún no está autorizado">Pendiente de tu sí</button>
+  <div class="dock-t"><label class="sr" for="say">Escribe a Atena</label><textarea id="say" rows="1" maxlength="2000" placeholder="Cuéntale algo a Atena"></textarea><p id="dock-e" class="dock-e"></p><p id="dock-r" class="dock-r" role="status" aria-live="polite"></p></div>
+  <button id="send" class="btn ink" type="submit" title="Enviar a Atena (Ctrl+Intro)">Enviar</button>
  </form>
 </div>
 <noscript>Studio necesita JavaScript. Lo mismo está en la terminal: cthulhu mapa.</noscript>
