@@ -190,6 +190,18 @@ func TestBrainLeeUnOriginalLargoSinMultiplicarElTope(t *testing.T) {
 func TestBrainExtraccionLargaNoAgotaElPlazoDelResumen(t *testing.T) {
 	brain := entornoBrain(t)
 	repoConBrain(t, "lenta")
+	// Con un mapa adoptado, el resumen relee sus citas con git: ahí se notaba el plazo agotado.
+	os.WriteFile("avisos.go", []byte("package avisos\nfunc Acuse() bool { return true }\n"), 0o600)
+	gitT(t, ".", "add", ".")
+	gitT(t, ".", "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "avisos")
+	raiz, _ := orqdir.Root()
+	archivoMapa := filepath.Join(t.TempDir(), "mapa.json")
+	os.WriteFile(archivoMapa, []byte(mapaAvisos), 0o600)
+	if v, err := mapa.Proponer(context.Background(), raiz, archivoMapa); err != nil {
+		t.Fatal(err)
+	} else if _, err := mapa.Adoptar(raiz, v.Huella); err != nil {
+		t.Fatal(err)
+	}
 	antes, plazo := preguntarEscriba, plazoBrain
 	t.Cleanup(func() { preguntarEscriba, plazoBrain = antes, plazo })
 	plazoBrain = 300 * time.Millisecond
