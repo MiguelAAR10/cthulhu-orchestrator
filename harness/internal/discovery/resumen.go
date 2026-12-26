@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,15 +9,18 @@ import (
 
 // Resumen es lo que recibe Atena de un original: propone, no ejecuta.
 type Resumen struct {
-	Original      Original       `json:"original"`
-	Intacto       bool           `json:"intacto"`
-	Afirmaciones  []Vista        `json:"afirmaciones"`
-	PorHorizonte  map[string]int `json:"por_horizonte"`
-	Afecta        Impacto        `json:"afecta"`
-	Contradice    []Disputa      `json:"contradice"`
-	FaltaSaber    []string       `json:"falta_saber"`
-	Descartadas   []Descartada   `json:"descartadas"`
-	Recomendacion string         `json:"recomendacion"`
+	Original     Original       `json:"original"`
+	Intacto      bool           `json:"intacto"`
+	Afirmaciones []Vista        `json:"afirmaciones"`
+	PorHorizonte map[string]int `json:"por_horizonte"`
+	Afecta       Impacto        `json:"afecta"` // conocimiento: todo lo que toca el original, de cualquier horizonte
+	// Ejecucion es el impacto solo de lo que entra en el borrador (ahora, vigente, sin disputa).
+	// De aquí salen la función del borrador y la recomendación para ahora.
+	Ejecucion     Impacto      `json:"ejecucion"`
+	Contradice    []Disputa    `json:"contradice"`
+	FaltaSaber    []string     `json:"falta_saber"`
+	Descartadas   []Descartada `json:"descartadas"`
+	Recomendacion string       `json:"recomendacion"`
 }
 
 // Resumir junta qué llegó, qué afecta, qué contradice y qué falta saber, y recomienda un paso.
@@ -48,23 +52,55 @@ func (ix *Indice) Resumir(huella string) (Resumen, error) {
 		if v.Estado != Desactualizado {
 			tocados = append(tocados, v.ID)
 		}
-		if v.Clase == "desconocido" || v.Clase == "hipotesis" {
-			r.FaltaSaber = append(r.FaltaSaber, fmt.Sprintf("%s (%s): %s", v.ID, v.Clase, v.Texto))
+		if v.Clase == "desconocido" || v.Clase == "hipotesis" || v.Naturaleza == "hipotesis" || v.Naturaleza == "pregunta" {
+			r.FaltaSaber = append(r.FaltaSaber, fmt.Sprintf("%s (%s): %s", v.ID, cmp.Or(v.Naturaleza, v.Clase), v.Texto))
 		}
 	}
+	propias := map[string]bool{}
+	for _, v := range r.Afirmaciones {
+		propias[v.ID] = true
+	}
 	for _, d := range ix.Disputas {
-		if strings.HasPrefix(d.Afirmacion, huella[:8]+"-") {
+		if propias[d.Afirmacion] { // por id completo: dos huellas pueden empezar igual
 			r.Contradice = append(r.Contradice, d)
 		}
 	}
 	r.Afecta = ix.Impacto(tocados...)
 	r.Afecta.Otros = slices.DeleteFunc(r.Afecta.Otros, func(a Afectado) bool { return a.Tipo == "afirmacion" && slices.Contains(tocados, a.ID) })
+	var paraAhora []string
+	enBorrador := map[string]bool{}
+	for _, v := range r.Afirmaciones {
+		if entraEnBorrador(v) {
+			paraAhora = append(paraAhora, v.ID)
+			enBorrador[v.ID] = true
+		}
+	}
+	r.Ejecucion = Impacto{Capacidades: []Afectado{}, Reglas: []Afectado{}, Componentes: []Afectado{}, Otros: []Afectado{}, Incompleto: []string{}}
+	if len(paraAhora) > 0 {
+		// Ni siquiera de paso: el recorrido no cruza afirmaciones que no entran en el borrador.
+		r.Ejecucion = ix.ImpactoSin(func(id string) bool { return ix.Nodos[id].Tipo == "afirmacion" && !enBorrador[id] }, paraAhora...)
+	}
 	r.FaltaSaber = append(r.FaltaSaber, r.Afecta.Incompleto...)
 	if len(r.Descartadas) > 0 {
 		r.FaltaSaber = append(r.FaltaSaber, fmt.Sprintf("%d propuestas del Escriba se descartaron por no cuadrar con el original", len(r.Descartadas)))
 	}
 	r.Recomendacion = r.recomendar()
 	return r, nil
+}
+
+// disputasParaAhora: las que piden decidir ya. Las de futuro o señal se ven, pero no frenan lo de ahora.
+func (r Resumen) disputasParaAhora() int {
+	horizonte := map[string]string{}
+	for _, v := range r.Afirmaciones {
+		horizonte[v.ID] = v.Horizonte
+	}
+	n := 0
+	for _, d := range r.Contradice {
+		if h := horizonte[d.Afirmacion]; h == "ahora" || h == "proximo" {
+			n++
+		}
+	}
+	return n
 }
 
 func nombres(as []Afectado) []string {
@@ -81,29 +117,35 @@ func (r Resumen) recomendar() string {
 		return "El original ya no es el que se subió: sus afirmaciones quedan pendientes. Vuelve a subir el texto correcto antes de usarlo."
 	case len(r.Afirmaciones) == 0:
 		return "Aún no hay afirmaciones: ejecuta la extracción antes de decidir nada."
-	case len(r.Contradice) > 0:
-		return fmt.Sprintf("Contradice %d decisiones o reglas vigentes. Nada cambia solo: decide si alguna se revisa con una nota nueva que la reemplace; mientras, sigue valiendo la actual.", len(r.Contradice))
-	case r.PorHorizonte["ahora"] > 0 && len(r.Afecta.Capacidades) > 0:
-		return "Llegó algo para ahora que afecta a «" + strings.Join(nombres(r.Afecta.Capacidades[:min(3, len(r.Afecta.Capacidades))]), "», «") + "». Prepara una tarjeta y enséñasela al responsable."
+	case r.disputasParaAhora() > 0:
+		return fmt.Sprintf("Contradice %d decisiones, reglas o código vigentes. Nada cambia solo: decide si alguna se revisa con una nota nueva que la reemplace; mientras, sigue valiendo la actual.", r.disputasParaAhora())
+	case r.PorHorizonte["ahora"] > 0 && len(r.Ejecucion.Capacidades) > 0:
+		return "Llegó algo para ahora que afecta a «" + strings.Join(nombres(r.Ejecucion.Capacidades[:min(3, len(r.Ejecucion.Capacidades))]), "», «") + "». Prepara una tarjeta y enséñasela al responsable."
 	case r.PorHorizonte["ahora"] > 0:
 		return "Llegó algo para ahora, pero no se sabe a qué parte del producto afecta: vincúlalo al mapa antes de proponer trabajo."
 	}
 	return "No pide trabajo ahora: queda como señal para el próximo plan."
 }
 
+// entraEnBorrador: solo lo que es para ahora, con su original intacto y sin disputa abierta.
+// Sin respaldo de su cita, solo entra si el responsable la adoptó a sabiendas.
+func entraEnBorrador(v Vista) bool {
+	return v.Horizonte == "ahora" && v.Estado != Desactualizado && v.Estado != EnDisputa && (Respaldada(v.Afirmacion) || v.Estado == Adoptado)
+}
+
 // BorradorDe arma una tarjeta a partir de lo que es para ahora. No la propone.
 func (r Resumen) BorradorDe() Borrador {
 	b := Borrador{Original: r.Original.Huella, Afirmaciones: []string{}}
 	for _, v := range r.Afirmaciones {
-		if v.Horizonte == "ahora" && v.Estado != Desactualizado && v.Estado != EnDisputa {
+		if entraEnBorrador(v) {
 			b.Afirmaciones = append(b.Afirmaciones, v.ID)
 			if b.Titulo == "" {
 				b.Titulo = v.Texto
 			}
 		}
 	}
-	if len(r.Afecta.Capacidades) > 0 {
-		b.Funcion = r.Afecta.Capacidades[0].ID
+	if len(r.Ejecucion.Capacidades) > 0 {
+		b.Funcion = r.Ejecucion.Capacidades[0].ID
 	}
 	b.ParaQue = fmt.Sprintf("Lo pidió %s %s (%s)", r.Original.Tipo, r.Original.Nombre, r.Original.Huella[:12])
 	return b

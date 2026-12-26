@@ -2,6 +2,8 @@ package discovery
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -9,13 +11,32 @@ import (
 	"time"
 )
 
-// Numerar presenta el original al Escriba con el número de cada línea, que es como cita.
-func Numerar(lineas []string) string {
-	var b strings.Builder
-	for i, l := range lineas {
-		fmt.Fprintf(&b, "L%d: %s\n", i+1, l)
+// TamTramo es cuántas líneas lee el Escriba de una vez: un original largo se lee por tramos para que
+// el tope de afirmaciones por respuesta no deje secciones enteras sin leer.
+const TamTramo = 200
+
+// Tramos parte el original numerado, con la numeración de todo el original. Corta en el último
+// título Markdown de la segunda mitad del tramo, si lo hay, para no partir una sección.
+func Tramos(lineas []string, tam int) []string {
+	var out []string
+	for ini := 0; ini < len(lineas); {
+		fin := min(ini+tam, len(lineas))
+		if fin < len(lineas) {
+			for k := fin - 1; k > ini+tam/2; k-- {
+				if strings.HasPrefix(lineas[k], "#") {
+					fin = k
+					break
+				}
+			}
+		}
+		var b strings.Builder
+		for i := ini; i < fin; i++ {
+			fmt.Fprintf(&b, "L%d: %s\n", i+1, lineas[i])
+		}
+		out = append(out, b.String())
+		ini = fin
 	}
-	return b.String()
+	return out
 }
 
 // propuesta es una línea JSONL del Escriba, antes de comprobarla.
@@ -26,11 +47,40 @@ type propuesta struct {
 	Cita       string `json:"cita"`
 	Clase      string `json:"clase"`
 	Horizonte  string `json:"horizonte"`
+	Tipo       string `json:"tipo"`
+	Madurez    string `json:"madurez"`
+	Capa       string `json:"capa"`
 	Relaciones []struct {
 		Tipo string `json:"tipo"`
 		A    string `json:"a"`
 	} `json:"relaciones"`
 }
+
+// IDAfirmacion es estable: sale del original, de la cita y de lo que se afirma, no del orden de
+// extracción. Si el texto cambia de sentido, cambia la identidad y la adopción anterior no vale.
+func IDAfirmacion(huella, cita, texto string) string {
+	h := sha256.Sum256([]byte(huella + "\n" + normal(cita) + "\n" + normal(texto)))
+	return huella[:12] + "-" + hex.EncodeToString(h[:8])
+}
+
+// MaxAfirmaciones por original: de sobra para leerlo entero por tramos, con techo.
+const MaxAfirmaciones = 200
+
+// VersionDe resume lo que se adopta de una afirmación. Los vínculos se ordenan: el orden en que el
+// Escriba los devuelve no es parte de la interpretación.
+func VersionDe(a Afirmacion) string {
+	var rels []string
+	for _, r := range a.Relaciones {
+		rels = append(rels, r.Tipo+">"+r.A)
+	}
+	slices.Sort(rels)
+	partes := []string{normal(a.Texto), normal(a.Cita.Texto), fmt.Sprint(a.Cita.Desde, "-", a.Cita.Hasta), a.Clase, a.Naturaleza, a.Madurez, a.Capa, a.Horizonte, strings.Join(rels, ",")}
+	h := sha256.Sum256([]byte(strings.Join(partes, "\x00")))
+	return hex.EncodeToString(h[:])
+}
+
+// ClaveAdopcion es lo que guarda una adopción: el original entero y la versión leída.
+func ClaveAdopcion(a Afirmacion) string { return a.Original + ":" + a.Version }
 
 func normal(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
 
@@ -71,6 +121,15 @@ func Validar(o Original, lineas []string, intacto bool, salida, modelo string, n
 		case !slices.Contains(Clases, p.Clase):
 			descarta(linea, fmt.Sprintf("clase %q desconocida", p.Clase))
 			continue
+		case !slices.Contains(TiposAfirmacion, p.Tipo):
+			descarta(linea, fmt.Sprintf("tipo %q desconocido: usa %s", p.Tipo, strings.Join(TiposAfirmacion, ", ")))
+			continue
+		case p.Madurez != "" && !slices.Contains(Madureces, p.Madurez):
+			descarta(linea, fmt.Sprintf("madurez %q desconocida", p.Madurez))
+			continue
+		case p.Capa != "" && !slices.Contains(Capas, p.Capa):
+			descarta(linea, fmt.Sprintf("capa %q desconocida", p.Capa))
+			continue
 		case !slices.Contains(Horizontes, p.Horizonte):
 			descarta(linea, fmt.Sprintf("horizonte %q desconocido", p.Horizonte))
 			continue
@@ -84,9 +143,15 @@ func Validar(o Original, lineas []string, intacto bool, salida, modelo string, n
 			descarta(linea, "repetida")
 			continue
 		}
+		atribucion := Atribuir(p.Cita, p.Texto, p.Clase, p.Tipo)
+		if atribucion == Contradicho {
+			descarta(linea, fmt.Sprintf("contradicho: la cita «%s» no sostiene «%s»", corto(p.Cita), corto(p.Texto)))
+			continue
+		}
 		vistas[normal(p.Texto)] = true
-		a := Afirmacion{ID: fmt.Sprintf("%s-%d", o.Huella[:8], len(x.Afirmaciones)+1), Original: o.Huella, Texto: p.Texto,
-			Cita: Cita{p.Desde, p.Hasta, strings.TrimSpace(p.Cita)}, Clase: p.Clase, Horizonte: p.Horizonte, Relaciones: []Relacion{}}
+		a := Afirmacion{ID: IDAfirmacion(o.Huella, p.Cita, p.Texto), Original: o.Huella, Texto: p.Texto,
+			Cita: Cita{p.Desde, p.Hasta, strings.TrimSpace(p.Cita)}, Clase: p.Clase, Horizonte: p.Horizonte, Relaciones: []Relacion{}, Atribucion: atribucion,
+			Naturaleza: p.Tipo, Madurez: p.Madurez, Capa: p.Capa}
 		procedencia := fmt.Sprintf("escriba %s · %s:L%d-%d", modelo, o.Huella[:12], p.Desde, p.Hasta)
 		for _, r := range p.Relaciones {
 			switch {
@@ -99,8 +164,9 @@ func Validar(o Original, lineas []string, intacto bool, salida, modelo string, n
 				a.Relaciones = append(a.Relaciones, Relacion{r.Tipo, r.A, procedencia})
 			}
 		}
-		if len(x.Afirmaciones) == 64 {
-			descarta(linea, "más de 64 afirmaciones por original")
+		a.Version = VersionDe(a)
+		if len(x.Afirmaciones) == MaxAfirmaciones {
+			descarta(linea, fmt.Sprintf("más de %d afirmaciones por original", MaxAfirmaciones))
 			continue
 		}
 		x.Afirmaciones = append(x.Afirmaciones, a)

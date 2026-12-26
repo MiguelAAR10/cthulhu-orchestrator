@@ -23,8 +23,9 @@ type Entrada struct {
 	Decisiones   []Decision
 	Originales   []Original
 	Extracciones []Extraccion
-	Intactos     map[string]bool   // huella → el contenido sigue siendo el de la huella
-	Adopciones   map[string]string // afirmación → huella del original que leyó el responsable
+	Intactos     map[string]bool      // huella → el contenido sigue siendo el de la huella
+	Adopciones   map[string]string    // afirmación → huella del original que leyó el responsable
+	Citas        map[string]mapa.Cita // citas del mapa vigente releídas en el commit actual
 }
 
 type Nodo struct {
@@ -48,6 +49,12 @@ type Vista struct {
 	Tipo   string   `json:"tipo_original"`
 	Fuente string   `json:"fuente"` // HUELLA12:Ldesde-hasta
 	Tags   []string `json:"etiquetas"`
+	// Gobierno es lo único que cambia al adoptar: propuesta, adoptada o en_disputa.
+	Gobierno string `json:"gobierno"`
+	// Vigencia: vigente o pendiente_revision (su original cambió). Sustituida y vencida: pendiente.
+	Vigencia string `json:"vigencia"`
+	// Codigo es el estado en código, calculado cada vez desde el mapa: no se guarda.
+	Codigo EnCodigo `json:"codigo"`
 }
 
 // Disputa enseña las dos fuentes. La decisión o la regla siguen como estaban.
@@ -141,7 +148,7 @@ func Construir(e Entrada) *Indice {
 	for _, o := range e.Originales {
 		originales[o.Huella] = o
 	}
-	pendientes, colgadas := 0, []string{}
+	pendientes, colgadas, porNodo := 0, []string{}, citasPorNodo(e.Mapa)
 	for _, x := range e.Extracciones {
 		o := originales[x.Original]
 		for _, a := range x.Afirmaciones {
@@ -154,7 +161,9 @@ func Construir(e Entrada) *Indice {
 			case !e.Intactos[a.Original]:
 				v.Estado = Desactualizado
 				pendientes++
-			case e.Adopciones[a.ID] == a.Original:
+			case a.Atribucion == Ambiguo || a.Atribucion == Contradicho: // ni la adopción la saca de ahí
+				v.Estado = EnDisputa
+			case e.Adopciones[a.ID] == ClaveAdopcion(a):
 				v.Estado = Adoptado
 			}
 			for _, r := range a.Relaciones {
@@ -167,7 +176,7 @@ func Construir(e Entrada) *Indice {
 					colgadas = append(colgadas, a.ID+" → "+r.A)
 				case r.Tipo == "contradice" && (destino.Tipo == "regla" || destino.Tipo == "decision"):
 					estado, v.Estado = EnDisputa, EnDisputa
-					espera := e.Adopciones[a.ID] != a.Original && (a.Horizonte == "ahora" || a.Horizonte == "proximo")
+					espera := e.Adopciones[a.ID] != ClaveAdopcion(a) && (a.Horizonte == "ahora" || a.Horizonte == "proximo")
 					ix.Disputas = append(ix.Disputas, Disputa{a.ID, a.Texto, "original " + v.Fuente + " «" + a.Cita.Texto + "»", destino.ID, destino.Nombre, destino.Fuente, espera})
 				}
 				ix.Aristas = append(ix.Aristas, Arista{a.ID, r.Tipo, r.A, r.Procedencia, estado})
@@ -180,6 +189,30 @@ func Construir(e Entrada) *Indice {
 				default: // implementa, sustituye, contradice: la afirmación toca el destino
 					afecta(a.ID, r.A)
 				}
+			}
+			if v.Estado != Desactualizado {
+				var nodo string
+				v.Codigo, nodo = enCodigo(a, porNodo, e.Citas)
+				if motivo := tensionConCodigo(a, v.Codigo); motivo != "" {
+					v.Estado = EnDisputa
+					ix.Disputas = append(ix.Disputas, disputaConCodigo(a, v.Fuente, nodo, motivo, e.Version, e.Adopciones[a.ID] == ClaveAdopcion(a)))
+				}
+				for _, c := range contradiceCodigo(a, porNodo, e.Citas) {
+					if t := ix.Nodos[c[0]].Tipo; t != "funcion" && t != "componente" {
+						continue // contra una regla ya hay disputa arriba
+					}
+					v.Estado = EnDisputa
+					ix.Disputas = append(ix.Disputas, disputaConCodigo(a, v.Fuente, c[0], c[1], e.Version, e.Adopciones[a.ID] == ClaveAdopcion(a)))
+				}
+			} else {
+				v.Codigo = EnCodigo{Evidencia: []string{}}
+			}
+			v.Gobierno, v.Vigencia = map[string]string{Adoptado: "adoptada", EnDisputa: "en_disputa"}[v.Estado], "vigente"
+			if v.Gobierno == "" {
+				v.Gobierno = "propuesta"
+			}
+			if v.Estado == Desactualizado {
+				v.Vigencia = "pendiente_revision"
 			}
 			ix.Afirmaciones = append(ix.Afirmaciones, v)
 		}
@@ -214,7 +247,11 @@ type Impacto struct {
 
 // Impacto recorre hacia atrás las dependencias desde uno o varios nodos (BFS) y dice qué queda
 // afectado. Determinista: mismo índice, misma respuesta.
-func (ix *Indice) Impacto(ids ...string) Impacto {
+func (ix *Indice) Impacto(ids ...string) Impacto { return ix.ImpactoSin(nil, ids...) }
+
+// ImpactoSin es Impacto sin pasar por los nodos que excluir rechaza: así el impacto de ejecución no
+// cruza afirmaciones que no son para ahora.
+func (ix *Indice) ImpactoSin(excluir func(id string) bool, ids ...string) Impacto {
 	out := Impacto{Nodo: strings.Join(ids, ","), Capacidades: []Afectado{}, Reglas: []Afectado{}, Componentes: []Afectado{}, Otros: []Afectado{}, Incompleto: slices.Clone(ix.Incompleto)}
 	dist := map[string]int{}
 	cola := []string{}
@@ -234,7 +271,7 @@ func (ix *Indice) Impacto(ids ...string) Impacto {
 		cola = cola[1:]
 		siguientes := slices.Sorted(slices.Values(ix.afectados[id]))
 		for _, s := range siguientes {
-			if _, visto := dist[s]; !visto {
+			if _, visto := dist[s]; !visto && (excluir == nil || !excluir(s)) {
 				dist[s] = dist[id] + 1
 				cola = append(cola, s)
 			}

@@ -17,10 +17,10 @@ func TestUnaCitaInventadaSeRechaza(t *testing.T) {
 	o := Original{Huella: strings.Repeat("a", 64), Tipo: "daily"}
 	nodos := map[string]string{"avisos": "componente · Avisos"}
 	salida := strings.Join([]string{
-		`{"texto":"Los avisos llegan tarde con la bandeja llena","desde":2,"hasta":2,"cita":"los avisos llegan tarde","clase":"dicho","horizonte":"ahora","relaciones":[{"tipo":"depende_de","a":"avisos"},{"tipo":"implementa","a":"inventado"}]}`,
-		`{"texto":"El cliente pidió cancelar el contrato","desde":1,"hasta":3,"cita":"el cliente quiere cancelar","clase":"dicho","horizonte":"ahora","relaciones":[]}`,
-		`{"texto":"Fuera del texto","desde":7,"hasta":9,"cita":"cualquier cosa larga","clase":"dicho","horizonte":"ahora","relaciones":[]}`,
-		`{"texto":"Probar SMS","desde":3,"hasta":3,"cita":"probar un aviso por SMS","clase":"seguro","horizonte":"proximo","relaciones":[]}`,
+		`{"texto":"Los avisos llegan tarde con la bandeja llena","desde":2,"hasta":2,"cita":"los avisos llegan tarde","clase":"dicho","tipo":"hecho","horizonte":"ahora","relaciones":[{"tipo":"depende_de","a":"avisos"},{"tipo":"implementa","a":"inventado"}]}`,
+		`{"texto":"El cliente pidió cancelar el contrato","desde":1,"hasta":3,"cita":"el cliente quiere cancelar","clase":"dicho","tipo":"hecho","horizonte":"ahora","relaciones":[]}`,
+		`{"texto":"Fuera del texto","desde":7,"hasta":9,"cita":"cualquier cosa larga","clase":"dicho","tipo":"hecho","horizonte":"ahora","relaciones":[]}`,
+		`{"texto":"Probar SMS","desde":3,"hasta":3,"cita":"probar un aviso por SMS","clase":"seguro","tipo":"hecho","horizonte":"proximo","relaciones":[]}`,
 	}, "\n")
 	x, err := Validar(o, reunion, true, salida, "haiku", nodos)
 	if err != nil || len(x.Afirmaciones) != 1 || len(x.Afirmaciones[0].Relaciones) != 1 {

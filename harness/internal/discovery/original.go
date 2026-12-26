@@ -26,6 +26,11 @@ var (
 	Clases        = []string{"observado", "dicho", "inferido", "hipotesis", "desconocido"}
 	Horizontes    = []string{"ahora", "proximo", "futuro", "senal"}
 	TiposRelacion = []string{"implementa", "depende_de", "contradice", "sustituye", "verifica", "deriva_de"}
+	// Dimensiones independientes de una afirmación: qué es, cuánto existe y dónde vive. Ninguna
+	// cambia al adoptarla; la adopción solo cambia su gobierno.
+	TiposAfirmacion = []string{"hecho", "hipotesis", "decision", "requisito", "propuesta", "pregunta"}
+	Madureces       = []string{"conceptual", "disenada", "implementada", "probada", "medida"}
+	Capas           = []string{"bandeja", "evidencias", "negocio", "procesos", "ingenieria", "resultados"}
 )
 
 // Estados de una afirmación y de sus relaciones.
@@ -78,8 +83,29 @@ type Afirmacion struct {
 	Cita       Cita       `json:"cita"`
 	Clase      string     `json:"clase"`
 	Horizonte  string     `json:"horizonte"`
+	Naturaleza string     `json:"tipo,omitempty"`    // hecho, hipotesis, decision, requisito, propuesta o pregunta
+	Madurez    string     `json:"madurez,omitempty"` // según el original; vacía si no lo dice
+	Capa       string     `json:"capa,omitempty"`    // una de las seis del Studio
 	Relaciones []Relacion `json:"relaciones"`
+	// Version es la huella de esta interpretación (texto, cita, etiquetas y vínculos). La adopción
+	// vale para una versión: si cambia cualquiera de ellos, vuelve a ser propuesta.
+	Version string `json:"version,omitempty"`
+	// Atribucion dice si la cita respalda lo que afirma el texto: vacía si no se pudo juzgar.
+	Atribucion string `json:"atribucion,omitempty"`
 }
+
+// Resultados de atribución, al estilo AIS: ¿la fuente sostiene la interpretación?
+const (
+	Respaldado   = "respaldado"
+	Contradicho  = "contradicho"
+	Insuficiente = "insuficiente"
+	Ambiguo      = "ambiguo"
+	Pendiente    = "pendiente" // nadie la juzgó (el juez no respondió o no la nombró)
+)
+
+// Respaldada: solo una cita que el juez dio por buena sostiene la afirmación. Insuficiente,
+// pendiente o vacía no bastan para adoptarla ni para llevarla a un borrador sin revisión humana.
+func Respaldada(a Afirmacion) bool { return a.Atribucion == Respaldado }
 
 type Descartada struct {
 	Propuesta string `json:"propuesta"`

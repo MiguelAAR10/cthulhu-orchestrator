@@ -8,9 +8,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +29,34 @@ const usoDiscovery = `  orq2 brain subir ARCHIVO --tipo reunion|daily|idea|resea
   orq2 brain extraer HUELLA [--modelo M] [--tope USD] | resumen HUELLA [--borrador] | impacto ID
   orq2 brain vincular AFIRMACION   el responsable acepta sus vínculos con el mapa, en su terminal
 `
+
+// plazoBrain acota las lecturas locales (git, mapa). Las preguntas al modelo tienen su propio tope.
+var plazoBrain = 5 * time.Minute
+
+// repartirTope divide el tope en n importes de centavos enteros que suman exactamente el tope; el
+// resto va a los primeros. Vacío: sin tope. Si no llega a un centavo por pregunta, se rechaza.
+func repartirTope(tope string, n int) ([]string, error) {
+	out := make([]string, n)
+	if tope == "" {
+		return out, nil
+	}
+	t, err := strconv.ParseFloat(tope, 64)
+	if err != nil || t <= 0 || math.IsInf(t, 0) {
+		return nil, fmt.Errorf("tope inválido %q: escribe dólares, por ejemplo 3 o 0.50", tope)
+	}
+	cents := int(math.Floor(t*100 + 1e-9))
+	if cents < n {
+		return nil, fmt.Errorf("el tope de %s USD no alcanza: hacen falta %d preguntas y al menos 0.01 USD para cada una", tope, n)
+	}
+	for i := range out {
+		c := cents / n
+		if i < cents%n {
+			c++
+		}
+		out[i] = fmt.Sprintf("%d.%02d", c/100, c%100)
+	}
+	return out, nil
+}
 
 // preguntarEscriba es la sesión de Claude con la suscripción; las pruebas la cambian por un doble.
 var preguntarEscriba = func(modelo, prompt string, entorno map[string]string, tope string) (string, error) {
@@ -55,7 +85,7 @@ func (b brainAbierto) discoveryOrden(cmd string, args []string, in io.Reader, ou
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
 		return true, errors.New(strings.TrimSpace(strings.ReplaceAll(usoDiscovery, "orq2", identidad.Comando())))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), plazoBrain)
 	defer cancel()
 	switch cmd {
 	case "subir":
@@ -153,11 +183,31 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 	if lista.Len() == 0 {
 		lista.WriteString("(ninguno: no hay mapa adoptado ni decisiones)\n")
 	}
-	e := escriba.Escriba{Modelo: modelo, Ask: func(modelo, prompt string) (string, error) { return preguntarEscriba(modelo, prompt, entorno, tope) }}
-	salida, err := e.Extraer(o.Tipo, lista.String(), discovery.Numerar(lineas))
+	// Un original largo se lee por tramos y un juez revisa las citas; el tope se reparte entre todas
+	// las preguntas, no se multiplica.
+	tramos := discovery.Tramos(lineas, discovery.TamTramo)
+	topes, err := repartirTope(tope, len(tramos)+1)
 	if err != nil {
 		return err
 	}
+	pregunta := 0
+	e := escriba.Escriba{Modelo: modelo, Ask: func(modelo, prompt string) (string, error) {
+		t := topes[min(pregunta, len(topes)-1)]
+		pregunta++
+		return preguntarEscriba(modelo, prompt, entorno, t)
+	}}
+	var salidas []string
+	for i, tramo := range tramos {
+		if len(tramos) > 1 { // sin esto, el final de un tramo parece el final del original
+			tramo = fmt.Sprintf("(Tramo %d de %d de un original de %d líneas. Lo que no ves sigue en otros tramos: no concluyas que falta.)\n%s", i+1, len(tramos), len(lineas), tramo)
+		}
+		s, err := e.Extraer(o.Tipo, lista.String(), tramo)
+		if err != nil {
+			return fmt.Errorf("tramo %d de %d: %w", i+1, len(tramos), err)
+		}
+		salidas = append(salidas, s)
+	}
+	salida := strings.Join(salidas, "\n")
 	x, err := discovery.Validar(o, lineas, intacto, salida, modelo, nodos)
 	for _, d := range x.Descartadas {
 		fmt.Fprintf(out, "  ✗ descartada: %s · %s\n", d.Motivo, d.Propuesta)
@@ -165,10 +215,29 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 	if err != nil {
 		return err
 	}
+	if pendientes := discovery.ParaJuzgar(x); pendientes != "" {
+		juicio, err := e.Juzgar(pendientes)
+		if err != nil {
+			fmt.Fprintln(out, "  ⚠️ el juez de atribución no respondió: esas afirmaciones quedan sin juzgar:", err)
+		} else {
+			antes := len(x.Descartadas)
+			n := discovery.AplicarJuicio(&x, juicio)
+			for _, d := range x.Descartadas[antes:] {
+				fmt.Fprintf(out, "  ✗ descartada: %s · %s\n", d.Motivo, d.Propuesta)
+			}
+			fmt.Fprintf(out, "⚖️ Juez: %d afirmaciones juzgadas contra su cita\n", n)
+		}
+	}
+	c := discovery.CerrarAtribucion(&x)
 	if err := discovery.GuardarExtraccion(b.dir, x); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "✍️ Escriba (%s): %d afirmaciones comprobadas, %d descartadas\n", modelo, len(x.Afirmaciones), len(x.Descartadas))
+	fmt.Fprintf(out, "✍️ Escriba (%s): %d afirmaciones con cita literal (%d respaldadas, %d insuficientes, %d ambiguas, %d sin juzgar), %d descartadas\n",
+		modelo, len(x.Afirmaciones), c[discovery.Respaldado], c[discovery.Insuficiente], c[discovery.Ambiguo], c[discovery.Pendiente], len(x.Descartadas))
+	// Leer un original largo puede durar más que el plazo de las lecturas locales: el resumen
+	// empieza su propio plazo, o un git cortado por tiempo pasaría por «no hay commits».
+	ctx, cancel := context.WithTimeout(context.Background(), plazoBrain)
+	defer cancel()
 	return b.resumen(ctx, huella, false, out)
 }
 
@@ -211,7 +280,7 @@ func (b brainAbierto) vincular(ctx context.Context, id string, in io.Reader, out
 	case discovery.Desactualizado:
 		return fmt.Errorf("%s está pendiente: su original ya no coincide con la huella", id)
 	case discovery.EnDisputa:
-		return fmt.Errorf("%s contradice una decisión vigente y no se adopta. Para cambiar la decisión: %s brain anotar y %s brain adoptar NUEVA --reemplaza VIEJA", id, identidad.Comando(), identidad.Comando())
+		return motivoDisputa(ix, v)
 	case discovery.Adoptado:
 		return fmt.Errorf("%s ya está adoptada", id)
 	}
@@ -219,16 +288,45 @@ func (b brainAbierto) vincular(ctx context.Context, id string, in io.Reader, out
 	for _, r := range v.Relaciones {
 		fmt.Fprintf(out, "  %s %s · %s\n", r.Tipo, r.A, ix.Nodos[r.A].Nombre)
 	}
-	fmt.Fprint(out, "👉 Escribe «sí» para aceptar estos vínculos: ")
+	pide := "sí"
+	if !discovery.Respaldada(v.Afirmacion) {
+		pide = "sí, sin respaldo"
+		fmt.Fprintf(out, "⚠️ Su cita no está respaldada (%s): adoptarla es tu revisión, no la del juez.\n", cmp.Or(v.Atribucion, discovery.Pendiente))
+	}
+	fmt.Fprintf(out, "👉 Escribe «%s» para aceptar estos vínculos: ", pide)
 	linea, err := bufio.NewReader(in).ReadString('\n')
-	if err != nil || !strings.EqualFold(strings.TrimSpace(linea), "sí") {
+	if err != nil || !strings.EqualFold(strings.TrimSpace(linea), pide) {
 		return errors.New("sin confirmación, no cambió nada")
 	}
-	if err := discovery.Adoptar(b.dir, v.ID, v.Original); err != nil {
+	if err := discovery.Adoptar(b.dir, v.ID, discovery.ClaveAdopcion(v.Afirmacion)); err != nil {
 		return err
 	}
 	fmt.Fprintln(out, "Guardado.")
 	return nil
+}
+
+// motivoDisputa dice por qué no se adopta, con la fuente real de la disputa: la propia cita o lo
+// que contradice (una decisión, una regla o el código).
+func motivoDisputa(ix *discovery.Indice, v discovery.Vista) error {
+	if v.Atribucion == discovery.Ambiguo || v.Atribucion == discovery.Contradicho {
+		return fmt.Errorf("%s no se adopta: su cita no sostiene con claridad lo que afirma (%s). Vuelve a extraerla o reescríbela", v.ID, v.Atribucion)
+	}
+	var contra []string
+	decision := false
+	for _, d := range ix.Disputas {
+		if d.Afirmacion == v.ID {
+			contra = append(contra, fmt.Sprintf("%s: %s (%s)", d.Contra, d.ContraTexto, d.FuenteContra))
+			decision = decision || ix.Nodos[d.Contra].Tipo == "decision" || ix.Nodos[d.Contra].Tipo == "regla"
+		}
+	}
+	if len(contra) == 0 {
+		return fmt.Errorf("%s está en disputa y no se adopta", v.ID)
+	}
+	msg := fmt.Sprintf("%s está en disputa y no se adopta. Choca con %s", v.ID, strings.Join(contra, "; "))
+	if decision {
+		msg += fmt.Sprintf(". Para cambiar una decisión: %s brain anotar y %s brain adoptar NUEVA --reemplaza VIEJA", identidad.Comando(), identidad.Comando())
+	}
+	return errors.New(msg)
 }
 
 // mapaYDecisiones lee el mapa adoptado y las decisiones vigentes del Brain, sin cambiar nada.
@@ -273,7 +371,7 @@ func indiceBrain(ctx context.Context, b *brainAbierto) (*discovery.Indice, error
 
 // indiceBrainEn es el índice del proyecto con raíz raiz, sea cual sea la carpeta actual.
 func indiceBrainEn(ctx context.Context, raiz string, b *brainAbierto) (*discovery.Indice, error) {
-	v, m, _, err := mapa.Actual(ctx, raiz)
+	v, m, citas, err := mapa.Actual(ctx, raiz)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +379,7 @@ func indiceBrainEn(ctx context.Context, raiz string, b *brainAbierto) (*discover
 	if err != nil {
 		return nil, err
 	}
-	e := discovery.Entrada{Mapa: m, Adoptado: v.Huella != "", Version: v.Numero, Decisiones: ds, Intactos: map[string]bool{}, Adopciones: map[string]string{}}
+	e := discovery.Entrada{Mapa: m, Adoptado: v.Huella != "", Version: v.Numero, Decisiones: ds, Intactos: map[string]bool{}, Adopciones: map[string]string{}, Citas: citas}
 	if b == nil {
 		ix := discovery.Construir(e)
 		ix.Incompleto = append(ix.Incompleto, "Este proyecto no tiene Brain: faltan las afirmaciones y las decisiones")
@@ -366,7 +464,9 @@ func mostrarResumenBrain(out io.Writer, r discovery.Resumen) {
 		fmt.Fprintln(out, "  ⚠️ el original ya no coincide con su huella: todo queda pendiente")
 	}
 	for _, v := range r.Afirmaciones {
-		fmt.Fprintf(out, "  · %s [%s · %s · %s] %s (%s)\n", v.ID, v.Horizonte, v.Clase, v.Estado, v.Texto, v.Fuente)
+		etiquetas := []string{v.Horizonte, v.Naturaleza, v.Clase, v.Madurez, v.Capa, v.Estado, v.Atribucion, map[string]string{
+			discovery.CodigoProbado: "🟢 probado en código", discovery.CodigoParcial: "🟡 código sin prueba", discovery.CodigoCambio: "🟡 el código cambió", discovery.SinCodigo: "🔴 sin código"}[v.Codigo.Estado]}
+		fmt.Fprintf(out, "  · %s [%s] %s (%s)\n", v.ID, strings.Join(slices.DeleteFunc(etiquetas, func(e string) bool { return e == "" }), " · "), v.Texto, v.Fuente)
 		for _, rel := range v.Relaciones {
 			fmt.Fprintf(out, "      %s %s\n", rel.Tipo, rel.A)
 		}
