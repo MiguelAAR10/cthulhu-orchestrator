@@ -33,7 +33,7 @@ const VISTAS = {
   'negocio/evolucion': { obj: evolucion, leer: async () => evolucion.cargar(await leer('tablero')) },
   'builder/respuestas': { obj: respuestas, leer: async () => respuestas.cargar(await leer('respuestas')) },
   'startup/competidores': { obj: startup, leer: async () => startup.cargar(await leer('startup')) },
-  'builder/kanban': { obj: kanban, leer: async () => { const [t, e] = await Promise.all([leer('tablero'), leer('equipo')]); kanban.cargar({ tablero: t, equipo: e, proyecto: proyectoActual() }) }, mostrar: (resto) => kanban.mostrar(resto) },
+  'builder/kanban': { obj: kanban, leer: async () => { const [t, e, a] = await Promise.all([leer('tablero'), leer('equipo'), leer('agentes')]); kanban.cargar({ tablero: t, equipo: e, agentes: a, proyecto: proyectoActual() }) }, mostrar: (resto) => kanban.mostrar(resto) },
 }
 
 // ---------- rutas: #modo/pestaña/nodo ----------

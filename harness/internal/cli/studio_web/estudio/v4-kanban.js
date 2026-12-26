@@ -6,6 +6,7 @@ import { ficha } from './v4-ficha.js'
 
 const COLUMNAS = [['propuesta', 'Espera tu sí', 1], ['en_cola', 'En cola'], ['en_curso', 'En curso', 1], ['en_revision', 'En revisión', 1], ['parada', 'Parado'], ['entregada', 'Entregado', 1], ['integrada', 'Integrado', 1], ['cerrada', 'Cerrado'], ['desconocido', 'Desconocido']]
 const ACTIVO = { trabaja: 'trabajando', espera: 'esperando', descansa: 'descansando' }
+const SIN_ASIGNAR = 'Sin asignar'
 const corto = (t = '') => t.replace(/^Ejemplo:\s*/, '')
 
 export function crearKanban({ alNavegar, alPreguntar, leerFicha }) {
@@ -42,24 +43,33 @@ export function crearKanban({ alNavegar, alPreguntar, leerFicha }) {
         suyas.length ? el('div.pila', {}, suyas.map(tarjeta)) : el('p.vacia', { text: '—' }))
     }))
   }
+  // Una fila por papel del equipo. Los tickets de un papel que no está en el equipo van juntos en
+  // «Sin asignar», con su papel en la tarjeta: nunca una fila sin nombre.
   function porAgente() {
-    const ms = misiones(), roles = new Map()
+    const ms = misiones(), roles = new Map(), sueltos = { rol: SIN_ASIGNAR, modelo: '', items: [], suelta: true }
+    const equipo = S.agentes ? S.agentes.filter((a) => a.clave !== 'atena').map((a) => a.rol).filter(known) : null
+    const delEquipo = (rol) => known(rol) && (!equipo || equipo.includes(rol))
+    for (const r of equipo || []) roles.set(r, { rol: r, modelo: (S.agentes.find((a) => a.rol === r) || {}).modelo, items: [] })
     for (const m of ms) for (const e of m.equipo || []) {
       if (e.estado === 'no participa') continue
+      const cuenta = ACTIVO[e.estado] && e.estado !== 'descansa' || e.estado === 'termino'
+      if (!delEquipo(e.rol)) { if (cuenta) sueltos.items.push({ m, e }); continue }
       if (!roles.has(e.rol)) roles.set(e.rol, { rol: e.rol, modelo: e.modelo, items: [] })
-      if (ACTIVO[e.estado] && e.estado !== 'descansa' || e.estado === 'termino') roles.get(e.rol).items.push({ m, e })
+      if (cuenta) roles.get(e.rol).items.push({ m, e })
       if (!known(roles.get(e.rol).modelo)) roles.get(e.rol).modelo = e.modelo
     }
-    if (!roles.size) return el('p.vacia.grande', { text: ms.length ? 'Nadie trabaja en estos tickets ahora.' : 'Sin misiones: no hay nadie trabajando.' })
-    return el('div.carriles', {}, [...roles.values()].map((r) => {
-      const h = hojaRol(r.rol, r.modelo), trabajando = r.items.some((x) => x.e.estado === 'trabaja')
-      return el('section.carril', { 'aria-label': r.rol },
-        el('div.quien', {}, mascota(h, trabajando ? animDe(h, 'trabajando') : 'idle', 46), el('span', {}, el('b', { text: r.rol }), el('small', { text: say(r.modelo, 'modelo desconocido') }), el('small', { text: plural(r.items.length, 'frente') }))),
+    const filas = [...roles.values(), ...(sueltos.items.length ? [sueltos] : [])]
+    if (!filas.length) return el('p.vacia.grande', { text: ms.length ? 'Nadie trabaja en estos tickets ahora.' : 'Sin misiones: no hay nadie trabajando.' })
+    return el('div.carriles', {}, filas.map((r) => {
+      const h = r.suelta ? 'edge-octo' : hojaRol(r.rol, r.modelo), trabajando = r.items.some((x) => x.e.estado === 'trabaja')
+      return el('section.carril' + (r.suelta ? '.sin-asignar' : ''), { 'aria-label': r.rol },
+        el('div.quien', {}, mascota(h, trabajando ? animDe(h, 'trabajando') : 'idle', 46), el('span', {}, el('b', { text: r.rol }),
+          el('small', { text: r.suelta ? 'papel fuera del equipo' : say(r.modelo, 'modelo desconocido') }), el('small', { text: plural(r.items.length, 'frente') }))),
         el('div.pila.fila', {}, r.items.length ? r.items.map(({ m, e }) => {
           const t = (S.tablero?.tarjetas || []).find((x) => x.id === m.id)
           return el('button.tarjeta.mini' + (m.id === S.id ? '.foco' : ''), { type: 'button', on: { click: () => alNavegar(ruta('agente', m.id, S.vista)) } },
             el('span.k', {}, el('small.' + ({ trabaja: 'run', espera: 'ask' }[e.estado] || 'ok'), {}, el('i'), say(e.estado)), t?.prioridad ? el('b', { text: t.prioridad }) : null),
-            el('span.nm', { text: corto(m.titulo) }), el('span.que', { text: say(e.ahora, '') }), pasosMini(m))
+            el('span.nm', { text: corto(m.titulo) }), r.suelta ? el('span.papel', { text: 'Papel: ' + say(e.rol, 'sin papel') }) : null, el('span.que', { text: say(e.ahora, '') }), pasosMini(m))
         }) : el('p.vacia', { text: 'Sin frentes ahora' })))
     }))
   }
@@ -90,7 +100,8 @@ export function crearKanban({ alNavegar, alPreguntar, leerFicha }) {
 
   return {
     raiz,
-    cargar({ tablero, equipo, proyecto: p }) {
+    cargar({ tablero, equipo, agentes, proyecto: p }) {
+      S.agentes = agentes?.datos?.agentes || null
       S.tablero = tablero?.datos || null
       S.fallo = tablero?.fallo || (!tablero ? 'sin respuesta' : '')
       S.equipo = equipo?.datos || null

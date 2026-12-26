@@ -43,6 +43,7 @@ export function crearC4({ alNavegar, alPreguntar }) {
     niveles.replaceChildren(...NIVELES.map(([k, n]) => el('button', { type: 'button', 'aria-pressed': String(k === S.nivel), on: { click: () => ir(k) } }, n)))
     miga.textContent = NIVELES.find((x) => x[0] === S.nivel)[2]
     lienzo.replaceChildren()
+    lienzo.scrollTop = 0 // cada nivel se abre encuadrado desde arriba: nada queda cortado
     if (!m) { lienzo.append(el('p.aviso', { text: 'Visión desconocida: ' + say(S.fallo, 'sin respuesta') })); return }
     const nombre = say(m.producto?.nombre, 'Producto')
     if (S.nivel === 'contexto') {
