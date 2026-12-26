@@ -67,11 +67,8 @@ func MascotaDe(proveedor, modelo string) string {
 			return x
 		}
 	}
-	for prefijo, x := range map[string]string{"opus": "claude", "sonnet": "claude", "haiku": "claude", "fable": "claude", "claude": "claude",
-		"gpt": "codex", "codex": "codex", "grok": "grok", "deepseek": "deepseek", "kimi": "kimi", "moonshot": "kimi", "minimax": "minimax", "abab": "minimax"} {
-		if m != "" && strings.HasPrefix(m, prefijo) {
-			return x
-		}
+	if x := config.FamiliaDeModelo(m); x != "" {
+		return x
 	}
 	return Desconocido
 }
