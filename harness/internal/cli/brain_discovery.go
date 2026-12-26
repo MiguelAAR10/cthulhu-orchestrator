@@ -211,6 +211,9 @@ func (b brainAbierto) vincular(ctx context.Context, id string, in io.Reader, out
 	case discovery.Desactualizado:
 		return fmt.Errorf("%s está pendiente: su original ya no coincide con la huella", id)
 	case discovery.EnDisputa:
+		if v.Atribucion != "" {
+			return fmt.Errorf("%s no se adopta: su cita no sostiene con claridad lo que afirma (%s). Vuelve a extraerla o reescríbela", id, v.Atribucion)
+		}
 		return fmt.Errorf("%s contradice una decisión vigente y no se adopta. Para cambiar la decisión: %s brain anotar y %s brain adoptar NUEVA --reemplaza VIEJA", id, identidad.Comando(), identidad.Comando())
 	case discovery.Adoptado:
 		return fmt.Errorf("%s ya está adoptada", id)

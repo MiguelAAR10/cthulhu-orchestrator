@@ -154,6 +154,8 @@ func Construir(e Entrada) *Indice {
 			case !e.Intactos[a.Original]:
 				v.Estado = Desactualizado
 				pendientes++
+			case a.Atribucion == Ambiguo || a.Atribucion == Contradicho: // ni la adopción la saca de ahí
+				v.Estado = EnDisputa
 			case e.Adopciones[a.ID] == a.Original:
 				v.Estado = Adoptado
 			}

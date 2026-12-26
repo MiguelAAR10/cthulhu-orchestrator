@@ -84,9 +84,14 @@ func Validar(o Original, lineas []string, intacto bool, salida, modelo string, n
 			descarta(linea, "repetida")
 			continue
 		}
+		atribucion := Atribuir(p.Cita, p.Texto, p.Clase)
+		if atribucion == Contradicho {
+			descarta(linea, fmt.Sprintf("contradicho: la cita «%s» no sostiene «%s»", corto(p.Cita), corto(p.Texto)))
+			continue
+		}
 		vistas[normal(p.Texto)] = true
 		a := Afirmacion{ID: fmt.Sprintf("%s-%d", o.Huella[:8], len(x.Afirmaciones)+1), Original: o.Huella, Texto: p.Texto,
-			Cita: Cita{p.Desde, p.Hasta, strings.TrimSpace(p.Cita)}, Clase: p.Clase, Horizonte: p.Horizonte, Relaciones: []Relacion{}}
+			Cita: Cita{p.Desde, p.Hasta, strings.TrimSpace(p.Cita)}, Clase: p.Clase, Horizonte: p.Horizonte, Relaciones: []Relacion{}, Atribucion: atribucion}
 		procedencia := fmt.Sprintf("escriba %s · %s:L%d-%d", modelo, o.Huella[:12], p.Desde, p.Hasta)
 		for _, r := range p.Relaciones {
 			switch {

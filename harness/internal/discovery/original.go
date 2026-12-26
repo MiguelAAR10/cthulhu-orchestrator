@@ -79,7 +79,17 @@ type Afirmacion struct {
 	Clase      string     `json:"clase"`
 	Horizonte  string     `json:"horizonte"`
 	Relaciones []Relacion `json:"relaciones"`
+	// Atribucion dice si la cita respalda lo que afirma el texto: vacía si no se pudo juzgar.
+	Atribucion string `json:"atribucion,omitempty"`
 }
+
+// Resultados de atribución, al estilo AIS: ¿la fuente sostiene la interpretación?
+const (
+	Respaldado   = "respaldado"
+	Contradicho  = "contradicho"
+	Insuficiente = "insuficiente"
+	Ambiguo      = "ambiguo"
+)
 
 type Descartada struct {
 	Propuesta string `json:"propuesta"`
