@@ -99,7 +99,7 @@ func TestColaUnSoloHueco(t *testing.T) {
 	s, primero := encargoPrueba(t, "")
 	aprobarPrueba(t, s, primero)
 	ids := []string{primero.ID, otroEncargo(t, s, "b", "").ID, otroEncargo(t, s, "c", "").ID, otroEncargo(t, s, "d", "").ID}
-	if err := os.WriteFile(filepath.Join(s.root, ".orq", "config.json"), []byte(`{"recursos":{"ram_por_agente_gb":1,"reserva_ram_gb":0,"cpu_por_agente":1,"reserva_cpus":0,"carga_max":1},"encargo":{"a_la_vez":1}}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(s.root, ".orq", "config.json"), []byte(`{"recursos":{"ram_por_agente_gb":1,"reserva_ram_gb":0,"cpu_por_agente":1,"reserva_cpus":0,"carga_max":1},"encargo":{"a_la_vez":1,"revisor_mismo_proveedor":true}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	type fin struct {

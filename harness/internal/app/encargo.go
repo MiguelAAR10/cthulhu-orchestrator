@@ -34,7 +34,7 @@ type TarjetaEncargo struct {
 	Fin           string   `json:"termina_cuando"`
 	Comando       []string `json:"comando"`
 	Clase         string   `json:"clase"`
-	Revisor       string   `json:"revisor,omitempty"` // claude, salvo que se pida grok
+	Revisor       string   `json:"revisor,omitempty"` // claude, codex o grok. Vacío: encargo.revisor_por_defecto
 	Reglas        []string `json:"reglas,omitempty"`  // lo que no se puede romper, lo recibe también el revisor
 	Ruta          string   `json:"ruta,omitempty"`
 	Prioridad     string   `json:"prioridad,omitempty"` // alta, normal o baja. Vacía es normal
@@ -76,7 +76,10 @@ func (p propuestaEncargo) Tarjeta() string {
 		quien += " · Sin revisor"
 	} else {
 		proveedor, revisor := p.revisor()
-		quien += " · Revisa " + proveedor + " " + revisor.Modelo
+		quien += " · Revisa " + strings.TrimSpace(proveedor+" "+revisor.Modelo)
+		if proveedor == proveedorConstructor {
+			quien += " (mismo proveedor que el constructor, aceptado en encargo.revisor_mismo_proveedor)"
+		}
 	}
 	proyecto := ""
 	if p.Proyecto != nil {
@@ -86,11 +89,43 @@ func (p propuestaEncargo) Tarjeta() string {
 		p.Titulo, p.Instrucciones, p.ParaQue, p.origen(), strings.Join(p.Toca, " · "), noToca, reglas, p.Fin, p.Comando, p.Clase, p.lineaControles()+p.lineaRespaldos()+quien, cmp.Or(p.Prioridad, "normal"), p.Base)
 }
 
+// proveedorConstructor es quien construye: comandoConstructor lanza siempre claude.
+const proveedorConstructor = "claude"
+
+var proveedoresRevisor = []string{"claude", "codex", "grok"}
+
+// revisor es el que pide la tarjeta o, si no pide ninguno, el de la configuración.
 func (p propuestaEncargo) revisor() (string, config.AgenteEncargo) {
-	if p.Revisor == "grok" {
-		return "grok", p.Config.Grok
+	return revisorDe(p.Config, p.Revisor)
+}
+
+func revisorDe(c config.Encargo, pedido string) (string, config.AgenteEncargo) {
+	switch cmp.Or(pedido, c.RevisorPorDefecto, "claude") {
+	case "grok":
+		return "grok", c.Grok
+	case "codex":
+		return "codex", c.Codex
 	}
-	return "claude", p.Config.Revisor
+	return "claude", c.Revisor
+}
+
+// revisionIndependiente rechaza que revise el mismo proveedor que construye, salvo que la
+// configuración lo acepte a sabiendas. El mensaje da el bloque exacto que hay que añadir.
+func (p propuestaEncargo) revisionIndependiente() error {
+	if p.Ruta == rutaArreglo {
+		return nil // sin revisor
+	}
+	proveedor, _ := p.revisor()
+	if proveedor != proveedorConstructor || p.Config.RevisorMismoProveedor {
+		return nil
+	}
+	return fmt.Errorf("el revisor (%s) es del mismo proveedor que el constructor (%s): esa revisión no es independiente y el encargo no se entrega.\n"+
+		"Para que revise otro proveedor, añade a %s uno de estos bloques:\n"+
+		"  {\"encargo\":{\"revisor_por_defecto\":\"codex\"}}\n"+
+		"  {\"encargo\":{\"revisor_por_defecto\":\"grok\"}}\n"+
+		"o pide \"revisor\":\"codex\" o \"revisor\":\"grok\" en la tarjeta (el modelo se elige con {\"encargo\":{\"codex\":{\"modelo\":\"…\"}}}).\n"+
+		"Si solo tienes %s y aceptas a sabiendas que revise el mismo proveedor, añade {\"encargo\":{\"revisor_mismo_proveedor\":true}}: la tarjeta lo dirá",
+		proveedor, proveedorConstructor, config.RutaUsuario(), proveedorConstructor)
 }
 
 // Entrada y veredicto son objetos planos. No aceptar claves repetidas,
@@ -143,8 +178,14 @@ func (p propuestaEncargo) validar() error {
 	if len(p.Comando) == 0 || strings.TrimSpace(p.Comando[0]) == "" || slices.ContainsFunc(p.Comando, func(a string) bool { return strings.ContainsRune(a, 0) }) || !slices.Contains([]string{"test", "build", "browser"}, p.Clase) {
 		return errors.New("se requiere comando (argv) y clase test, build o browser")
 	}
-	if !slices.Contains([]string{"", "claude", "grok"}, p.Revisor) {
-		return errors.New("revisor debe ser claude o grok")
+	if p.Revisor != "" && !slices.Contains(proveedoresRevisor, p.Revisor) {
+		return errors.New("revisor debe ser claude, codex o grok")
+	}
+	if p.Config.RevisorPorDefecto != "" && !slices.Contains(proveedoresRevisor, p.Config.RevisorPorDefecto) {
+		return errors.New("encargo.revisor_por_defecto debe ser claude, codex o grok")
+	}
+	if err := p.revisionIndependiente(); err != nil {
+		return err
 	}
 	if !slices.Contains([]string{"", rutaArreglo, rutaMision}, p.Ruta) {
 		return errors.New("ruta debe ser arreglo o mision")
@@ -170,10 +211,11 @@ func (p propuestaEncargo) validar() error {
 	// Solo opciones que no amplían los permisos ni sustituyen el prompt.
 	argsClaude := regexp.MustCompile(`^(--effort=(low|medium|high|xhigh|max)|--max-budget-usd=[0-9]+(\.[0-9]+)?)$`)
 	argsGrok := regexp.MustCompile(`^(--effort=(low|medium|high)|--max-turns=[1-9][0-9]*)$`)
+	argsCodex := regexp.MustCompile(`^--effort=(low|medium|high|xhigh)$`)
 	for _, a := range []struct {
 		config.AgenteEncargo
 		permitidos *regexp.Regexp
-	}{{c.Orquestador, argsClaude}, {c.Constructor, argsClaude}, {c.Revisor, argsClaude}, {c.Grok, argsGrok}} {
+	}{{c.Orquestador, argsClaude}, {c.Constructor, argsClaude}, {c.Revisor, argsClaude}, {c.Grok, argsGrok}, {c.Codex, argsCodex}} {
 		if a.Modelo != "" && !modeloEncargo.MatchString(a.Modelo) {
 			return fmt.Errorf("modelo inválido %q", a.Modelo)
 		}

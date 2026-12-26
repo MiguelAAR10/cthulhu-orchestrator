@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -155,6 +156,7 @@ type ordenEncargo struct {
 	corrio     bool
 	rol        string
 	salida     []byte
+	dictamen   string                                                             // donde deja Codex su veredicto
 	vigilar    func(agente sysinfo.ProcesoID, fin <-chan struct{}, cortar func()) // solo el orquestador
 	renovar    atomic.Bool                                                        // se cierra por contexto, no por un fallo
 	alArrancar func()                                                             // lo que solo cuenta si el agente llegó a correr
@@ -292,7 +294,18 @@ func comandoConstructor(c config.AgenteEncargo) []string {
 		"--tools", "Read,Edit,Write,Glob,Grep", "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--output-format", "json")
 }
 
-func comandoRevisor(proveedor string, c config.AgenteEncargo) []string {
+// esquemaDictamenEstricto es el mismo dictamen para Codex, cuyo esquema estricto exige que todas
+// las propiedades estén en required: sin observaciones o sin control, el revisor deja la lista o el texto vacíos.
+const esquemaDictamenEstricto = `{"type":"object","properties":{"veredicto":{"type":"string","enum":["aprobar","corregir"]},"hallazgos":{"type":"array","items":{"type":"string"},"description":"solo problemas que obligan a corregir, vacío al aprobar"},"observaciones":{"type":"array","items":{"type":"object","properties":{"obligacion":{"type":"string"},"control":{"type":"string"},"evidencia":{"type":"string"}},"required":["obligacion","control","evidencia"],"additionalProperties":false},"description":"qué comprobaste de cada obligación, por su id"}},"required":["veredicto","hallazgos","observaciones"],"additionalProperties":false}`
+
+// comandoRevisor lanza al revisor en solo lectura. Codex lee el esquema de esquema y deja el
+// dictamen, su último mensaje, en dictamen; los demás lo escriben en la salida.
+func comandoRevisor(proveedor string, c config.AgenteEncargo, esquema, dictamen string) []string {
+	if proveedor == "codex" {
+		orden := []string{"codex", "exec", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "--color", "never",
+			"--web-search", "disabled", "--no-subagents", "--output-schema", esquema, "--output-last-message", dictamen}
+		return append(comandoAgente(c, orden...), "-")
+	}
 	if proveedor == "grok" {
 		return comandoAgente(c, "grok", "--sandbox", "read-only", "--tools", "read_file,grep,list_dir", "--permission-mode", "dontAsk",
 			"--no-subagents", "--no-memory", "--disable-web-search", "--output-format", "json", "--json-schema", esquemaDictamen, "--prompt-file", "/dev/stdin")
@@ -325,6 +338,10 @@ func (s Encargos) ejecutar(e *EstadoEncargo, fin *diario.Evento) error {
 	prompt, plazo := "", 0
 	switch e.Etapa {
 	case "entregar":
+		// Lo aprobado antes de exigir revisión independiente no se entrega sin ella.
+		if err := p.revisionIndependiente(); err != nil {
+			return err
+		}
 		return s.controlesVigentes(*e)
 	case "construir", "reparar":
 		plazo = p.Config.ConstruirS
@@ -355,8 +372,19 @@ func (s Encargos) ejecutar(e *EstadoEncargo, fin *diario.Evento) error {
 		}
 	case "revisar":
 		plazo = p.Config.RevisarS
+		if err := p.revisionIndependiente(); err != nil {
+			return err
+		}
 		proveedor, agente := p.revisor()
-		spec.Role, spec.Provider, spec.Command = "review", proveedor, comandoRevisor(proveedor, agente)
+		base := strings.TrimSuffix(e.Log, ".log")
+		o.dictamen = base + ".dictamen.json"
+		_ = os.Remove(o.dictamen) // uno viejo no cuenta como el de este intento
+		if proveedor == "codex" {
+			if err := os.WriteFile(base+".esquema.json", []byte(esquemaDictamenEstricto), 0600); err != nil {
+				return err
+			}
+		}
+		spec.Role, spec.Provider, spec.Command = "review", proveedor, comandoRevisor(proveedor, agente, base+".esquema.json", o.dictamen)
 		diff, err := gitx.Bytes(ctx, s.root, "diff", "--no-ext-diff", "--no-textconv", p.Base, e.Commit, "--")
 		if err != nil {
 			return err
@@ -424,7 +452,13 @@ func (s Encargos) ejecutar(e *EstadoEncargo, fin *diario.Evento) error {
 		return fmt.Errorf("%s exit %d, consulta %s\n%s", spec.Provider, code, e.Log, respuestaLog(e.Log))
 	}
 	if spec.Role == "review" {
-		if err = dictamen(o.salida, fin); err != nil {
+		salida := o.salida
+		if spec.Provider == "codex" {
+			if salida, err = leerDictamenCodex(o.dictamen); err != nil {
+				return fmt.Errorf("%w, consulta %s", err, e.Log)
+			}
+		}
+		if err = dictamen(salida, fin); err != nil {
 			return fmt.Errorf("%w, consulta %s", err, e.Log)
 		}
 		_ = os.RemoveAll(spec.Worktree)
@@ -448,6 +482,27 @@ func colaLog(path string) string {
 	}
 	raw, _ := io.ReadAll(io.LimitReader(f, 4096))
 	return strings.TrimSpace(string(raw))
+}
+
+// leerDictamenCodex envuelve el último mensaje de Codex, que es el objeto mismo, como lo
+// entregan Claude y Grok.
+func leerDictamenCodex(ruta string) ([]byte, error) {
+	f, err := os.Open(ruta)
+	if err != nil {
+		return nil, errors.New("codex no dejó el dictamen")
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 65537))
+	if err != nil || len(raw) > 65536 {
+		return nil, errors.New("veredicto demasiado largo")
+	}
+	sobre, err := json.Marshal(struct {
+		Objeto json.RawMessage `json:"structured_output"`
+	}{json.RawMessage(bytes.TrimSpace(raw))})
+	if err != nil {
+		return nil, errors.New("veredicto ilegible o contradictorio")
+	}
+	return sobre, nil
 }
 
 // Claude y Grok entregan el objeto pedido por esquema en structured_output.

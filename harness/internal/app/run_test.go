@@ -23,7 +23,7 @@ func runTestStore(t *testing.T, gb float64) runStore {
 	if err := os.Mkdir(filepath.Join(root, ".orq"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".orq", "config.json"), []byte(`{"owner":"Miguel","recursos":{"ram_por_agente_gb":1,"reserva_ram_gb":0,"cpu_por_agente":1,"reserva_cpus":0,"carga_max":1}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".orq", "config.json"), []byte(`{"owner":"Miguel","recursos":{"ram_por_agente_gb":1,"reserva_ram_gb":0,"cpu_por_agente":1,"reserva_cpus":0,"carga_max":1},"encargo":{"revisor_mismo_proveedor":true}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return runStore{

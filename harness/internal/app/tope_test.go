@@ -9,7 +9,7 @@ import (
 
 func ponerTope(t *testing.T, s Encargos, campos string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(s.root, ".orq", "config.json"), []byte(`{"encargo":{`+campos+`}}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(s.root, ".orq", "config.json"), []byte(`{"encargo":{`+strings.TrimSuffix(`"revisor_mismo_proveedor":true,`+campos, ",")+`}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 }
