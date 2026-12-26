@@ -46,7 +46,7 @@ type Recursos struct {
 	// CargaReanudar es la fracción de carga_max por debajo de la cual se vuelve a lanzar tras frenar
 	// (histéresis): con 0,85 y carga_max 1,5 se frena por encima de 1,5 y se reanuda por debajo de 1,275.
 	CargaReanudar float64 `json:"carga_reanudar"`
-	// PSIMemoriaMax es el % de tiempo con tareas esperando memoria (PSI some avg10) a partir del cual
+	// PSIMemoriaMax es el % de tiempo con tareas esperando memoria (PSI some avg10) por encima del cual
 	// no se lanza aunque la carga sea baja; 0 lo apaga. Sin PSI en el kernel se ignora.
 	PSIMemoriaMax float64 `json:"psi_memoria_max"`
 }
