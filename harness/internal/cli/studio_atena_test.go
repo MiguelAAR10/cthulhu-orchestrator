@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -195,5 +196,17 @@ func TestStudioNoEnviaSiNoHayUnaSolaAtenaNiMasDeUnoCada3s(t *testing.T) {
 	reloj = reloj.Add(cadaEnvioAtena)
 	if c := envia(); c != http.StatusOK || strings.Count(enviados(t, dir), "[Studio] hola") != 2 {
 		t.Fatalf("pasados 3 s: %d, enviados %q", c, enviados(t, dir))
+	}
+}
+
+// El Studio escucha solo en 127.0.0.1: el envío a Atena no se alcanza desde otra máquina.
+func TestStudioEscuchaSoloEn127(t *testing.T) {
+	ln, err := escucharStudio(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if ip := ln.Addr().(*net.TCPAddr).IP; !ip.Equal(net.IPv4(127, 0, 0, 1)) {
+		t.Fatalf("el Studio escucha en %s, no solo en 127.0.0.1", ip)
 	}
 }

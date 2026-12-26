@@ -52,7 +52,7 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 			return fallo(err)
 		}
 	}
-	ln, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(*puerto)))
+	ln, err := escucharStudio(*puerto)
 	if err != nil {
 		return fallo(fmt.Errorf("%w. Prueba otro con --puerto N", err))
 	}
@@ -77,6 +77,12 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 		return fallo(err)
 	}
 	return 0
+}
+
+// escucharStudio abre el puerto solo en 127.0.0.1: el Studio, y su envío a Atena, no se ven desde
+// fuera de esta máquina.
+func escucharStudio(puerto int) (net.Listener, error) {
+	return net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(puerto)))
 }
 
 // studioHandler solo lee. Exige el nombre local para que otra web no pueda llegar por DNS.
