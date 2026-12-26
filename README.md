@@ -8,7 +8,7 @@
 
 </div>
 
-Cthulhu is a local software factory: the Owner states intent, Atena writes a ticket, coding agents implement that contract on their own branch, and `orq2` checks approval and records delivery.
+You iterate with coding agents on a branch. When an increment is ready to enter main, Cthulhu pins what "done" means for that increment in a small acceptance contract (the ticket), runs the checks on the exact commit, and merges only that reviewed SHA. The program, not the model, decides when the increment is done. A ticket is the disposable contract of one iteration: if it changes, the previous approval is stale and the Owner approves the new revision. Work on a branch does not need a ticket; `orq2 deliver` does (`--ticket` is required, and the file must sit under `tickets/` and be approved at its current revision).
 It is not a model, not a hosted service, and not a sandbox for every builder CLI. A model's "done" is not treated as proof.
 The Owner keeps the final say. On `e411a3c`, `orq2 version` prints `2.0.0 revision=e411a3c10d4a0bf53a5d837e11e1295fa367e68b modified=false`. Tag `v2.0.0` peels to commit `41545a2bc72949845b8f22cc62d22528774d33ad`; this checkout is 31 commits after that tag.
 
@@ -61,19 +61,18 @@ On a machine with Go 1.25.5 and no `claude`, `codex` or `agy`, `make cthulhu` ex
 
 ```mermaid
 flowchart LR
-  I[Your intent] --> A[Atena<br/>challenges the premise<br/>writes the ticket]
-  A --> O{Owner<br/>«aprobado»}
-  O --> B[Builder agent<br/>own branch, red test first]
-  B --> E[Sealed exam<br/>on the exact commit]
-  E --> R[Review by<br/>another vendor]
-  R --> C[CI green]
-  C --> D[orq2 deliver --merge<br/>exact SHA only]
-  D --> L[Recap + metrics]
-  E -. fails .-> B
-  R -. rejects .-> B
+  I[Iterate with agents<br/>on a branch] --> Rdy{Increment ready<br/>for main?}
+  Rdy -->|no| I
+  Rdy -->|yes| T[Pin done for this increment<br/>ticket under tickets/]
+  T --> O{Owner approves<br/>this revision}
+  O --> B[Build on the branch]
+  B --> E[Checks on the exact commit]
+  E --> D[orq2 deliver --merge<br/>that reviewed SHA]
+  E -. fails .-> I
+  T -. contract changes .-> O
 ```
 
-The size of the ceremony follows the request: a question gets an answer, a fix gets one builder and one review, a slice gets a plan, an exam and a full review. Exam clone paths, the recorded `bash .exam.sh` command, and the local-receipt limits are in [`skills/cthulhu/ceremonies.md`](skills/cthulhu/ceremonies.md) step 10. `orq2 deliver --merge` calls `gh pr merge --match-head-commit` (`harness/internal/app/deliver_github.go`). A live merge was not run on this SHA.
+A ticket is written when the increment is ready to deliver, not as an up-front spec for the whole product. If the ticket text changes, `orq2 ticket check --ready` reports the approval as stale until the Owner approves the new revision (`harness/internal/ticket/ticket.go`). The size of the ceremony follows the request: a question gets an answer, a fix gets one builder and one review, a slice gets a plan, an exam and a full review. Exam clone paths, the recorded `bash .exam.sh` command, and the local-receipt limits are in [`skills/cthulhu/ceremonies.md`](skills/cthulhu/ceremonies.md) step 10. `orq2 deliver` requires `--ticket` (`harness/internal/cli/deliver.go`); `--merge` calls `gh pr merge --match-head-commit` (`harness/internal/app/deliver_github.go`). A live merge was not run on this SHA.
 
 ## Three ways to work
 
@@ -83,7 +82,7 @@ Type `/cthulhu` in a product repo, followed by what you want. The skill routes t
 |---|---|---|
 | **Learning** | "How does this module decide X?" | An explanation tied to the code, with file paths |
 | **Architect** | "Should we vendor or document these skills?" | Options, trade-offs and a proposed ADR, no code changes |
-| **Factory** | "Build this" | A ticket to approve, then the delivery chain above |
+| **Factory** | "Build this" | Delivery of an approved increment, after `orq2 ticket check --ready` |
 
 Live `/cthulhu` sessions were not run on this SHA.
 
