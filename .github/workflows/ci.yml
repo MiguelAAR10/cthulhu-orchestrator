@@ -10,6 +10,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: harness/go.mod
+      - name: Go toolchain (go.mod toolchain line)
+        working-directory: harness
+        run: go version
       - name: Install bubblewrap
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: Allow unprivileged user namespaces (bubblewrap on Ubuntu 24.04)
