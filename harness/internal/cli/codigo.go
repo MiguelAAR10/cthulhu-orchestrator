@@ -161,7 +161,10 @@ func escribirCodigo(out io.Writer, r RespuestaCodigo) {
 		cortos[a.ID] = a.Corto()
 	}
 	for _, a := range r.Funciones {
-		via := cortos[a.Via]
+		via, ok := cortos[a.Via]
+		if !ok { // un intermedio que no se lista (en `pruebas`): su nombre corto sale del id
+			via = a.Via[strings.LastIndex(a.Via, "/")+1:]
+		}
 		if a.Tipo == indice.Referencia {
 			via += ", la guarda como valor"
 		}

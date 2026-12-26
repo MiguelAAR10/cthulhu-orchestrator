@@ -39,6 +39,11 @@ func TestCodigoPruebasJSON(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
 		t.Fatal(err)
 	}
+	var texto bytes.Buffer
+	if code := runCodigo([]string{"pruebas", "validar", "--dir", tiendaEjemplo}, &texto, &errs); code != 0 ||
+		!strings.Contains(texto.String(), "inventario_test.TestReservar") || !strings.Contains(texto.String(), "(→ inventario.Reservar)") {
+		t.Fatalf("código %d:\n%s", code, texto.String())
+	}
 	if r.Pruebas != 2 || len(r.Funciones) != 2 || r.Funciones[0].ID != "tienda.TestConfirmar" || r.Limite == "" {
 		t.Fatalf("respuesta: %+v", r)
 	}
