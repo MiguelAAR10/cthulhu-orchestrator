@@ -76,3 +76,30 @@ func TestLaAfirmacionPierdeSuVerdeCuandoCambiaElCodigo(t *testing.T) {
 		t.Fatalf("al cambiar la prueba debería perder el verde y conservar su historial: %+v", v[filtra.Texto])
 	}
 }
+
+// «contradice» contra una función o un componente se evalúa con su código: si lo que se contradice
+// tiene código, queda en disputa con las dos fuentes; si no tiene, no hay nada contra qué chocar.
+func TestContradecirUnaFuncionConCodigoQuedaEnDisputa(t *testing.T) {
+	m := mapa.Mapa{
+		Componentes: []mapa.Componente{{ID: "catalogo", Nombre: "Catálogo"}},
+		Funciones: []mapa.Funcion{
+			{ID: "filtrar", Nombre: "Filtrar", Componentes: []string{"catalogo"}, Codigo: []string{"c.go:3"}},
+			{ID: "pagar", Nombre: "Pagar", Componentes: []string{"catalogo"}},
+		},
+	}
+	h := strings.Repeat("7", 64)
+	contraFiltrar := Afirmacion{ID: h[:12] + "-a", Original: h, Texto: "El catálogo no se puede filtrar", Horizonte: "ahora", Relaciones: []Relacion{{Tipo: "contradice", A: "filtrar"}}}
+	contraPagar := Afirmacion{ID: h[:12] + "-b", Original: h, Texto: "No se puede pagar", Horizonte: "ahora", Relaciones: []Relacion{{Tipo: "contradice", A: "pagar"}}}
+	e := Entrada{Mapa: m, Adoptado: true, Version: 1, Originales: []Original{{Huella: h}}, Intactos: map[string]bool{h: true},
+		Citas:        map[string]mapa.Cita{"c.go:3": {Estado: mapa.CitaVigente}},
+		Extracciones: []Extraccion{{Original: h, Afirmaciones: []Afirmacion{contraFiltrar, contraPagar}}}}
+	ix := Construir(e)
+	if len(ix.Disputas) != 1 || ix.Disputas[0].Afirmacion != contraFiltrar.ID || ix.Disputas[0].Contra != "filtrar" {
+		t.Fatalf("disputas: %+v", ix.Disputas)
+	}
+	for _, v := range ix.Afirmaciones {
+		if (v.ID == contraFiltrar.ID) != (v.Estado == EnDisputa) {
+			t.Errorf("%s: %s", v.Texto, v.Estado)
+		}
+	}
+}

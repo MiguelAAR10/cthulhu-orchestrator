@@ -122,3 +122,19 @@ func disputaConCodigo(a Afirmacion, fuente, nodo, motivo string, version int, ad
 	return Disputa{a.ID, a.Texto, "original " + fuente + " «" + a.Cita.Texto + "»", nodo, motivo, fmt.Sprintf("mapa v%d, citas releídas en el commit actual", version),
 		!adoptada && (a.Horizonte == "ahora" || a.Horizonte == "proximo")}
 }
+
+// contradiceCodigo: cada «contradice» contra una función o un componente que cita código choca con
+// ese código. Devuelve nodo → evidencia.
+func contradiceCodigo(a Afirmacion, nodos map[string][]citasNodo, citas map[string]mapa.Cita) [][2]string {
+	var out [][2]string
+	for _, r := range a.Relaciones {
+		if r.Tipo != "contradice" {
+			continue
+		}
+		c, _ := enCodigo(Afirmacion{Relaciones: []Relacion{{Tipo: "implementa", A: r.A}}}, nodos, citas)
+		if c.Estado != "" && c.Estado != SinCodigo {
+			out = append(out, [2]string{r.A, "el original lo contradice, pero tiene código: " + strings.Join(c.Evidencia, ", ")})
+		}
+	}
+	return out
+}

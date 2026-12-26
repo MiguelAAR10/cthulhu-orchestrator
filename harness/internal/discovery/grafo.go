@@ -197,6 +197,13 @@ func Construir(e Entrada) *Indice {
 					v.Estado = EnDisputa
 					ix.Disputas = append(ix.Disputas, disputaConCodigo(a, v.Fuente, nodo, motivo, e.Version, e.Adopciones[a.ID] == ClaveAdopcion(a)))
 				}
+				for _, c := range contradiceCodigo(a, porNodo, e.Citas) {
+					if t := ix.Nodos[c[0]].Tipo; t != "funcion" && t != "componente" {
+						continue // contra una regla ya hay disputa arriba
+					}
+					v.Estado = EnDisputa
+					ix.Disputas = append(ix.Disputas, disputaConCodigo(a, v.Fuente, c[0], c[1], e.Version, e.Adopciones[a.ID] == ClaveAdopcion(a)))
+				}
 			} else {
 				v.Codigo = EnCodigo{Evidencia: []string{}}
 			}
