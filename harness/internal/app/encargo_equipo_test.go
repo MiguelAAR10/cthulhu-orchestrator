@@ -155,3 +155,29 @@ func TestPresupuestoDelPerfil(t *testing.T) {
 		t.Fatalf("el tope de la configuración manda: %v", err)
 	}
 }
+
+// Studio: el panel Equipo dice qué cuenta tiene cada papel cuando el proyecto aprobó su equipo.
+func TestDockEnsenaCuentaDelEquipo(t *testing.T) {
+	viva := func(n string) cuentas.Cuenta {
+		return cuentas.Cuenta{Proveedor: n, Instalado: true, EnPath: true, Sesion: cuentas.SesionAbierta}
+	}
+	eq := equipo.Proponer([]cuentas.Cuenta{viva("claude"), viva("codex"), viva("grok")}, config.Defecto().Equipo, equipo.Perfil{Prioridad: []string{"calidad"}})
+	por := map[string]AgenteDock{}
+	for _, a := range AgentesDock(PedidoDock{Config: config.Defecto(), Equipo: &eq}) {
+		por[a.Clave] = a
+	}
+	if a := por["revisor"]; a.Proveedor != "codex" || a.Mascota != "codex" || a.Equipo != "codex · respaldo grok" || a.Config != "equipo del proyecto" {
+		t.Fatalf("revisor: %+v", a)
+	}
+	if a := por["constructor"]; a.Equipo != "claude" {
+		t.Fatalf("constructor: %+v", a)
+	}
+	if a := por["atena"]; a.Equipo != "" {
+		t.Fatalf("atena no se elige por proyecto: %+v", a)
+	}
+	for _, a := range AgentesDock(PedidoDock{Config: config.Defecto()}) {
+		if a.Equipo != "" {
+			t.Fatalf("sin equipo no inventa cuenta: %+v", a)
+		}
+	}
+}

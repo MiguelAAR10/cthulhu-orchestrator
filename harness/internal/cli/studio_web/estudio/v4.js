@@ -95,8 +95,10 @@ function pintarEquipo() {
   lista.replaceChildren(...a.filter((x) => x.clave !== 'atena').map((x) => {
     const h = hojaDe(x), [cls, txt] = estado(x.estado)
     const modelo = known(x.modelo) ? x.modelo : 'modelo desconocido'
-    return el('li', { title: `${x.rol} · ${modelo}${known(x.ahora) ? ' · ' + x.ahora : ''}` }, mascota(h, animDe(h, x.estado), 34),
-      el('span', {}, el('b', { text: x.rol }), el('small.' + (cls || 'nose'), {}, el('i'), txt)))
+    // La cuenta que el equipo aprobado del proyecto da al papel, con su respaldo.
+    const cuenta = x.equipo ? ' · ' + x.equipo : ''
+    return el('li', { title: `${x.rol} · ${modelo}${cuenta}${known(x.ahora) ? ' · ' + x.ahora : ''}` }, mascota(h, animDe(h, x.estado), 34),
+      el('span', {}, el('b', { text: x.equipo ? `${x.rol} · ${x.equipo.split(' · ')[0]}` : x.rol }), el('small.' + (cls || 'nose'), {}, el('i'), txt)))
   }))
 }
 

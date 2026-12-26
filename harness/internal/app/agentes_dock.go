@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"orq/internal/config"
+	"orq/internal/equipo"
 	"orq/internal/terminal/herdr"
 )
 
@@ -36,6 +37,9 @@ type AgenteDock struct {
 	Misiones  int         `json:"misiones_abiertas"` // en las que tiene papel ahora
 	Desde     *time.Time  `json:"desde"`
 	Fuente    string      `json:"fuente"` // diario | herdr | ninguna
+	// Equipo es la cuenta que el equipo aprobado del proyecto da a este papel, con su respaldo;
+	// vacío si el proyecto no tiene equipo o el papel no se elige por proyecto.
+	Equipo string `json:"equipo,omitempty"`
 }
 
 // PedidoDock reúne lo ya leído: la configuración, las misiones y las sesiones de herdr.
@@ -47,6 +51,7 @@ type PedidoDock struct {
 	Sesiones    []herdr.Agente
 	ErrSesiones error
 	Raices      []ProyectoConexion
+	Equipo      *equipo.Propuesta // el aprobado del proyecto elegido; nil si no tiene o se miran todos
 }
 
 type papelDock struct{ clave, rol, origen string }
@@ -110,6 +115,7 @@ func AgentesDock(p PedidoDock) []AgenteDock {
 			a.Proveedor = cmp.Or(kind, proveedorPorModelo(p.Config, modelo), Desconocido)
 			a.Config += " · " + capaDe(p.Config.Origen(x.origen+".modelo"))
 		}
+		delEquipo(&a, p.Equipo)
 		actividadDiario(&a, p)
 		if a.Fuente == "ninguna" {
 			actividadHerdr(&a, p)
@@ -121,6 +127,25 @@ func AgentesDock(p PedidoDock) []AgenteDock {
 		out = append(out, a)
 	}
 	return out
+}
+
+// delEquipo pone en el papel la cuenta que le dio el equipo aprobado del proyecto.
+func delEquipo(a *AgenteDock, eq *equipo.Propuesta) {
+	if eq == nil {
+		return
+	}
+	e, ok := eq.Papeles[a.Clave]
+	if !ok {
+		return
+	}
+	a.Proveedor, a.Config = e.Proveedor, "equipo del proyecto"
+	if e.Modelo != "" {
+		a.Modelo = e.Modelo
+	}
+	a.Equipo = e.Proveedor
+	if e.Respaldo != nil {
+		a.Equipo += " · respaldo " + e.Respaldo.Proveedor
+	}
 }
 
 // capaDe nombra la capa sin enseñar la ruta de su archivo.
