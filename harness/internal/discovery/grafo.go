@@ -48,6 +48,10 @@ type Vista struct {
 	Tipo   string   `json:"tipo_original"`
 	Fuente string   `json:"fuente"` // HUELLA12:Ldesde-hasta
 	Tags   []string `json:"etiquetas"`
+	// Gobierno es lo único que cambia al adoptar: propuesta, adoptada o en_disputa.
+	Gobierno string `json:"gobierno"`
+	// Vigencia: vigente o pendiente_revision (su original cambió). Sustituida y vencida: pendiente.
+	Vigencia string `json:"vigencia"`
 }
 
 // Disputa enseña las dos fuentes. La decisión o la regla siguen como estaban.
@@ -182,6 +186,13 @@ func Construir(e Entrada) *Indice {
 				default: // implementa, sustituye, contradice: la afirmación toca el destino
 					afecta(a.ID, r.A)
 				}
+			}
+			v.Gobierno, v.Vigencia = map[string]string{Adoptado: "adoptada", EnDisputa: "en_disputa"}[v.Estado], "vigente"
+			if v.Gobierno == "" {
+				v.Gobierno = "propuesta"
+			}
+			if v.Estado == Desactualizado {
+				v.Vigencia = "pendiente_revision"
 			}
 			ix.Afirmaciones = append(ix.Afirmaciones, v)
 		}

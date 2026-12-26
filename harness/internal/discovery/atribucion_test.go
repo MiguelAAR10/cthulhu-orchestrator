@@ -11,7 +11,7 @@ func TestLaInterpretacionNoContradiceSuCita(t *testing.T) {
 	o := Original{Huella: strings.Repeat("e", 64), Tipo: "reunion"}
 	lineas := []string{"Reunión de la Tienda de ejemplo.", "La opción de pago automático sigue en evaluación."}
 	linea := func(texto, clase string) string {
-		return `{"texto":"` + texto + `","desde":2,"hasta":2,"cita":"La opción de pago automático sigue en evaluación","clase":"` + clase + `","horizonte":"proximo","relaciones":[]}`
+		return `{"texto":"` + texto + `","desde":2,"hasta":2,"cita":"La opción de pago automático sigue en evaluación","clase":"` + clase + `","tipo":"hecho","horizonte":"proximo","relaciones":[]}`
 	}
 	x, err := Validar(o, lineas, true, strings.Join([]string{
 		linea("Se evalúa el pago automático", "dicho"),
@@ -33,8 +33,8 @@ func TestLaInterpretacionNoContradiceSuCita(t *testing.T) {
 	}
 	// Ambigua: una hipótesis redactada como hecho queda en disputa, nunca adoptable.
 	x, err = Validar(o, []string{"x", "Pago automático para diez clientes de la tienda en enero."}, true,
-		`{"texto":"El pago automático está aprobado para diez clientes","desde":2,"hasta":2,"cita":"Pago automático para diez clientes","clase":"hipotesis","horizonte":"proximo","relaciones":[]}`+"\n"+
-			`{"texto":"Quizá haya pago automático para diez clientes","desde":2,"hasta":2,"cita":"Pago automático para diez clientes","clase":"observado","horizonte":"proximo","relaciones":[]}`, "m", nil)
+		`{"texto":"El pago automático está aprobado para diez clientes","desde":2,"hasta":2,"cita":"Pago automático para diez clientes","clase":"hipotesis","tipo":"hipotesis","horizonte":"proximo","relaciones":[]}`+"\n"+
+			`{"texto":"Quizá haya pago automático para diez clientes","desde":2,"hasta":2,"cita":"Pago automático para diez clientes","clase":"observado","tipo":"hecho","horizonte":"proximo","relaciones":[]}`, "m", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

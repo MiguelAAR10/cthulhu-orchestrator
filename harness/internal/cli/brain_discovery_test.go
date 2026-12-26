@@ -67,9 +67,9 @@ func TestBrainDeUnaReunionAUnaDecision(t *testing.T) {
 	preguntarEscriba = func(modelo, p string, _ map[string]string, tope string) (string, error) {
 		prompt = p
 		return strings.Join([]string{
-			`{"texto":"Recepción quiere dar el aviso por entregado sin confirmación","desde":2,"hasta":2,"cita":"el aviso cuente como entregado aunque nadie lo confirme","clase":"dicho","horizonte":"ahora","relaciones":[{"tipo":"contradice","a":"nota/acuse"},{"tipo":"implementa","a":"avisar-recepcion"}]}`,
-			`{"texto":"No se sabe cuántos avisos se pierden","desde":3,"hasta":3,"cita":"no sabemos cuántos avisos se pierden","clase":"desconocido","horizonte":"senal","relaciones":[{"tipo":"depende_de","a":"avisos"}]}`,
-			`{"texto":"Recepción pidió un aviso por SMS","desde":1,"hasta":2,"cita":"queremos un aviso por SMS","clase":"dicho","horizonte":"ahora","relaciones":[]}`,
+			`{"texto":"Recepción quiere dar el aviso por entregado sin confirmación","desde":2,"hasta":2,"cita":"el aviso cuente como entregado aunque nadie lo confirme","clase":"dicho","tipo":"hecho","horizonte":"ahora","relaciones":[{"tipo":"contradice","a":"nota/acuse"},{"tipo":"implementa","a":"avisar-recepcion"}]}`,
+			`{"texto":"No se sabe cuántos avisos se pierden","desde":3,"hasta":3,"cita":"no sabemos cuántos avisos se pierden","clase":"desconocido","tipo":"pregunta","horizonte":"senal","relaciones":[{"tipo":"depende_de","a":"avisos"}]}`,
+			`{"texto":"Recepción pidió un aviso por SMS","desde":1,"hasta":2,"cita":"queremos un aviso por SMS","clase":"dicho","tipo":"hecho","horizonte":"ahora","relaciones":[]}`,
 		}, "\n"), nil
 	}
 	reunion := filepath.Join(t.TempDir(), "reunion.md")

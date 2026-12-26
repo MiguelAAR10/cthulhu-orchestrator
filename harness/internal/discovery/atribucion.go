@@ -23,14 +23,14 @@ func palabras(ps ...string) *regexp.Regexp {
 
 // Atribuir da Contradicho, Ambiguo o vacío (no se puede juzgar aquí). Nunca da Respaldado: eso solo
 // lo puede decir un juez con criterio o el responsable.
-func Atribuir(cita, texto, clase string) string {
+func Atribuir(cita, texto, clase, tipo string) string {
 	afirmaHecho := consumado.MatchString(texto) && !negado.MatchString(texto)
 	switch {
 	case modal.MatchString(cita) && afirmaHecho:
 		return Contradicho
 	case clase == "observado" && (modal.MatchString(cita) || modal.MatchString(texto)):
 		return Ambiguo
-	case clase == "hipotesis" && afirmaHecho:
+	case (clase == "hipotesis" || tipo == "hipotesis") && afirmaHecho:
 		return Ambiguo
 	}
 	return ""

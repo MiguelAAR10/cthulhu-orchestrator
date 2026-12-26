@@ -12,8 +12,8 @@ func TestReextraerEnOtroOrdenNoPierdeAdopciones(t *testing.T) {
 	o := Original{Huella: strings.Repeat("f", 64), Tipo: "reunion"}
 	lineas := []string{"Reunión de la Tienda de ejemplo.", "Ana: el catálogo tarda en cargar por la mañana.", "Luis: no sabemos cuántos clientes abandonan."}
 	props := []string{
-		`{"texto":"El catálogo tarda en cargar por la mañana","desde":2,"hasta":2,"cita":"el catálogo tarda en cargar","clase":"dicho","horizonte":"ahora","relaciones":[]}`,
-		`{"texto":"No se sabe cuántos clientes abandonan","desde":3,"hasta":3,"cita":"no sabemos cuántos clientes abandonan","clase":"desconocido","horizonte":"senal","relaciones":[]}`,
+		`{"texto":"El catálogo tarda en cargar por la mañana","desde":2,"hasta":2,"cita":"el catálogo tarda en cargar","clase":"dicho","tipo":"hecho","horizonte":"ahora","relaciones":[]}`,
+		`{"texto":"No se sabe cuántos clientes abandonan","desde":3,"hasta":3,"cita":"no sabemos cuántos clientes abandonan","clase":"desconocido","tipo":"pregunta","horizonte":"senal","relaciones":[]}`,
 	}
 	x1, err := Validar(o, lineas, true, strings.Join(props, "\n"), "m", nil)
 	if err != nil {

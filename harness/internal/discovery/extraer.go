@@ -28,6 +28,9 @@ type propuesta struct {
 	Cita       string `json:"cita"`
 	Clase      string `json:"clase"`
 	Horizonte  string `json:"horizonte"`
+	Tipo       string `json:"tipo"`
+	Madurez    string `json:"madurez"`
+	Capa       string `json:"capa"`
 	Relaciones []struct {
 		Tipo string `json:"tipo"`
 		A    string `json:"a"`
@@ -80,6 +83,15 @@ func Validar(o Original, lineas []string, intacto bool, salida, modelo string, n
 		case !slices.Contains(Clases, p.Clase):
 			descarta(linea, fmt.Sprintf("clase %q desconocida", p.Clase))
 			continue
+		case !slices.Contains(TiposAfirmacion, p.Tipo):
+			descarta(linea, fmt.Sprintf("tipo %q desconocido: usa %s", p.Tipo, strings.Join(TiposAfirmacion, ", ")))
+			continue
+		case p.Madurez != "" && !slices.Contains(Madureces, p.Madurez):
+			descarta(linea, fmt.Sprintf("madurez %q desconocida", p.Madurez))
+			continue
+		case p.Capa != "" && !slices.Contains(Capas, p.Capa):
+			descarta(linea, fmt.Sprintf("capa %q desconocida", p.Capa))
+			continue
 		case !slices.Contains(Horizontes, p.Horizonte):
 			descarta(linea, fmt.Sprintf("horizonte %q desconocido", p.Horizonte))
 			continue
@@ -93,14 +105,15 @@ func Validar(o Original, lineas []string, intacto bool, salida, modelo string, n
 			descarta(linea, "repetida")
 			continue
 		}
-		atribucion := Atribuir(p.Cita, p.Texto, p.Clase)
+		atribucion := Atribuir(p.Cita, p.Texto, p.Clase, p.Tipo)
 		if atribucion == Contradicho {
 			descarta(linea, fmt.Sprintf("contradicho: la cita «%s» no sostiene «%s»", corto(p.Cita), corto(p.Texto)))
 			continue
 		}
 		vistas[normal(p.Texto)] = true
 		a := Afirmacion{ID: IDAfirmacion(o.Huella, p.Cita, p.Texto), Original: o.Huella, Texto: p.Texto,
-			Cita: Cita{p.Desde, p.Hasta, strings.TrimSpace(p.Cita)}, Clase: p.Clase, Horizonte: p.Horizonte, Relaciones: []Relacion{}, Atribucion: atribucion}
+			Cita: Cita{p.Desde, p.Hasta, strings.TrimSpace(p.Cita)}, Clase: p.Clase, Horizonte: p.Horizonte, Relaciones: []Relacion{}, Atribucion: atribucion,
+			Naturaleza: p.Tipo, Madurez: p.Madurez, Capa: p.Capa}
 		procedencia := fmt.Sprintf("escriba %s · %s:L%d-%d", modelo, o.Huella[:12], p.Desde, p.Hasta)
 		for _, r := range p.Relaciones {
 			switch {
