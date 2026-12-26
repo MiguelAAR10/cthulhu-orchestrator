@@ -394,7 +394,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
     encuadrar()
   }
   const cerrarBtn = () => el('button.icon-btn.cerrar', { type: 'button', 'aria-label': 'Cerrar detalle', on: { click: () => alternarPanel(false) } }, icon('cerrar'))
-  const fila = (t, v) => el('div', {}, el('dt', { text: t }), el('dd', { class: known(v) ? '' : 'nose', text: say(v) }))
+  const fila = (t, v, otro) => el('div', {}, el('dt', { text: t }), el('dd', { class: known(v) ? '' : 'nose', text: say(v, otro) }))
   const lista = (titulo, ids) => {
     const N = S.M.N, ok = ids.filter((i) => N.has(i))
     if (!ok.length) return null
@@ -443,16 +443,15 @@ export function crearMapa({ alNavegar, alPreguntar }) {
   function impacto(r) {
     const im = r?.datos
     if (!im) return [el('p.nose', { text: 'Desconocido: ' + say(r?.fallo, 'sin respuesta') })]
-    const afs = (im.otros || []).filter((o) => o.tipo === 'afirmacion').length, otros = (im.otros || []).length - afs
-    const partes = [plural((im.capacidades || []).length, 'capacidad', 'capacidades'), plural((im.reglas || []).length, 'regla'), plural(afs, 'afirmación', 'afirmaciones')]
-    if ((im.componentes || []).length) partes.push(plural(im.componentes.length, 'componente'))
-    if (otros) partes.push(plural(otros, 'decisión u otra pieza', 'decisiones u otras piezas'))
-    const out = [el('p.que', { text: im.encontrado ? `Dependen ${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}.` : 'Este punto no está en el grafo del Brain: lo que depende es desconocido.' })]
+    const afs = (im.otros || []).filter((o) => o.tipo === 'afirmacion').length
+    const nombres = [...(im.capacidades || []), ...(im.reglas || []), ...(im.componentes || [])].map((a) => a.nombre || a.id)
+    const dice = !im.encontrado ? 'Este punto no está en el grafo del Brain: lo que toca es desconocido.'
+      : nombres.length ? `Si cambia, toca: ${nombres.join(', ')}.` : 'Si cambia, no toca ninguna otra capacidad, regla ni componente.'
+    const out = [el('p.que', { text: dice + (im.encontrado && afs ? ` También ${plural(afs, 'afirmación', 'afirmaciones')} del Brain.` : '') })]
     const saltos = [...(im.capacidades || []).map((a) => 'c:' + a.id), ...(im.reglas || []).map((a) => 'r:' + a.id), ...(im.componentes || []).map((a) => 'x:' + a.id)].filter((i) => S.M.N.has(i))
     if (saltos.length) out.push(el('ul.saltos', {}, saltos.map((i) => el('li', {}, el('button', { type: 'button', on: { click: () => alNavegar(i) } }, el('i.mark.s-' + (S.M.N.get(i).st?.[0] || 'desc')), S.M.N.get(i).nombre)))))
     const inc = (im.incompleto || []).map(sinArchivos)
-    if (inc.length) out.push(el('p.aviso', { text: 'Grafo incompleto: ' + inc.join(' · ') }))
-    else if (im.encontrado) out.push(el('p.muted', { text: 'Grafo completo para este punto.' }))
+    if (inc.length) out.push(el('details', {}, el('summary', { text: `Lo que falta saber · ${inc.length}` }), el('ul.puntos', {}, inc.map((t) => el('li', { text: t })))))
     return out
   }
 
@@ -463,7 +462,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
     const dl = el('dl.datos')
     if (n.t === 'p') {
       kids.push(el('p.que', { text: n.que }))
-      dl.append(fila('Para quién', n.para), fila('Cuánto vale', null), fila('Mapa', !M.m ? null : M.m.adoptado ? 'Adoptado' : M.m.propuesta ? 'Propuesto, sin adoptar' : 'Sin mapa'))
+      dl.append(fila('Para quién', n.para), fila('Mapa', !M.m ? null : M.m.adoptado ? 'Adoptado' : M.m.propuesta ? 'Propuesto, sin adoptar' : 'Sin mapa'))
       kids.push(dl, brainPanel(M))
       if (M.fallo) kids.push(el('p.aviso', { text: 'No se pudo leer: ' + M.fallo }))
       const falta = [...(M.m?.falta || []), ...afirmaciones(M.B).filter((a) => a.clase === 'desconocido').map((a) => a.texto)]
@@ -472,7 +471,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
     } else if (n.t === 'c') {
       const f = n.raw, av = f.avance
       kids.push(el('p.que', { text: n.que }))
-      dl.append(fila('Estado', n.st[1]), fila('Avance', av?.porcentaje == null ? null : `${av.porcentaje} % · ${av.integradas} de ${plural(av.total, 'misión', 'misiones')}`), fila('Pruebas', f.pruebas?.length ? plural(f.pruebas.length, 'prueba') : 'Ninguna citada'))
+      dl.append(fila('Estado', n.st[1]), fila('Avance', av?.porcentaje == null ? null : `${av.porcentaje} % · ${av.integradas} de ${plural(av.total, 'misión', 'misiones')}`, 'Aún sin medir'), fila('Pruebas', f.pruebas?.length ? plural(f.pruebas.length, 'prueba') : 'Ninguna citada'))
       kids.push(dl)
       if (f.en_duda) kids.push(el('p.aviso', { text: 'En duda: cambió algo de lo que cita.' }))
       kids.push(siCambia(n), dichoDe(n), lista('Reglas que cumple', (f.reglas || []).map((r) => 'r:' + r)), lista('Componentes', (f.componentes || []).map((x) => 'x:' + x)), lista('Misiones', (f.misiones || []).map((m) => 'm:' + m.id)), lista('Depende de', (f.depende_de || []).map((d) => 'c:' + d)))
@@ -484,7 +483,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
     } else if (n.t === 'x') {
       const x = n.raw, av = x.avance
       kids.push(el('p.que', { text: n.que }))
-      dl.append(fila('Origen', n.st[1]), fila('Avance', av?.porcentaje == null ? null : `${av.porcentaje} %`))
+      dl.append(fila('Origen', n.st[1]), fila('Avance', av?.porcentaje == null ? null : `${av.porcentaje} %`, 'Aún sin medir'))
       kids.push(dl, siCambia(n), dichoDe(n), lista('Capacidades que sirve', (x.funciones || []).map((f) => 'c:' + f)), lista('Reglas que guarda', (x.reglas || []).map((r) => 'r:' + r)))
     } else if (n.t === 'm') {
       dl.append(fila('Estado', n.st[1]))

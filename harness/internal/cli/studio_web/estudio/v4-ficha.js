@@ -10,7 +10,8 @@ export const VISTAS = [
 const PASO = { hecha: 'probada', curso: 'marcha', espera: 'espera', fallida: 'parada', pendiente: 'prevista' }
 const fecha = (t) => (t && !String(t).startsWith('0001') ? new Date(t).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : DESCONOCIDO)
 const durar = (s) => { if (s == null) return null; const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
-const fila = (t, v) => el('div', {}, el('dt', { text: t }), el('dd', { class: known(v) ? '' : 'nose', text: say(v) }))
+const fila = (t, v, otro) => el('div', {}, el('dt', { text: t }), el('dd', { class: known(v) ? '' : 'nose', text: say(v, otro) }))
+const SIN_MEDIR = 'Aún sin medir'
 const bloque = (titulo, ...kids) => el('section.bloque', {}, el('h3', { text: titulo }), ...kids)
 const puntos = (xs) => (xs?.length ? el('ul.puntos', {}, xs.map((t) => el('li', { text: t }))) : el('p.nose', { text: 'Ninguno' }))
 
@@ -47,7 +48,7 @@ function ejecucion(f) {
   return [
     pasos(e.pasos, true),
     bloque('Quién hizo qué', el('ul.gente', {}, (e.agentes || []).map((a) => el('li', {}, mascota(hojaRol(a.rol, a.modelo), 'idle', 30), el('span', {}, el('b', { text: a.rol }), el('small', { text: `${say(a.modelo)} · ${say(a.haciendo, a.estado)}` })))))),
-    el('dl.datos', {}, fila('Trabajo', durar(e.trabajo_s)), fila('Espera', durar(e.espera_s)), fila('Construcciones', e.construcciones != null ? String(e.construcciones) : null), fila('Fallos', e.fallos != null ? String(e.fallos) : null)),
+    el('dl.datos', {}, fila('Trabajo', durar(e.trabajo_s), SIN_MEDIR), fila('Espera', durar(e.espera_s), SIN_MEDIR), fila('Construcciones', e.construcciones != null ? String(e.construcciones) : null, SIN_MEDIR), fila('Fallos', e.fallos != null ? String(e.fallos) : null, SIN_MEDIR)),
     e.tiempos_incompletos ? el('p.aviso', { text: 'Hubo cortes: los tiempos están incompletos.' }) : null,
     e.causa ? el('p.aviso', { text: e.causa }) : null,
     e.siguiente ? el('p.que', { text: 'Siguiente: ' + e.siguiente }) : null,
@@ -63,11 +64,12 @@ function entrega(f) {
   ]
 }
 // Qué respalda cada obligación: un control con nombre que pasó, lo que vio el revisor o nada.
-const respaldo = (c) => (c.controles || []).length ? 'control ' + c.controles.map((x) => `«${x}»`).join(', ') : (c.pruebas || []).length ? 'lo vio el revisor, sin control' : 'sin comprobar'
+const respaldo = (c) => (c.controles || []).length ? 'control ' + c.controles.map((x) => `«${x}»`).join(', ') : (c.pruebas || []).length ? 'revisada a mano' : 'sin comprobar'
+const enMain = (f) => /integrad/i.test(f.estado || '')
 function validar(f) {
   const v = f.validar || {}, cs = f.entrega?.criterios || [], sin = cs.filter((c) => !(c.pruebas || []).length)
   return [
-    el('p.que', { text: v.lista ? 'Hay una entrega lista para probar.' : say(v.aviso, 'Todavía no hay nada que probar.') }),
+    el('p.que', { text: v.lista ? 'Hay una entrega lista para probar.' : enMain(f) ? 'Ya está en main: no queda nada por probar.' : say(v.aviso, 'Todavía no hay nada que probar.') }),
     cs.length ? bloque('Qué respalda cada obligación', el('ul.checks.respaldos', {}, cs.map((c) => el('li', {}, el('i.mark.s-' + ((c.pruebas || []).length ? 'probada' : 'prevista')),
       el('span', {}, el('b', { text: c.texto }), el('small', { text: `${c.clase} · ${respaldo(c)}` })))))) : null,
     cs.length ? bloque(`Sin comprobar · ${sin.length}`, sin.length ? puntos(sin.map((c) => c.texto)) : el('p.que', { text: 'Todas tienen algo que las respalda.' })) : null,
@@ -95,10 +97,10 @@ export function ficha(sobre, vista, { alVista, alPreguntar, alCerrar, cerrar }) 
   return [
     el('header', {}, el('span.k', {}, glifo('builder'), 'Ticket' + (f.rotulo ? ' · ' + f.rotulo.toLowerCase() : '')), cerrar),
     el('h2', { text: f.titulo || f.id }),
-    el('p.estado' + (f.te_toca ? '.roja' : ''), {}, el('i.mark.s-' + (f.te_toca ? 'espera' : 'marcha')), say(f.estado)),
+    el('p.estado' + (f.te_toca ? '.roja' : ''), {}, el('i.mark.s-' + (f.te_toca ? 'espera' : enMain(f) ? 'probada' : 'marcha')), enMain(f) ? 'Ya está en main.' : say(f.estado)),
     tabs,
     el('div.vista', { role: 'region', 'aria-label': VISTAS.find((x) => x[0] === vista)[1] }, ...PINTA[vista](f).filter(Boolean)),
-    (f.desconocido || []).length ? el('p.muted', { text: 'Desconocido: ' + f.desconocido.join(' · ') }) : null,
+    (f.desconocido || []).length ? el('details.falta', {}, el('summary', { text: `Lo que falta saber · ${f.desconocido.length}` }), el('ul.puntos.muted', {}, f.desconocido.map((t) => el('li', { text: t })))) : null,
     el('footer', {}, el('button.btn.sm', { type: 'button', on: { click: () => alPreguntar(`Sobre el ticket «${f.titulo}»: `) } }, 'Pregúntale a Atena'), alCerrar ? null : null),
   ].filter(Boolean)
 }
