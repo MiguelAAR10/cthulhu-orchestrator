@@ -109,7 +109,9 @@ func TestProgramModelRefreshAndTickReloadSnapshot(t *testing.T) {
 	title3 := "TickUpdatedProduct"
 	title2 = title3
 	next, tickBatch := pm.Update(tickMsg(time.Now()))
-	pm = next.(programModel)
+	if _, ok := next.(programModel); !ok {
+		t.Fatalf("tickMsg returned %T, want programModel", next)
+	}
 	if tickBatch == nil {
 		t.Fatal("expected tickMsg to schedule snapshot reload and next tick")
 	}

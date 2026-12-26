@@ -46,13 +46,10 @@ func herramientasPermitidas(orden []string) []string {
 }
 
 func agentesDe(c config.Encargo, proveedor string, mision bool) []AgenteHerramientas {
-	revisor := c.Revisor
-	if proveedor == "grok" {
-		revisor = c.Grok
-	}
+	proveedor, revisor := revisorDe(c, proveedor)
 	out := []AgenteHerramientas{
 		{"Constructor", "claude", c.Constructor.Modelo, herramientasPermitidas(comandoConstructor(c.Constructor)), "Edita solo lo que la tarjeta permite. Sin terminal ni Git", true},
-		{"Revisor", proveedor, revisor.Modelo, herramientasPermitidas(comandoRevisor(proveedor, revisor)), "Solo lee", false},
+		{"Revisor", proveedor, revisor.Modelo, herramientasPermitidas(comandoRevisor(proveedor, revisor, "", "")), "Solo lee", false},
 	}
 	if mision {
 		o := AgenteHerramientas{"Orquestador", "claude", c.Orquestador.Modelo, herramientasPermitidas(comandoOrquestador("cthulhu", c.Orquestador)), "Su terminal solo admite las órdenes de misión. No edita ni aprueba", false}
@@ -67,7 +64,7 @@ func (s Encargos) AgentesConfigurados() ([]AgenteHerramientas, error) {
 	if err != nil {
 		return nil, err
 	}
-	return agentesDe(c.Encargo, "claude", true), nil
+	return agentesDe(c.Encargo, "", true), nil
 }
 
 // UsoSkills dice, por misión, qué skills llevaba su tarjeta y si llegaron al constructor.

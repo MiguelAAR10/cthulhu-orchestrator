@@ -23,7 +23,7 @@ func runTestStore(t *testing.T, gb float64) runStore {
 	if err := os.Mkdir(filepath.Join(root, ".orq"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".orq", "config.json"), []byte(`{"owner":"Miguel","recursos":{"ram_por_agente_gb":1,"reserva_ram_gb":0,"cpu_por_agente":1,"reserva_cpus":0,"carga_max":1}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".orq", "config.json"), []byte(`{"owner":"Miguel","recursos":{"ram_por_agente_gb":1,"reserva_ram_gb":0,"cpu_por_agente":1,"reserva_cpus":0,"carga_max":1},"encargo":{"revisor_mismo_proveedor":true}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return runStore{
@@ -400,6 +400,7 @@ func TestRunAnexaLogSinMezclarEvidenciaDeIntentos(t *testing.T) {
 func TestRunSiempreVaEnElSlice(t *testing.T) {
 	s := runTestStore(t, 8)
 	s.sinSlice = false
+	conSystemdUsuario(t) // existe, pero no puede poner el scope
 	bin := t.TempDir()
 	traza, corrio := filepath.Join(bin, "traza"), filepath.Join(bin, "corrio")
 	if err := os.WriteFile(filepath.Join(bin, "systemd-run"), []byte("#!/bin/sh\necho \"$*\" >> "+traza+"\necho sin bus >&2\nexit 1\n"), 0o755); err != nil {
@@ -424,6 +425,58 @@ func TestRunSiempreVaEnElSlice(t *testing.T) {
 	}
 	if _, err := os.Stat(corrio); err == nil {
 		t.Error("el agente corrió")
+	}
+}
+
+// conSystemdUsuario hace como si hubiera gestor de systemd de usuario, para probar qué pasa cuando falla.
+func conSystemdUsuario(t *testing.T) {
+	t.Helper()
+	antes := sinSystemdUsuario
+	sinSystemdUsuario = func() string { return "" }
+	t.Cleanup(func() { sinSystemdUsuario = antes })
+}
+
+// Sin systemd de usuario (sin systemctl en el PATH) el agente corre directo, en su propia sesión,
+// y el lanzamiento dice que fue sin el tope de cgroup.
+func TestRunSinSystemdUsuarioLanzaDirectoYLoAnota(t *testing.T) {
+	s := runTestStore(t, 8)
+	s.sinSlice = false
+	bin := t.TempDir()
+	for _, cmd := range []string{"touch", "git"} {
+		real, err := exec.LookPath(cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(bin, cmd)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	corrio := filepath.Join(t.TempDir(), "corrio")
+	spec := runTestSpec(t, s, "01", "topic", "scout", 1)
+	spec.Command = []string{"touch", corrio}
+	a, err := s.admit(context.Background(), spec, nil)
+	if err != nil {
+		t.Fatalf("no lanzó sin systemd de usuario: %v", err)
+	}
+	if _, err := s.finish(a, a.cmd.Wait(), nil, false); err != nil {
+		t.Fatal(err)
+	}
+	a.close()
+	if _, err := os.Stat(corrio); err != nil {
+		t.Fatal("el agente no corrió")
+	}
+	if a.cmd.SysProcAttr == nil || !a.cmd.SysProcAttr.Setsid {
+		t.Fatal("corrió sin sesión ni grupo de procesos propios")
+	}
+	raw, err := os.ReadFile(s.journal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dice := range []string{`"containment":"none"`, `"containment_note":"sin systemd de usuario`, "systemd-run"} {
+		if !strings.Contains(string(raw), dice) {
+			t.Errorf("el lanzamiento no anota %q:\n%s", dice, raw)
+		}
 	}
 }
 

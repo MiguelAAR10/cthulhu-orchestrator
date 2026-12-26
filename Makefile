@@ -35,11 +35,13 @@ rapido:
 	echo "== go vet"; (cd harness && $(GO) vet $$pkgs); \
 	echo "== go test"; (cd harness && $(GO) test $$pkgs)
 
-# lint looks for ignored values and dead branches in the packages that decide what a worker may do.
+# lint runs staticcheck (harness/staticcheck.conf) on every package but internal/cli: its
+# studio_evidencias.go stays unused until the Studio branch wires it (5 U1000), and Studio is
+# not edited here. Add internal/cli back when that branch lands.
 lint:
 	@$(STATICCHECK) -version 2>/dev/null | grep -q '^staticcheck $(STATICCHECK_VERSION) ' || \
 	{ echo "lint needs staticcheck $(STATICCHECK_VERSION). install: go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)"; exit 1; }
-	cd harness && $(STATICCHECK) ./internal/gate/... ./internal/slice/...
+	cd harness && $(STATICCHECK) $$($(GO) list ./... | grep -v '^orq/internal/cli$$')
 
 # mutation reports, without failing on survivors, which mutants of the four critical decisions the
 # tests miss: who is a worker, the worker git allowlist, the exam fingerprint, the bundle descent.

@@ -10,11 +10,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: harness/go.mod
+      - name: Go toolchain (go.mod toolchain line)
+        working-directory: harness
+        run: go version
       - name: Install bubblewrap
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: Allow unprivileged user namespaces (bubblewrap on Ubuntu 24.04)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Install staticcheck (pinned dev tool, see Makefile)
-        run: go install honnef.co/go/tools/cmd/staticcheck@2025.1.1
+        # Built with the go.mod toolchain: a staticcheck built with an older Go cannot read its standard library.
+        run: GOTOOLCHAIN="$(sed -n 's/^toolchain //p' harness/go.mod)" go install honnef.co/go/tools/cmd/staticcheck@2025.1.1
       - name: make ci
         run: make ci

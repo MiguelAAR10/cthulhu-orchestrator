@@ -28,7 +28,7 @@ func TestHablarRetomaLoAprobado(t *testing.T) {
 	for path, body := range map[string]string{
 		"limits.json": `{"min_free_gb":{"/":1},"state_max_age_hours":24,"scratch":{"paths":["/tmp"],"quota_gb":1,"critical_free_gb":1}}`,
 		"systemd-run": "#!/bin/sh\necho \"$*\" | sed 's/.* encargo /encargo /' >> " + lanzados + "\n",
-		"a.json":      `{"titulo":"A","para_que":"P","instrucciones":"I","toca":["a"],"no_toca":[],"termina_cuando":"F","comando":["true"],"clase":"test"}`,
+		"a.json":      `{"revisor":"grok","titulo":"A","para_que":"P","instrucciones":"I","toca":["a"],"no_toca":[],"termina_cuando":"F","comando":["true"],"clase":"test"}`,
 	} {
 		if err := os.WriteFile(filepath.Join(bin, path), []byte(body), 0o700); err != nil {
 			t.Fatal(err)

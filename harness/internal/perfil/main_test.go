@@ -7,6 +7,6 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	testgit.DisableMaintenance()
+	testgit.Aislar()
 	m.Run()
 }

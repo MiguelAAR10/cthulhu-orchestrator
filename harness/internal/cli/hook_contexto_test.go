@@ -20,7 +20,7 @@ func TestHookAvisaDelContextoSinTocarElSi(t *testing.T) {
 	for path, texto := range map[string]string{
 		os.Getenv("ORQ_LIMITS"):           `{"min_free_gb":{"/":1},"state_max_age_hours":24,"scratch":{"paths":["/tmp"],"quota_gb":1,"critical_free_gb":1}}`,
 		filepath.Join(bin, "systemd-run"): "#!/bin/sh\necho lanzar >> \"$TRAZA\"\n",
-		filepath.Join(bin, "t.json"):      `{"titulo":"T","para_que":"P","instrucciones":"I","toca":["dato"],"no_toca":[],"termina_cuando":"F","comando":["true"],"clase":"test"}`,
+		filepath.Join(bin, "t.json"):      `{"revisor":"grok","titulo":"T","para_que":"P","instrucciones":"I","toca":["dato"],"no_toca":[],"termina_cuando":"F","comando":["true"],"clase":"test"}`,
 		"dato":                            "x\n",
 	} {
 		if err := os.WriteFile(path, []byte(texto), 0o700); err != nil {

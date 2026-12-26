@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,12 @@ import (
 )
 
 func encargoPrueba(t *testing.T, modo string) (Encargos, EstadoEncargo) {
+	t.Helper()
+	return encargoPruebaCon(t, modo, "")
+}
+
+// encargoPruebaCon pide en la tarjeta el revisor dado: vacío es el de la configuración.
+func encargoPruebaCon(t *testing.T, modo, revisor string) (Encargos, EstadoEncargo) {
 	t.Helper()
 	s := Encargos{runTestStore(t, 32), time.Millisecond}
 	t.Chdir(s.root)
@@ -75,6 +82,37 @@ if [ "$(cat dato)" = base ]; then echo uno > dato; else
 fi
 echo "comprobación ok, aprobado"
 `)
+	// Revisores de otro proveedor: cada uno exige sus argumentos de solo lectura y el esquema con «obligacion».
+	write(filepath.Join(bin, "codex"), `#!/bin/sh
+set -eu
+case "$*" in
+"exec --sandbox read-only --ephemeral --skip-git-repo-check --color never --web-search disabled --no-subagents --output-schema "*" --output-last-message "*" -") ;;
+*) echo "codex: argumentos inesperados: $*" >&2; exit 2 ;;
+esac
+while [ $# -gt 0 ]; do case "$1" in --output-schema) esquema=$2; shift ;; --output-last-message) salida=$2; shift ;; esac; shift; done
+grep -q '"obligacion"' "$esquema"
+grep -q '"required":\["veredicto","hallazgos","observaciones"\]' "$esquema"
+prompt=$(cat)
+echo "$prompt" | grep -q "diff --git a/dato b/dato"
+[ ! -e rastro.local ] && [ "$(cat dato)" != base ]
+id=$(echo "$prompt" | sed -n 's/^- \[\([^]]*\)\] .*/\1/p' | head -1)
+echo revisar >> "$TRAZA"
+printf '{"veredicto":"aprobar","hallazgos":[],"observaciones":[{"obligacion":"%s","control":"","evidencia":"dato:1"}]}\n' "$id" > "$salida"
+echo "progreso de codex, no es el dictamen"
+`)
+	write(filepath.Join(bin, "grok"), `#!/bin/sh
+set -eu
+case "$*" in
+"--sandbox read-only --tools read_file,grep,list_dir --permission-mode dontAsk --no-subagents --no-memory --disable-web-search --output-format json --json-schema "*'"obligacion"'*" --prompt-file /dev/stdin") ;;
+*) echo "grok: argumentos inesperados: $*" >&2; exit 2 ;;
+esac
+prompt=$(cat)
+echo "$prompt" | grep -q "diff --git a/dato b/dato"
+[ ! -e rastro.local ] && [ "$(cat dato)" != base ]
+id=$(echo "$prompt" | sed -n 's/^- \[\([^]]*\)\] .*/\1/p' | head -1)
+echo revisar >> "$TRAZA"
+printf '{"is_error":false,"structured_output":{"veredicto":"aprobar","hallazgos":[],"observaciones":[{"obligacion":"%s","evidencia":"dato:1"}]}}\n' "$id"
+`)
 	write(filepath.Join(bin, "prueba"), `#!/bin/sh
 set -eu
 [ "$1" = 'un argumento' ]
@@ -87,7 +125,11 @@ if [ "$MODO" = dos ] || { [ "$MODO" = una ] && [ "$(cat dato)" = uno ]; }; then
     exit 42
 fi
 `)
-	write("entrada.json", `{"titulo":"Ejemplo","para_que":"Probar","instrucciones":"Actualiza dato","toca":["dato"],"no_toca":["otro"],"termina_cuando":"Pasa","comando":["prueba","un argumento"],"clase":"test","respaldos":{"comprobación":["Pasa"]}}`)
+	pide := ""
+	if revisor != "" {
+		pide = `"revisor":"` + revisor + `",`
+	}
+	write("entrada.json", `{`+pide+`"titulo":"Ejemplo","para_que":"Probar","instrucciones":"Actualiza dato","toca":["dato"],"no_toca":["otro"],"termina_cuando":"Pasa","comando":["prueba","un argumento"],"clase":"test","respaldos":{"comprobación":["Pasa"]}}`)
 	e, err := s.Proponer("entrada.json")
 	if err != nil {
 		t.Fatal(err)
@@ -280,4 +322,82 @@ func TestEncargoAprobarDosVeces(t *testing.T) {
 		t.Fatal("segunda aprobación")
 	}
 	trazaEncargo(t, "lanzar")
+}
+
+// Builder ≠ revisor: con el constructor en claude, Codex y Grok revisan en solo lectura y su
+// dictamen trae las observaciones por obligación.
+func TestEncargoRevisorDeOtroProveedor(t *testing.T) {
+	for _, proveedor := range []string{"codex", "grok"} {
+		t.Run(proveedor, func(t *testing.T) {
+			s, e := encargoPruebaCon(t, "feliz", proveedor)
+			if !strings.Contains(e.Propuesta.Tarjeta(), "Revisa "+proveedor) || strings.Contains(e.Propuesta.Tarjeta(), "mismo proveedor") {
+				t.Fatalf("tarjeta:\n%s", e.Propuesta.Tarjeta())
+			}
+			aprobarPrueba(t, s, e)
+			err := s.Ejecutar(e.ID)
+			fin, readErr := s.Ver(e.ID)
+			if err != nil || readErr != nil || fin.Resultado != "entregado" || fin.Veredicto != "aprobar" {
+				t.Fatalf("entrega %v %v %+v", err, readErr, fin)
+			}
+			trazaEncargo(t, "lanzar construir comprobar revisar")
+			estado, err := s.leer(e.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := []string{}
+			for _, c := range estado.Propuesta.criterios() {
+				ids = append(ids, c.id)
+			}
+			if len(estado.Calidad.Observaciones) != 1 || !slices.Contains(ids, estado.Calidad.Observaciones[0].Obligacion) {
+				t.Fatalf("observaciones %+v, obligaciones %v", estado.Calidad.Observaciones, ids)
+			}
+		})
+	}
+}
+
+// Sin aceptarlo en la configuración, el mismo proveedor no revisa: la tarjeta no se propone, el
+// mensaje da el bloque exacto, y lo aprobado antes no se entrega.
+func TestEncargoRechazaRevisorDelMismoProveedor(t *testing.T) {
+	s, e := encargoPrueba(t, "feliz")
+	if !strings.Contains(e.Propuesta.Tarjeta(), "Revisa claude sonnet (mismo proveedor que el constructor, aceptado en encargo.revisor_mismo_proveedor)") {
+		t.Fatalf("la tarjeta no anota la excepción:\n%s", e.Propuesta.Tarjeta())
+	}
+	config := func(encargo string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(s.root, ".orq", "config.json"), []byte(`{"owner":"Miguel","encargo":{`+encargo+`}}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	otra := func(titulo string) (EstadoEncargo, error) {
+		t.Helper()
+		raw, err := os.ReadFile("entrada.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile("otra.json", []byte(strings.Replace(string(raw), `"Ejemplo"`, `"`+titulo+`"`, 1)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return s.Proponer("otra.json")
+	}
+	config("")
+	_, err := otra("Sin revisor independiente")
+	for _, dice := range []string{"mismo proveedor", `{"encargo":{"revisor_por_defecto":"codex"}}`, `{"encargo":{"revisor_por_defecto":"grok"}}`, `{"encargo":{"revisor_mismo_proveedor":true}}`} {
+		if err == nil || !strings.Contains(err.Error(), dice) {
+			t.Fatalf("sin %q: %v", dice, err)
+		}
+	}
+	config(`"revisor_por_defecto":"codex"`)
+	if p, err := otra("Revisa codex"); err != nil || !strings.Contains(p.Propuesta.Tarjeta(), "Revisa codex") {
+		t.Fatalf("%v %+v", err, p.Propuesta.Tarjeta())
+	}
+	// La primera se aprobó con la excepción. Sin ella, no llega a entregarse.
+	p := e.Propuesta
+	p.Config.RevisorMismoProveedor = false
+	if err := p.revisionIndependiente(); err == nil {
+		t.Fatal("entregaría con revisión del mismo proveedor")
+	}
+	p.Ruta = rutaArreglo
+	if err := p.revisionIndependiente(); err != nil {
+		t.Fatalf("un arreglo no tiene revisor: %v", err)
+	}
 }
