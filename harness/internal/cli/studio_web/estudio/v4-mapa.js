@@ -532,7 +532,12 @@ export function crearMapa({ alNavegar, alPreguntar }) {
     capas.replaceChildren(el('p.k', { text: 'Capas' }), ...CAPAS.map((c) => el('button', {
       type: 'button', 'aria-pressed': String(S.capas.has(c.k)), 'aria-current': c.k === aqui ? 'true' : null, title: c.d,
       on: { click: () => { S.capas.has(c.k) ? S.capas.delete(c.k) : S.capas.add(c.k); pintarCapas(); pintar(false) } },
-    }, glifo(c.k), el('span', {}, el('b', { text: c.n }), el('small', { text: dice[c.k] || c.d })), el('em', { class: c.k === 'evidencias' && ds.some((d) => d.te_espera) ? 'roja' : '', text: String(num[c.k]) }))))
+    }, glifo(c.k), el('span', {}, el('b', { text: c.n }), el('small', { text: dice[c.k] || c.d })), cifraCapa(c.k, num[c.k], ds))))
+  }
+  // En rojo solo lo que te espera: en Evidencias, las disputas que piden tu decisión, no el total.
+  function cifraCapa(k, n, ds) {
+    const esperan = k === 'evidencias' ? ds.filter((d) => d.te_espera).length : 0
+    return esperan ? el('em.roja', { title: plural(esperan, 'disputa te espera', 'disputas te esperan'), text: String(esperan) }) : el('em', { text: String(n) })
   }
   function pintarMiga() {
     const N = S.M.N

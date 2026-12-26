@@ -267,3 +267,7 @@ main{flex:none;min-height:0}.nota{bottom:auto;top:40px}
 .plegado{width:100%}.plegado>summary{font:18px/1.2 var(--hd);color:var(--meta);padding:4px 0}.plegado>summary:hover{color:var(--ink)}.plegado[open]>summary{margin-bottom:8px}
 .tarjeta .pie{gap:8px;flex-wrap:wrap}.tarjeta .caras{margin-left:auto}
 .tab-cuerpo{overflow-x:auto;scrollbar-width:auto}
+/* Rojo solo para lo que te espera (aviso de arriba, borde del nodo, su cifra en la capa). «Esperando»,
+   un cuadro hueco de tinta; el resto de avisos, tinta en negrita. */
+.ask i,i.ask{background:none;box-shadow:inset 0 0 0 2px var(--ink)}
+.cifra.roja b,.datos dd.roja,.panel .estado.roja,.tarjeta .k em{color:var(--ink);font-weight:700}
