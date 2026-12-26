@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"orq/internal/discovery"
 	"orq/internal/mapa"
 	"orq/internal/orqdir"
 )
@@ -101,7 +102,8 @@ func TestBrainDeUnaReunionAUnaDecision(t *testing.T) {
 		t.Fatal(huellas)
 	}
 	h := strings.TrimSuffix(filepath.Base(huellas[0]), ".txt")
-	disputada, senal := h[:8]+"-1", h[:8]+"-2"
+	disputada := discovery.IDAfirmacion(h, "el aviso cuente como entregado aunque nadie lo confirme", "Recepción quiere dar el aviso por entregado sin confirmación")
+	senal := discovery.IDAfirmacion(h, "no sabemos cuántos avisos se pierden", "No se sabe cuántos avisos se pierden")
 	if out := debe(1, "sí\n", "vincular", disputada); !strings.Contains(out, "contradice una decisión vigente") {
 		t.Fatal(out)
 	}

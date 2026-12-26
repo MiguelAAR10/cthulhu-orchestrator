@@ -2,6 +2,8 @@ package discovery
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -30,6 +32,13 @@ type propuesta struct {
 		Tipo string `json:"tipo"`
 		A    string `json:"a"`
 	} `json:"relaciones"`
+}
+
+// IDAfirmacion es estable: sale del original, de la cita y de lo que se afirma, no del orden de
+// extracción. Si el texto cambia de sentido, cambia la identidad y la adopción anterior no vale.
+func IDAfirmacion(huella, cita, texto string) string {
+	h := sha256.Sum256([]byte(normal(cita) + "\n" + normal(texto)))
+	return huella[:8] + "-" + hex.EncodeToString(h[:4])
 }
 
 func normal(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
@@ -90,7 +99,7 @@ func Validar(o Original, lineas []string, intacto bool, salida, modelo string, n
 			continue
 		}
 		vistas[normal(p.Texto)] = true
-		a := Afirmacion{ID: fmt.Sprintf("%s-%d", o.Huella[:8], len(x.Afirmaciones)+1), Original: o.Huella, Texto: p.Texto,
+		a := Afirmacion{ID: IDAfirmacion(o.Huella, p.Cita, p.Texto), Original: o.Huella, Texto: p.Texto,
 			Cita: Cita{p.Desde, p.Hasta, strings.TrimSpace(p.Cita)}, Clase: p.Clase, Horizonte: p.Horizonte, Relaciones: []Relacion{}, Atribucion: atribucion}
 		procedencia := fmt.Sprintf("escriba %s · %s:L%d-%d", modelo, o.Huella[:12], p.Desde, p.Hasta)
 		for _, r := range p.Relaciones {
