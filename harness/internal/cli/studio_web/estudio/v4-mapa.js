@@ -1,7 +1,7 @@
 // Negocio → Mapa: un grafo que se recorre con clic y zoom. Una cosa a la vez: el elegido va al
 // centro, lo que sostiene va a la izquierda y lo que contiene a la derecha. Las seis capas del
 // Brain filtran lo que se ve. Nunca enseña rutas ni nombres de archivos: lo más bajo es un componente.
-import { el, svg, glifo, icon, known, say, plural, still, DESCONOCIDO, $$ } from './v4-util.js'
+import { el, svg, glifo, icon, known, say, plural, still, api, DESCONOCIDO, $$ } from './v4-util.js'
 import { mascota, hojaRol } from './v4-mascotas.js'
 
 export const CAPAS = [
@@ -12,8 +12,17 @@ export const CAPAS = [
   { k: 'ingenieria', n: 'Ingeniería', d: 'Componentes' },
   { k: 'resultados', n: 'Resultados', d: 'Avance y misiones' },
 ]
-const CAPA = { p: 'negocio', c: 'procesos', r: 'procesos', x: 'ingenieria', m: 'resultados', b: 'bandeja', e: 'evidencias', v: 'bandeja', mas: 'procesos' }
-const TIPO = { p: 'Producto', c: 'Capacidad', r: 'Regla', x: 'Componente', m: 'Misión', b: 'Sin ordenar', e: 'Evidencia', v: 'Falta el mapa', mas: 'Más' }
+const CAPA = { p: 'negocio', c: 'procesos', r: 'procesos', x: 'ingenieria', m: 'resultados', b: 'bandeja', e: 'evidencias', v: 'bandeja', o: 'bandeja', d: 'evidencias', mas: 'procesos' }
+const TIPO = { p: 'Producto', c: 'Capacidad', r: 'Regla', x: 'Componente', m: 'Misión', b: 'Sin ordenar', e: 'Evidencia', v: 'Falta el mapa', o: 'Original', d: 'En disputa', mas: 'Más' }
+// Del Brain: el tipo de un original, la clase y el horizonte de una afirmación, en palabras.
+const ORIGEN = { reunion: 'Reunión', daily: 'Daily', documento: 'Documento', entrevista: 'Entrevista', nota: 'Nota', correo: 'Correo', chat: 'Chat' }
+const CLASE = [['observado', 'observadas'], ['dicho', 'dichas'], ['inferido', 'inferidas'], ['hipotesis', 'hipótesis'], ['desconocido', 'por saber']]
+const HORIZONTE = [['ahora', 'ahora'], ['proximo', 'próximo'], ['futuro', 'futuro'], ['senal', 'señal']]
+const MAX_BRAIN = 6
+const diaCorto = (t) => (t && !String(t).startsWith('0001') ? new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : DESCONOCIDO)
+// Nunca un archivo: lo que parezca una ruta o un nombre de archivo se cuenta, no se enseña.
+const sinArchivos = (t = '') => (t.includes('→') ? t.split(':')[0] : t).replace(/\S*\/\S+|\S+\.(md|go|js|py|json|txt|ts|css|html)\b/g, 'un archivo')
+const brainId = (id) => (/^[crx]:/.test(id) ? id.slice(2) : '')
 const ESTADO = {
   'espera tu decisión': ['espera', 'Te espera'], 'en marcha': ['marcha', 'En marcha'], 'con código y prueba': ['probada', 'Con código y prueba'],
   'con código, sin prueba citada': ['sintest', 'Con código, sin prueba'], prevista: ['prevista', 'Prevista'], parada: ['parada', 'Parada'],
@@ -22,12 +31,13 @@ const estado = (s) => ESTADO[s] || ['desc', known(s) ? s : 'Estado desconocido']
 const MAX_ANILLO = 15
 
 // ---------- el modelo: de /api/mapa a nodos con nombre corto ----------
-function modelo(sobre) {
-  const m = sobre?.datos, N = new Map()
+function modelo(sobre, brain) {
+  const m = sobre?.datos, N = new Map(), B = brain?.datos || null
   const fallo = sobre?.fallo || (!m ? 'Sin respuesta' : '')
   const prod = m?.producto || {}
   N.set('p', { id: 'p', t: 'p', nombre: say(prod.nombre, 'Producto desconocido'), que: say(prod.que), para: say(prod.para_quien), raw: prod })
-  if (!m) return { N, m: null, fallo, ejemplo: !!sobre?.ejemplo }
+  const bfallo = B ? '' : say(brain?.fallo, 'sin respuesta')
+  if (!m) return { N, m: null, fallo, ejemplo: !!sobre?.ejemplo, B, bfallo }
   for (const f of m.funciones || []) N.set('c:' + f.id, { id: 'c:' + f.id, t: 'c', nombre: f.nombre || f.id, que: say(f.proposito), st: estado(f.estado), raw: f })
   for (const r of m.reglas || []) N.set('r:' + r.id, { id: 'r:' + r.id, t: 'r', nombre: r.texto || r.id, st: r.en_duda ? ['parada', 'En duda'] : r.pruebas?.length ? ['probada', 'Con prueba'] : ['sintest', 'Sin prueba citada'], raw: r })
   for (const x of m.componentes || []) N.set('x:' + x.id, { id: 'x:' + x.id, t: 'x', nombre: x.nombre || DESCONOCIDO, que: say(x.proposito), st: x.deducido ? ['prevista', 'Deducido de las carpetas'] : ['probada', 'Descrito en el mapa'], raw: x })
@@ -37,8 +47,20 @@ function modelo(sobre) {
   for (const mi of m.misiones_sin_funcion || []) N.set('b:' + mi.id, { id: 'b:' + mi.id, t: 'b', nombre: mi.titulo || mi.id, st: ['prevista', 'Sin capacidad'], raw: mi })
   if (m.propuesta && !m.adoptado) N.set('b:propuesta', { id: 'b:propuesta', t: 'b', nombre: 'Mapa propuesto, sin adoptar', st: ['prevista', 'Espera tu sí'], raw: { propuesta: m.propuestos?.[0] } })
   if (!(m.funciones || []).length && !(m.componentes || []).length) N.set('v:mapa', { id: 'v:mapa', t: 'v', nombre: 'Aún no hay mapa', que: 'Atena puede proponerlo cuando se lo pidas.', st: ['prevista', 'Sin mapa'], raw: {} })
-  return { N, m, fallo, ejemplo: !!sobre?.ejemplo }
+  if (B) {
+    for (const o of [...(B.originales || [])].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, MAX_BRAIN)) {
+      const st = !o.intacto ? ['parada', 'El original cambió'] : o.extraido ? ['probada', plural(o.afirmaciones, 'afirmación', 'afirmaciones')] : ['prevista', 'Sin leer todavía']
+      N.set('o:' + o.huella, { id: 'o:' + o.huella, t: 'o', nombre: `${ORIGEN[o.tipo] || say(o.tipo, 'Original')} · ${diaCorto(o.fecha)}`, st, raw: o })
+    }
+    for (const d of (B.en_disputa || []).slice(0, MAX_BRAIN)) {
+      N.set('d:' + d.afirmacion, { id: 'd:' + d.afirmacion, t: 'd', nombre: d.texto || d.afirmacion, st: d.te_espera ? ['espera', 'Te espera'] : ['desc', 'En disputa, sin prisa'], raw: d })
+    }
+  }
+  return { N, m, fallo, ejemplo: !!sobre?.ejemplo, B, bfallo }
 }
+
+// Todas las afirmaciones del Brain, de todos los horizontes.
+const afirmaciones = (B) => Object.values(B?.por_horizonte || {}).flat()
 
 // Lo que rodea a un nodo, por lados. Es la única fuente de las conexiones.
 function vecinos(M, id) {
@@ -55,7 +77,7 @@ function vecinos(M, id) {
     }
     for (const a of out.anillo) link('p', a, 'rad')
     for (const c of caps) for (const d of c.raw.depende_de || []) if (out.anillo.includes('c:' + d) && out.anillo.includes(c.id)) link('c:' + d, c.id, 'rad', true)
-    out.arriba = [...N.values()].filter((x) => x.t === 'b' || x.t === 'v').map((x) => x.id)
+    out.arriba = [...N.values()].filter((x) => 'bvod'.includes(x.t)).map((x) => x.id)
     for (const b of out.arriba) link('p', b, 'v', true)
     return out
   }
@@ -272,7 +294,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
         P.set(id, { x: Math.cos(a) * (330 + ring * 260), y: Math.sin(a) * (190 + ring * 140) })
       })
       const rx = 330 + (anillos - 1) * 260, ry = 190 + (anillos - 1) * 140
-      apilar(v.arriba, -rx - 40, 14, -ry - 70)
+      apilar(v.arriba, -rx - 300, 14) // a la izquierda del anillo: la bandeja y el Brain no tapan capacidades
     } else {
       apilar(v.L, -340, 26); apilar(v.R1, 330, 22); apilar(v.R2, 640, 22)
       apilar(v.B, 0, 14, alto(S.foco) / 2 + 50)
@@ -352,6 +374,60 @@ export function crearMapa({ alNavegar, alPreguntar }) {
     return el('details', {}, el('summary', { text: `${titulo} · ${ok.length}` }),
       el('ul.saltos', {}, ok.map((i) => el('li', {}, el('button', { type: 'button', on: { click: () => alNavegar(i) } }, el('i.mark.s-' + (N.get(i).st?.[0] || 'desc')), N.get(i).nombre)))))
   }
+  // ---- el Brain en el panel: cifras por clase y horizonte, disputas y lo que depende ----
+  const cuentaPor = (lista, clave, nombres) => nombres.map(([k, n]) => [n, lista.filter((a) => a[clave] === k).length]).filter(([, c]) => c).map(([n, c]) => `${c} ${n}`).join(' · ')
+  function brainPanel(M) {
+    const B = M.B
+    if (!B) return el('details', { open: true }, el('summary', { text: 'Brain · desconocido' }), el('p.nose', { text: 'No se pudo leer el Brain: ' + M.bfallo }))
+    const as = afirmaciones(B), ds = B.en_disputa || [], esperan = ds.filter((d) => d.te_espera).length
+    const tipos = Object.entries(B.por_tipo || {}).map(([k, c]) => `${c} ${(ORIGEN[k] || k).toLowerCase()}`).join(' · ')
+    const sin = !(B.originales || []).length
+    const dl = el('dl.datos', {},
+      fila('Originales', sin ? null : `${(B.originales || []).length}${tipos ? ' · ' + tipos : ''}`),
+      fila('Por clase', as.length ? cuentaPor(as, 'clase', CLASE) : null),
+      fila('Por horizonte', as.length ? cuentaPor(as, 'horizonte', HORIZONTE) : null),
+      el('div', {}, el('dt', { text: 'En disputa' }), el('dd', { class: esperan ? 'roja' : '', text: ds.length ? `${ds.length}${esperan ? ` · ${esperan} te ${esperan === 1 ? 'espera' : 'esperan'}` : ' · ninguna te espera'}` : 'Ninguna' })))
+    const avisos = (B.incompleto || []).map(sinArchivos)
+    return el('details', { open: true }, el('summary', { text: `Brain · ${plural(as.length, 'afirmación', 'afirmaciones')}` }), dl,
+      avisos.length ? el('ul.puntos.muted', {}, avisos.map((t) => el('li', { text: t }))) : null)
+  }
+  // Lo que el Brain dice de este nodo: afirmaciones que lo nombran.
+  function dichoDe(n) {
+    const id = brainId(n.id), as = id ? afirmaciones(S.M.B).filter((a) => (a.relaciones || []).some((r) => r.a === id)) : []
+    if (!as.length) return null
+    return el('details', {}, el('summary', { text: `Lo que dice el Brain · ${as.length}` }), el('ul.puntos', {}, as.map((a) => el('li', { class: a.estado === 'en disputa' ? 'disputa' : '', text: `${a.texto} · ${say(a.clase)}, ${say(a.horizonte)}` }))))
+  }
+  // «Si cambia»: qué depende de este nodo según el grafo del Brain. Se pide al abrirlo.
+  function siCambia(n) {
+    const id = brainId(n.id)
+    if (!id) return null
+    const cuerpo = el('div.si-cambia', {}, el('p.nose', { text: 'Leyendo…' }))
+    const d = el('details', {}, el('summary', { text: 'Si cambia' }), cuerpo)
+    let pedido = false
+    d.addEventListener('toggle', async () => {
+      if (!d.open || pedido) return
+      pedido = true
+      const r = await api('impacto/' + encodeURIComponent(id)).catch((e) => ({ datos: null, fallo: e.message }))
+      cuerpo.replaceChildren(...impacto(r))
+    })
+    return d
+  }
+  function impacto(r) {
+    const im = r?.datos
+    if (!im) return [el('p.nose', { text: 'Desconocido: ' + say(r?.fallo, 'sin respuesta') })]
+    const afs = (im.otros || []).filter((o) => o.tipo === 'afirmacion').length, otros = (im.otros || []).length - afs
+    const partes = [plural((im.capacidades || []).length, 'capacidad', 'capacidades'), plural((im.reglas || []).length, 'regla'), plural(afs, 'afirmación', 'afirmaciones')]
+    if ((im.componentes || []).length) partes.push(plural(im.componentes.length, 'componente'))
+    if (otros) partes.push(plural(otros, 'decisión u otra pieza', 'decisiones u otras piezas'))
+    const out = [el('p.que', { text: im.encontrado ? `Dependen ${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}.` : 'Este punto no está en el grafo del Brain: lo que depende es desconocido.' })]
+    const saltos = [...(im.capacidades || []).map((a) => 'c:' + a.id), ...(im.reglas || []).map((a) => 'r:' + a.id), ...(im.componentes || []).map((a) => 'x:' + a.id)].filter((i) => S.M.N.has(i))
+    if (saltos.length) out.push(el('ul.saltos', {}, saltos.map((i) => el('li', {}, el('button', { type: 'button', on: { click: () => alNavegar(i) } }, el('i.mark.s-' + (S.M.N.get(i).st?.[0] || 'desc')), S.M.N.get(i).nombre)))))
+    const inc = (im.incompleto || []).map(sinArchivos)
+    if (inc.length) out.push(el('p.aviso', { text: 'Grafo incompleto: ' + inc.join(' · ') }))
+    else if (im.encontrado) out.push(el('p.muted', { text: 'Grafo completo para este punto.' }))
+    return out
+  }
+
   function llenarPanel() {
     const n = S.M.N.get(S.foco), M = S.M
     if (!n) return
@@ -360,9 +436,9 @@ export function crearMapa({ alNavegar, alPreguntar }) {
     if (n.t === 'p') {
       kids.push(el('p.que', { text: n.que }))
       dl.append(fila('Para quién', n.para), fila('Cuánto vale', null), fila('Mapa', !M.m ? null : M.m.adoptado ? 'Adoptado' : M.m.propuesta ? 'Propuesto, sin adoptar' : 'Sin mapa'))
-      kids.push(dl)
+      kids.push(dl, brainPanel(M))
       if (M.fallo) kids.push(el('p.aviso', { text: 'No se pudo leer: ' + M.fallo }))
-      const falta = M.m?.falta || []
+      const falta = [...(M.m?.falta || []), ...afirmaciones(M.B).filter((a) => a.clase === 'desconocido').map((a) => a.texto)]
       if (falta.length) kids.push(el('details', {}, el('summary', { text: `Lo que falta saber · ${falta.length}` }), el('ul.puntos', {}, falta.map((t) => el('li', { text: t })))))
       kids.push(lista('Capacidades', [...M.N.keys()].filter((i) => i.startsWith('c:'))), lista('Componentes', [...M.N.keys()].filter((i) => i.startsWith('x:'))))
     } else if (n.t === 'c') {
@@ -371,20 +447,30 @@ export function crearMapa({ alNavegar, alPreguntar }) {
       dl.append(fila('Estado', n.st[1]), fila('Avance', av?.porcentaje == null ? null : `${av.porcentaje} % · ${av.integradas} de ${plural(av.total, 'misión', 'misiones')}`), fila('Pruebas', f.pruebas?.length ? plural(f.pruebas.length, 'prueba') : 'Ninguna citada'))
       kids.push(dl)
       if (f.en_duda) kids.push(el('p.aviso', { text: 'En duda: cambió algo de lo que cita.' }))
-      kids.push(lista('Reglas que cumple', (f.reglas || []).map((r) => 'r:' + r)), lista('Componentes', (f.componentes || []).map((x) => 'x:' + x)), lista('Misiones', (f.misiones || []).map((m) => 'm:' + m.id)), lista('Depende de', (f.depende_de || []).map((d) => 'c:' + d)))
+      kids.push(siCambia(n), dichoDe(n), lista('Reglas que cumple', (f.reglas || []).map((r) => 'r:' + r)), lista('Componentes', (f.componentes || []).map((x) => 'x:' + x)), lista('Misiones', (f.misiones || []).map((m) => 'm:' + m.id)), lista('Depende de', (f.depende_de || []).map((d) => 'c:' + d)))
       if ((f.agentes || []).length) kids.push(el('details', {}, el('summary', { text: `Quién trabajó · ${f.agentes.length}` }), el('ul.puntos', {}, f.agentes.map((a) => el('li', { text: a })))))
     } else if (n.t === 'r') {
       const r = n.raw
       dl.append(fila('Estado', n.st[1]), fila('Pruebas', r.pruebas?.length ? plural(r.pruebas.length, 'prueba') : 'Ninguna citada'), fila('Dónde vive', M.N.get('x:' + r.componente)?.nombre))
-      kids.push(dl, lista('Capacidades que la usan', [...M.N.values()].filter((x) => x.t === 'c' && (x.raw.reglas || []).includes(r.id)).map((x) => x.id)))
+      kids.push(dl, siCambia(n), dichoDe(n), lista('Capacidades que la usan', [...M.N.values()].filter((x) => x.t === 'c' && (x.raw.reglas || []).includes(r.id)).map((x) => x.id)))
     } else if (n.t === 'x') {
       const x = n.raw, av = x.avance
       kids.push(el('p.que', { text: n.que }))
       dl.append(fila('Origen', n.st[1]), fila('Avance', av?.porcentaje == null ? null : `${av.porcentaje} %`))
-      kids.push(dl, lista('Capacidades que sirve', (x.funciones || []).map((f) => 'c:' + f)), lista('Reglas que guarda', (x.reglas || []).map((r) => 'r:' + r)))
+      kids.push(dl, siCambia(n), dichoDe(n), lista('Capacidades que sirve', (x.funciones || []).map((f) => 'c:' + f)), lista('Reglas que guarda', (x.reglas || []).map((r) => 'r:' + r)))
     } else if (n.t === 'm') {
       dl.append(fila('Estado', n.st[1]))
       kids.push(dl, el('p.que', { text: 'La evaluación completa del ticket llega con Builder.' }))
+    } else if (n.t === 'o') {
+      const o = n.raw
+      dl.append(fila('Tipo', ORIGEN[o.tipo] || o.tipo), fila('Llegó', diaCorto(o.fecha)), fila('Tamaño', o.lineas ? plural(o.lineas, 'línea') : null),
+        fila('Afirmaciones', o.extraido ? String(o.afirmaciones) : 'Sin leer todavía'), fila('Etiquetas', (o.etiquetas || []).join(', ') || 'Ninguna'), fila('Original', o.intacto ? 'Intacto, de solo lectura' : 'Cambió: sus afirmaciones quedan pendientes'))
+      kids.push(dl)
+    } else if (n.t === 'd') {
+      const d = n.raw, a = afirmaciones(M.B).find((x) => x.id === d.afirmacion)
+      kids.push(el('p.estado' + (d.te_espera ? '.roja' : ''), {}, el('i.mark.s-' + n.st[0]), n.st[1]))
+      dl.append(fila('Contradice', d.contra_texto), fila('Clase', a?.clase), fila('Horizonte', a?.horizonte))
+      kids.push(dl, el('p.que', { text: d.te_espera ? 'Pide decidir ya. La decisión vigente no cambia sola.' : 'No pide decidir ahora. La decisión vigente sigue como estaba.' }))
     } else if (n.t === 'b' && n.id === 'b:propuesta') {
       kids.push(el('p.que', { text: (n.raw.propuesta?.resumen || []).join(' · ') || 'Hay una propuesta de mapa.' }), el('p.que', { text: 'Atena la adopta cuando le des tu sí.' }))
     } else {
@@ -406,13 +492,18 @@ export function crearMapa({ alNavegar, alPreguntar }) {
   function pintarCapas() {
     const M = S.M, N = [...M.N.values()], cuenta = (t) => N.filter((x) => t.includes(x.t)).length
     const pr = (M.m?.reglas || []).reduce((s, r) => s + (r.pruebas?.length || 0), 0) + (M.m?.funciones || []).reduce((s, f) => s + (f.pruebas?.length || 0), 0)
-    const num = { bandeja: cuenta('bv'), evidencias: pr, negocio: 1, procesos: cuenta('cr'), ingenieria: cuenta('x'), resultados: cuenta('m') }
+    const B = M.B, as = afirmaciones(B), ds = B?.en_disputa || [], ors = B?.originales || []
+    const num = { bandeja: cuenta('bv') + ors.length, evidencias: pr + as.length, negocio: 1, procesos: cuenta('cr'), ingenieria: cuenta('x'), resultados: cuenta('m') }
+    const dice = {
+      bandeja: B ? `${plural(ors.length, 'original', 'originales')} · ${cuenta('bv')} sin ordenar` : 'Brain desconocido',
+      evidencias: B ? `${plural(pr, 'prueba')} · ${plural(as.length, 'afirmación', 'afirmaciones')}${ds.length ? ` · ${ds.length} en disputa` : ''}` : `${plural(pr, 'prueba')} · Brain desconocido`,
+    }
     const aqui = CAPA[M.N.get(S.foco)?.t]
     for (const c of CAPAS) lienzo.classList.toggle('sin-' + c.k, !S.capas.has(c.k))
     capas.replaceChildren(el('p.k', { text: 'Capas' }), ...CAPAS.map((c) => el('button', {
       type: 'button', 'aria-pressed': String(S.capas.has(c.k)), 'aria-current': c.k === aqui ? 'true' : null, title: c.d,
       on: { click: () => { S.capas.has(c.k) ? S.capas.delete(c.k) : S.capas.add(c.k); pintarCapas(); pintar(false) } },
-    }, glifo(c.k), el('span', {}, el('b', { text: c.n }), el('small', { text: c.d })), el('em', { text: String(num[c.k]) }))))
+    }, glifo(c.k), el('span', {}, el('b', { text: c.n }), el('small', { text: dice[c.k] || c.d })), el('em', { class: c.k === 'evidencias' && ds.some((d) => d.te_espera) ? 'roja' : '', text: String(num[c.k]) }))))
   }
   function pintarMiga() {
     const N = S.M.N
@@ -429,8 +520,8 @@ export function crearMapa({ alNavegar, alPreguntar }) {
 
   return {
     raiz,
-    cargar(sobre) {
-      S.M = modelo(sobre)
+    cargar(sobre, brain) {
+      S.M = modelo(sobre, brain)
       if (!S.M.N.has(S.foco)) { S.foco = 'p'; S.pila = ['p'] }
       const r = []
       if (S.M.ejemplo) r.push(['ejemplo', 'Ejemplo · datos inventados'])

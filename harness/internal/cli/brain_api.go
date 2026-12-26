@@ -1,12 +1,25 @@
 package cli
 
-import "errors"
+import (
+	"errors"
+
+	"orq/internal/app"
+	"orq/internal/discovery"
+)
+
+// indiceStudio es el índice del proyecto elegido. En la carpeta de ejemplo, el Brain de muestra.
+func indiceStudio(c consultaStudio) (*discovery.Indice, error) {
+	if app.EsEjemplo(c.Encargos.Raiz()) {
+		return app.BrainEjemplo(), nil
+	}
+	return indiceProyecto(c.Ctx)
+}
 
 // Datos de Discovery para Studio. Solo leen: el índice se reconstruye en cada consulta.
 func init() {
 	apuntarDato(datoStudio{Nombre: "brain", Que: "Discovery: originales por tipo y etiqueta, afirmaciones por horizonte, en disputa y pendientes", UnProyecto: true,
 		Leer: func(c consultaStudio) (any, error) {
-			ix, err := indiceProyecto(c.Ctx)
+			ix, err := indiceStudio(c)
 			if err != nil {
 				return nil, err
 			}
@@ -17,7 +30,7 @@ func init() {
 			if len(c.Resto) != 1 || c.Resto[0] == "" {
 				return nil, errors.New("falta el nodo: /api/impacto?nodo=ID")
 			}
-			ix, err := indiceProyecto(c.Ctx)
+			ix, err := indiceStudio(c)
 			if err != nil {
 				return nil, err
 			}

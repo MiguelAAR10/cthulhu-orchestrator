@@ -76,3 +76,18 @@ func TestElImpactoEncuentraLoDependiente(t *testing.T) {
 		t.Fatalf("%+v", im)
 	}
 }
+
+// Una disputa solo espera al responsable si pide decidir ya: la de futuro queda a la vista, sin prisa.
+func TestUnaDisputaDeFuturoNoTeEspera(t *testing.T) {
+	m := mapa.Mapa{Componentes: []mapa.Componente{{ID: "avisos", Nombre: "Avisos"}}, Reglas: []mapa.Regla{{ID: "acuse", Texto: "Exigir acuse", Componente: "avisos"}}}
+	h := strings.Repeat("c", 64)
+	contra := []Relacion{{Tipo: "contradice", A: "acuse"}}
+	ya := Afirmacion{ID: h[:8] + "-1", Original: h, Texto: "Sin acuse", Horizonte: "ahora", Relaciones: contra}
+	luego := Afirmacion{ID: h[:8] + "-2", Original: h, Texto: "Algún día sin acuse", Horizonte: "futuro", Relaciones: contra}
+	e := Entrada{Mapa: m, Adoptado: true, Version: 1, Originales: []Original{{Huella: h, Tipo: "reunion"}},
+		Extracciones: []Extraccion{{Original: h, Afirmaciones: []Afirmacion{ya, luego}}}, Intactos: map[string]bool{h: true}}
+	ds := Construir(e).Disputas
+	if len(ds) != 2 || !ds[0].TeEspera || ds[1].TeEspera {
+		t.Fatalf("%+v", ds)
+	}
+}

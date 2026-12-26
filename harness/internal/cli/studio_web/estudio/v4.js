@@ -156,10 +156,10 @@ $('#espera').addEventListener('click', irAEspera)
 
 // ---------- lecturas ----------
 async function leerMapa(primera) {
-  const s = await api('mapa').catch((e) => ({ dato: 'mapa', datos: null, fallo: e.message, fresco: true }))
-  if (!s.fresco && !primera) return
+  const [s, b] = await Promise.all([api('mapa').catch((e) => ({ dato: 'mapa', datos: null, fallo: e.message, fresco: true })), leer('brain')])
+  if (!s.fresco && !b.fresco && !primera) return
   D.mapa = s
-  mapa.cargar(s)
+  mapa.cargar(s, b)
   if (primera) mostrar()
   pintarCifras()
 }

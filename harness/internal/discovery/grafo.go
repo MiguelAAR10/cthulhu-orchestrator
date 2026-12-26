@@ -58,6 +58,9 @@ type Disputa struct {
 	Contra           string `json:"contra"`
 	ContraTexto      string `json:"contra_texto"`
 	FuenteContra     string `json:"fuente_contra"`
+	// TeEspera: pide una decisión ya (horizonte ahora o próximo) y el responsable no la ha leído.
+	// Una disputa de futuro o de señal queda a la vista, sin prisa.
+	TeEspera bool `json:"te_espera"`
 }
 
 type Indice struct {
@@ -163,7 +166,8 @@ func Construir(e Entrada) *Indice {
 					colgadas = append(colgadas, a.ID+" → "+r.A)
 				case r.Tipo == "contradice" && (destino.Tipo == "regla" || destino.Tipo == "decision"):
 					estado, v.Estado = EnDisputa, EnDisputa
-					ix.Disputas = append(ix.Disputas, Disputa{a.ID, a.Texto, "original " + v.Fuente + " «" + a.Cita.Texto + "»", destino.ID, destino.Nombre, destino.Fuente})
+					espera := e.Adopciones[a.ID] != a.Original && (a.Horizonte == "ahora" || a.Horizonte == "proximo")
+					ix.Disputas = append(ix.Disputas, Disputa{a.ID, a.Texto, "original " + v.Fuente + " «" + a.Cita.Texto + "»", destino.ID, destino.Nombre, destino.Fuente, espera})
 				}
 				ix.Aristas = append(ix.Aristas, Arista{a.ID, r.Tipo, r.A, r.Procedencia, estado})
 				if estado == Desactualizado {
