@@ -17,6 +17,10 @@ const TIPO = { p: 'Producto', c: 'Capacidad', r: 'Regla', x: 'Componente', m: 'M
 // Del Brain: el tipo de un original, la clase y el horizonte de una afirmación, en palabras.
 const ORIGEN = { reunion: 'Reunión', daily: 'Daily', documento: 'Documento', entrevista: 'Entrevista', nota: 'Nota', correo: 'Correo', chat: 'Chat' }
 const CLASE = [['observado', 'observadas'], ['dicho', 'dichas'], ['inferido', 'inferidas'], ['hipotesis', 'hipótesis'], ['desconocido', 'por saber']]
+const TIPO_AF = [['hecho', 'hechos'], ['hipotesis', 'hipótesis'], ['decision', 'decisiones'], ['requisito', 'requisitos'], ['propuesta', 'propuestas'], ['pregunta', 'preguntas']]
+// Estado en código de una afirmación, calculado desde el mapa en el commit actual.
+const CODIGO_AF = [['probado', 'con código y prueba'], ['parcial', 'con código, sin prueba'], ['cambió', 'el código cambió'], ['sin_codigo', 'sin código']]
+const enCodigo = (a) => (CODIGO_AF.find(([k]) => k === a.codigo?.estado) || [])[1]
 const HORIZONTE = [['ahora', 'ahora'], ['proximo', 'próximo'], ['futuro', 'futuro'], ['senal', 'señal']]
 const MAX_BRAIN = 6
 const diaCorto = (t) => (t && !String(t).startsWith('0001') ? new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : DESCONOCIDO)
@@ -444,6 +448,8 @@ export function crearMapa({ alNavegar, alPreguntar }) {
       fila('Originales', sin ? null : `${(B.originales || []).length}${tipos ? ' · ' + tipos : ''}`),
       fila('Por clase', as.length ? cuentaPor(as, 'clase', CLASE) : null),
       fila('Por horizonte', as.length ? cuentaPor(as, 'horizonte', HORIZONTE) : null),
+      fila('Por tipo', as.some((a) => a.tipo) ? cuentaPor(as, 'tipo', TIPO_AF) : null),
+      fila('En código', as.some((a) => a.codigo?.estado) ? CODIGO_AF.map(([k, n]) => [n, as.filter((a) => a.codigo?.estado === k).length]).filter(([, c]) => c).map(([n, c]) => `${c} ${n}`).join(' · ') : null),
       el('div', {}, el('dt', { text: 'En disputa' }), el('dd', { class: esperan ? 'roja' : '', text: ds.length ? `${ds.length}${esperan ? ` · ${esperan} te ${esperan === 1 ? 'espera' : 'esperan'}` : ' · ninguna te espera'}` : 'Ninguna' })))
     const avisos = (B.incompleto || []).map(sinArchivos)
     return el('details', { open: true }, el('summary', { text: `Brain · ${plural(as.length, 'afirmación', 'afirmaciones')}` }), dl,
@@ -453,7 +459,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
   function dichoDe(n) {
     const id = brainId(n.id), as = id ? afirmaciones(S.M.B).filter((a) => (a.relaciones || []).some((r) => r.a === id)) : []
     if (!as.length) return null
-    return el('details', {}, el('summary', { text: `Lo que dice el Brain · ${as.length}` }), el('ul.puntos', {}, as.map((a) => el('li', { class: a.estado === 'en disputa' ? 'disputa' : '', text: `${a.texto} · ${say(a.clase)}, ${say(a.horizonte)}` }))))
+    return el('details', {}, el('summary', { text: `Lo que dice el Brain · ${as.length}` }), el('ul.puntos', {}, as.map((a) => el('li', { class: a.estado === 'en disputa' ? 'disputa' : '', text: [`${a.texto} · ${say(a.clase)}, ${say(a.horizonte)}`, a.tipo && say(a.tipo), a.madurez && say(a.madurez), enCodigo(a)].filter(Boolean).join(' · ') }))))
   }
   // «Si cambia»: qué depende de este nodo según el grafo del Brain. Se pide al abrirlo.
   function siCambia(n) {
