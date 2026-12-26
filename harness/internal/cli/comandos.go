@@ -54,6 +54,7 @@ var comandos = map[string][]string{
 	"demo":                nil,                                              // orq2 only
 	"revisar-instalacion": nil,                                              // orq2 only
 	"mapa":                {"c4", "proponer", "ver", "adoptar", "vincular"}, // orq2 only
+	"codigo":              {"quien-llama", "pruebas"},                       // orq2 only
 }
 
 // removidos son flags que ya no existen: ninguna guía ni skill de orq2 los ofrece.
