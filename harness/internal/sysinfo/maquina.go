@@ -16,6 +16,7 @@ type Maquina struct {
 	MemDisponibleGB float64 // MemAvailable: lo que el kernel estima que se puede pedir sin intercambiar
 	CPUs            int
 	Carga1          float64 // carga media del último minuto
+	Presion         Presion // PSI de Linux; Disponible=false si el kernel no la da
 }
 
 // LeerMaquina lee memoria, núcleos y carga de /proc.
@@ -72,5 +73,6 @@ func LeerMaquinaDe(proc string) (Maquina, error) {
 	if m.CPUs == 0 {
 		m.CPUs = runtime.NumCPU()
 	}
+	m.Presion = LeerPresionDe(proc)
 	return m, nil
 }
