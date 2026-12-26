@@ -35,6 +35,7 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu studio [--puerto 13150]       tus proyectos, misiones y agentes en el navegador, solo en 127.0.0.1
   cthulhu mapa [--json] | c4            qué es el producto, sus componentes, reglas y funciones, con avance real
   cthulhu mapa proponer ARCHIVO.json | ver HUELLA | adoptar HUELLA
+  cthulhu codigo quien-llama FUNC | pruebas FUNC [--json]   quién llama a una función y qué pruebas la alcanzan
   cthulhu demo [CARPETA]                proyecto con datos de ejemplo para enseñar Studio, sin gastar tokens
   cthulhu revisar-instalacion           qué falta para trabajar y la orden exacta. No cambia nada
   cthulhu brain crear ID [DIR]          memoria de decisiones de este proyecto, fuera del repositorio
