@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"orq/internal/config"
@@ -49,11 +50,8 @@ func Capacidad(cfg config.Config, l limits.Limits, m Medir) (recursos.Capacidad,
 	if err != nil {
 		return recursos.Capacidad{}, nil, fmt.Errorf("no se pudo contar workers: %w", err)
 	}
-	maq, err := m.Maquina()
-	if err != nil {
-		return recursos.Capacidad{}, vivos, err
-	}
-	return calcularConFreno(cfg.Recursos, l.TopeWorkers(), len(vivos), maq), vivos, nil
+	c, err := calcularConFreno(cfg.Recursos, l.TopeWorkers(), len(vivos), m.Maquina)
+	return c, vivos, err
 }
 
 // CapacidadPara es la consulta del gate: con vivos ya contados, ¿cabe uno más en el proyecto de root?
@@ -63,11 +61,11 @@ func CapacidadPara(root string, l limits.Limits, vivos int, m Medir) (string, er
 	if err != nil {
 		return "", err
 	}
-	maq, err := m.Maquina()
+	c, err := calcularConFreno(cfg.Recursos, l.TopeWorkers(), vivos, m.Maquina)
 	if err != nil {
 		return "", err
 	}
-	if c := calcularConFreno(cfg.Recursos, l.TopeWorkers(), vivos, maq); !c.Cabe() {
+	if !c.Cabe() {
 		return c.Motivo(), nil
 	}
 	return "", nil
@@ -75,16 +73,19 @@ func CapacidadPara(root string, l limits.Limits, vivos int, m Medir) (string, er
 
 // El freno de carga/PSI tiene histéresis y cada orq es un proceso nuevo: el estado anterior vive en un
 // archivo pequeño en state.Dir(). Se escribe solo al cambiar (o para refrescarlo mientras sigue echado)
-// y caduca: un freno de hace más de frenoCaduca ya no dice nada de la carga de ahora.
+// y caduca: un freno de hace más de frenoCaduca, o con fecha futura (reloj atrasado), no dice nada de
+// la carga de ahora. Un candado (flock) sobre un archivo estable serializa medir, leer, decidir y
+// escribir, para que un proceso con una medición vieja no pise la decisión de otro.
 const (
 	archivoFreno  = "recursos-freno.json"
+	candadoFreno  = "recursos-freno.lock"
 	frenoCaduca   = 5 * time.Minute
 	frenoRefresca = time.Minute
 )
 
 type frenoGuardado struct {
-	Frenado bool      `json:"frenado"`
-	TS      time.Time `json:"ts"`
+	recursos.Freno
+	TS time.Time `json:"ts"`
 }
 
 func leerFreno(dir string) (frenoGuardado, bool) {
@@ -96,25 +97,76 @@ func leerFreno(dir string) (frenoGuardado, bool) {
 	return f, true
 }
 
-// calcularConFreno aplica las reglas sabiendo si el freno estaba echado y guarda el nuevo estado.
-// Un fallo al guardar no niega ni concede nada: la próxima medición decide sin histéresis.
-func calcularConFreno(r config.Recursos, tope, vivos int, m sysinfo.Maquina) recursos.Capacidad {
-	return calcularConFrenoEn(state.Dir(), time.Now(), r, tope, vivos, m)
+// guardarFreno publica el estado de forma atómica: temporal propio en el mismo directorio, cerrar y
+// renombrar. Si algo falla, el temporal se borra.
+func guardarFreno(dir string, f frenoGuardado) error {
+	raw, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, archivoFreno+".*.tmp")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(raw)
+	if errC := tmp.Close(); err == nil {
+		err = errC
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), filepath.Join(dir, archivoFreno))
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
 }
 
-func calcularConFrenoEn(dir string, ahora time.Time, r config.Recursos, tope, vivos int, m sysinfo.Maquina) recursos.Capacidad {
-	f, hay := leerFreno(dir)
-	antes := hay && f.Frenado && ahora.Sub(f.TS) < frenoCaduca
-	c := recursos.CalcularDesde(r, tope, vivos, m, antes)
-	if c.Frenado != antes || c.Frenado && ahora.Sub(f.TS) > frenoRefresca {
-		if raw, err := json.Marshal(frenoGuardado{Frenado: c.Frenado, TS: ahora}); err == nil {
-			if os.MkdirAll(dir, 0o700) == nil {
-				tmp := filepath.Join(dir, archivoFreno+".tmp")
-				if os.WriteFile(tmp, raw, 0o600) == nil {
-					_ = os.Rename(tmp, filepath.Join(dir, archivoFreno))
-				}
-			}
-		}
+// tomarCandado bloquea hasta tener el flock exclusivo del freno.
+func tomarCandado(dir string) (func(), error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
 	}
-	return c
+	f, err := os.OpenFile(filepath.Join(dir, candadoFreno), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
+}
+
+// calcularConFreno mide la máquina y aplica las reglas sabiendo qué frenaba antes, y guarda el nuevo
+// estado. Sin candado o sin poder guardar no se niega ni concede nada: se decide sin histéresis.
+func calcularConFreno(r config.Recursos, tope, vivos int, medir func() (sysinfo.Maquina, error)) (recursos.Capacidad, error) {
+	return calcularConFrenoEn(state.Dir(), time.Now, r, tope, vivos, medir)
+}
+
+func calcularConFrenoEn(dir string, ahora func() time.Time, r config.Recursos, tope, vivos int, medir func() (sysinfo.Maquina, error)) (recursos.Capacidad, error) {
+	soltar, errCandado := tomarCandado(dir)
+	if errCandado == nil {
+		defer soltar()
+	}
+	m, err := medir()
+	if err != nil {
+		return recursos.Capacidad{}, err
+	}
+	if errCandado != nil {
+		return recursos.Calcular(r, tope, vivos, m), nil
+	}
+	t := ahora()
+	f, hay := leerFreno(dir)
+	edad := t.Sub(f.TS)
+	vigente := hay && edad >= 0 && edad < frenoCaduca
+	var antes recursos.Freno
+	if vigente {
+		antes = f.Freno
+	}
+	c := recursos.CalcularDesde(r, tope, vivos, m, antes)
+	// Un archivo caducado o con fecha futura se reescribe: si no, volvería a valer cuando el reloj lo alcance.
+	if c.Freno != antes || c.Freno.Echado() && edad > frenoRefresca || hay && !vigente {
+		_ = guardarFreno(dir, frenoGuardado{Freno: c.Freno, TS: t})
+	}
+	return c, nil
 }
