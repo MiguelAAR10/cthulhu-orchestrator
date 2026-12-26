@@ -12,7 +12,7 @@ export const CAPAS = [
   { k: 'ingenieria', n: 'Ingeniería', d: 'Componentes' },
   { k: 'resultados', n: 'Resultados', d: 'Avance y misiones' },
 ]
-const CAPA = { p: 'negocio', c: 'procesos', r: 'procesos', x: 'ingenieria', m: 'resultados', b: 'bandeja', e: 'evidencias', v: 'bandeja', o: 'bandeja', d: 'evidencias', mas: 'procesos' }
+const CAPA = { p: 'negocio', c: 'procesos', r: 'procesos', x: 'ingenieria', m: 'resultados', b: 'bandeja', e: 'evidencias', v: 'negocio', o: 'bandeja', d: 'evidencias', mas: 'procesos' }
 const TIPO = { p: 'Producto', c: 'Capacidad', r: 'Regla', x: 'Componente', m: 'Misión', b: 'Sin ordenar', e: 'Evidencia', v: 'Falta el mapa', o: 'Original', d: 'En disputa', mas: 'Más' }
 // Del Brain: el tipo de un original, la clase y el horizonte de una afirmación, en palabras.
 const ORIGEN = { reunion: 'Reunión', daily: 'Daily', documento: 'Documento', entrevista: 'Entrevista', nota: 'Nota', correo: 'Correo', chat: 'Chat' }
@@ -29,6 +29,10 @@ const ESTADO = {
 }
 const estado = (s) => ESTADO[s] || ['desc', known(s) ? s : 'Estado desconocido']
 const MAX_ANILLO = 15
+// Al abrir, solo el producto y lo que sabe hacer: la bandeja y las evidencias (originales y
+// disputas) aparecen al elegir su capa. Nunca más pequeño que 0,85 al encuadrar: se lee.
+const CAPAS_AL_ABRIR = ['negocio', 'procesos', 'ingenieria', 'resultados']
+const ESCALA_MIN = 0.85, HUECO = 16
 
 // ---------- el modelo: de /api/mapa a nodos con nombre corto ----------
 function modelo(sobre, brain) {
@@ -138,7 +142,7 @@ function evidencias(M, n) {
 
 // ---------- la vista ----------
 export function crearMapa({ alNavegar, alPreguntar }) {
-  const S = { M: null, foco: 'p', pila: ['p'], cam: { x: 0, y: 0, k: 1 }, pos: new Map(), els: new Map(), aristas: [], capas: new Set(CAPAS.map((c) => c.k)), panel: !matchMedia('(min-width: 861px)').matches }
+  const S = { M: null, foco: 'p', pila: ['p'], cam: { x: 0, y: 0, k: 1 }, pos: new Map(), els: new Map(), aristas: [], capas: new Set(CAPAS_AL_ABRIR), panel: !matchMedia('(min-width: 861px)').matches }
   const cables = svg('svg', { class: 'cables', 'aria-hidden': 'true' })
   const mundo = el('div.mundo', {}, cables)
   const miga = el('nav.miga', { 'aria-label': 'Dónde estás' })
@@ -193,7 +197,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
   function encuadrar(suave = true) {
     const r = lienzo.getBoundingClientRect(), b = caja([...S.els.keys()])
     const top = lienzo.clientWidth < 600 ? 84 : 56, pad = 36, w = Math.max(1, r.width - pad * 2), h = Math.max(1, r.height - top - pad - 40)
-    const k = limitar(Math.min(1.25, w / (b.x1 - b.x0), h / (b.y1 - b.y0)))
+    const k = limitar(Math.max(ESCALA_MIN, Math.min(1.25, w / (b.x1 - b.x0), h / (b.y1 - b.y0))))
     irA({ x: pad + w / 2 - ((b.x0 + b.x1) / 2) * k, y: top + h / 2 - ((b.y0 + b.y1) / 2) * k, k }, suave)
   }
 
@@ -300,7 +304,27 @@ export function crearMapa({ alNavegar, alPreguntar }) {
       apilar(v.L, -340, 26); apilar(v.R1, 330, 22); apilar(v.R2, 640, 22)
       apilar(v.B, 0, 14, alto(S.foco) / 2 + 50)
     }
+    separar(P)
     return P
+  }
+  // Ningún par de nodos a menos de 16 px: empuja por el eje que menos se pisa. El elegido no se mueve.
+  function separar(P) {
+    const ids = [...P.keys()].filter((id) => S.els.get(id) && !S.els.get(id).hidden)
+    const tam = new Map(ids.map((id) => [id, { w: S.els.get(id).offsetWidth, h: S.els.get(id).offsetHeight }]))
+    for (let vuelta = 0; vuelta < 60; vuelta++) {
+      let movio = false
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+        const a = P.get(ids[i]), b = P.get(ids[j]), ta = tam.get(ids[i]), tb = tam.get(ids[j])
+        const ox = (ta.w + tb.w) / 2 + HUECO - Math.abs(a.x - b.x), oy = (ta.h + tb.h) / 2 + HUECO - Math.abs(a.y - b.y)
+        if (ox <= 0 || oy <= 0) continue
+        movio = true
+        const eje = oy <= ox ? 'y' : 'x', d = (eje === 'y' ? oy : ox) * (b[eje] >= a[eje] ? 1 : -1)
+        if (ids[i] === S.foco) b[eje] += d
+        else if (ids[j] === S.foco) a[eje] -= d
+        else { a[eje] -= d / 2; b[eje] += d / 2 }
+      }
+      if (!movio) break
+    }
   }
 
   // ---- pintar con transición: lo que sigue se mueve, lo nuevo nace donde estaba el elegido ----
