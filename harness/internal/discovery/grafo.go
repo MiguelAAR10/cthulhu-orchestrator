@@ -23,8 +23,9 @@ type Entrada struct {
 	Decisiones   []Decision
 	Originales   []Original
 	Extracciones []Extraccion
-	Intactos     map[string]bool   // huella → el contenido sigue siendo el de la huella
-	Adopciones   map[string]string // afirmación → huella del original que leyó el responsable
+	Intactos     map[string]bool      // huella → el contenido sigue siendo el de la huella
+	Adopciones   map[string]string    // afirmación → huella del original que leyó el responsable
+	Citas        map[string]mapa.Cita // citas del mapa vigente releídas en el commit actual
 }
 
 type Nodo struct {
@@ -52,6 +53,8 @@ type Vista struct {
 	Gobierno string `json:"gobierno"`
 	// Vigencia: vigente o pendiente_revision (su original cambió). Sustituida y vencida: pendiente.
 	Vigencia string `json:"vigencia"`
+	// Codigo es el estado en código, calculado cada vez desde el mapa: no se guarda.
+	Codigo EnCodigo `json:"codigo"`
 }
 
 // Disputa enseña las dos fuentes. La decisión o la regla siguen como estaban.
@@ -145,7 +148,7 @@ func Construir(e Entrada) *Indice {
 	for _, o := range e.Originales {
 		originales[o.Huella] = o
 	}
-	pendientes, colgadas := 0, []string{}
+	pendientes, colgadas, porNodo := 0, []string{}, citasPorNodo(e.Mapa)
 	for _, x := range e.Extracciones {
 		o := originales[x.Original]
 		for _, a := range x.Afirmaciones {
@@ -186,6 +189,16 @@ func Construir(e Entrada) *Indice {
 				default: // implementa, sustituye, contradice: la afirmación toca el destino
 					afecta(a.ID, r.A)
 				}
+			}
+			if v.Estado != Desactualizado {
+				var nodo string
+				v.Codigo, nodo = enCodigo(a, porNodo, e.Citas)
+				if motivo := tensionConCodigo(a, v.Codigo); motivo != "" {
+					v.Estado = EnDisputa
+					ix.Disputas = append(ix.Disputas, disputaConCodigo(a, v.Fuente, nodo, motivo, e.Version, e.Adopciones[a.ID] == a.Original))
+				}
+			} else {
+				v.Codigo = EnCodigo{Evidencia: []string{}}
 			}
 			v.Gobierno, v.Vigencia = map[string]string{Adoptado: "adoptada", EnDisputa: "en_disputa"}[v.Estado], "vigente"
 			if v.Gobierno == "" {

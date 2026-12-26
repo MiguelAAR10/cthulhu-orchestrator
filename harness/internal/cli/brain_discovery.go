@@ -290,7 +290,7 @@ func indiceBrain(ctx context.Context, b *brainAbierto) (*discovery.Indice, error
 
 // indiceBrainEn es el índice del proyecto con raíz raiz, sea cual sea la carpeta actual.
 func indiceBrainEn(ctx context.Context, raiz string, b *brainAbierto) (*discovery.Indice, error) {
-	v, m, _, err := mapa.Actual(ctx, raiz)
+	v, m, citas, err := mapa.Actual(ctx, raiz)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +298,7 @@ func indiceBrainEn(ctx context.Context, raiz string, b *brainAbierto) (*discover
 	if err != nil {
 		return nil, err
 	}
-	e := discovery.Entrada{Mapa: m, Adoptado: v.Huella != "", Version: v.Numero, Decisiones: ds, Intactos: map[string]bool{}, Adopciones: map[string]string{}}
+	e := discovery.Entrada{Mapa: m, Adoptado: v.Huella != "", Version: v.Numero, Decisiones: ds, Intactos: map[string]bool{}, Adopciones: map[string]string{}, Citas: citas}
 	if b == nil {
 		ix := discovery.Construir(e)
 		ix.Incompleto = append(ix.Incompleto, "Este proyecto no tiene Brain: faltan las afirmaciones y las decisiones")
@@ -383,7 +383,8 @@ func mostrarResumenBrain(out io.Writer, r discovery.Resumen) {
 		fmt.Fprintln(out, "  ⚠️ el original ya no coincide con su huella: todo queda pendiente")
 	}
 	for _, v := range r.Afirmaciones {
-		etiquetas := []string{v.Horizonte, v.Naturaleza, v.Clase, v.Madurez, v.Capa, v.Estado, v.Atribucion}
+		etiquetas := []string{v.Horizonte, v.Naturaleza, v.Clase, v.Madurez, v.Capa, v.Estado, v.Atribucion, map[string]string{
+			discovery.CodigoProbado: "🟢 probado en código", discovery.CodigoParcial: "🟡 código sin prueba", discovery.CodigoCambio: "🟡 el código cambió", discovery.SinCodigo: "🔴 sin código"}[v.Codigo.Estado]}
 		fmt.Fprintf(out, "  · %s [%s] %s (%s)\n", v.ID, strings.Join(slices.DeleteFunc(etiquetas, func(e string) bool { return e == "" }), " · "), v.Texto, v.Fuente)
 		for _, rel := range v.Relaciones {
 			fmt.Fprintf(out, "      %s %s\n", rel.Tipo, rel.A)
