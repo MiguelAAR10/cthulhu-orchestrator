@@ -6,123 +6,141 @@
 
 [Guía rápida de la versión 2.0 y recuperación](docs/USO-2.md) · [Límites conocidos](docs/LIMITES-2.md)
 
-### The engineering organization you own.
+</div>
 
-**Agents write the code. A program decides when it's done.**
-
-You bring the intent and keep the final say. Cthulhu turns it into a contract, runs coding agents on it, and lets only verified, independently reviewed work into your main branch.
-
-`v1.0.0-field` · **field release, not yet validated** · Go 1.25 · local-first · works with Claude Code, Codex, Gemini and Grok CLIs
+You iterate with coding agents on a branch. When an increment is ready to enter main, Cthulhu pins what "done" means for that increment in a small acceptance contract (the ticket), runs the checks on the exact commit, and merges only that reviewed SHA. The program, not the model, decides when the increment is done. A ticket is the disposable contract of one iteration: if it changes, the previous approval is stale and the Owner approves the new revision. Work on a branch does not need a ticket; `orq2 deliver` does (`--ticket` is required, and the file must sit under `tickets/` and be approved at its current revision).
+It is not a model, not a hosted service, and not a sandbox for every builder CLI. A model's "done" is not treated as proof.
+The Owner keeps the final say. On `e411a3c`, `orq2 version` prints `2.0.0 revision=e411a3c10d4a0bf53a5d837e11e1295fa367e68b modified=false`. Tag `v2.0.0` peels to commit `41545a2bc72949845b8f22cc62d22528774d33ad`; this checkout is 31 commits after that tag.
 
 By **[AI EDGE RUNNERS](https://ai-edgerunners-landing.vercel.app)** — *Understand. Design. Deliver. Evolve.*
 
-</div>
+## What it is not
 
----
+- Not a coding agent. Claude Code, Codex, Gemini (`agy`) and Grok still write the code; this repo supplies the skill, the criteria and the `orq2` / `cthulhu` binaries.
+- Not authenticated approval. `orq2 ticket check --ready` detects a ticket edited after approval. It does not prove who approved it (`docs/architecture/ARCHITECTURE.md` §4.1).
+- Not isolation for every builder. Only `agy` has a bwrap profile (`harness/internal/sandbox/builder.go`). Other CLIs run trusted-local in a worktree.
 
-## Why it exists
+## Quickstart
 
-Models made writing code cheap. They did not make **developing software** cheap: understanding the problem, choosing the architecture, verifying behaviour and keeping a product coherent for years.
+Verified on `e411a3c` with Go 1.25.5, git 2.43.0, gh 2.105.0. The Go module is `harness/go.mod` (`go 1.25`). From the repository root, `go build ./...` and `go test ./...` exit 1 (`directory prefix . does not contain main module`).
 
-Most agent tools trust the agent when it says "done". Cthulhu does not. It is a control layer that **operates** existing agent harnesses, **injects** engineering criteria into them, and **verifies** what they deliver with code, not with another prompt.
+`~/bin` is not on `PATH` by default. After the build, `command -v orq2` fails until `PATH` includes `$HOME/bin`.
 
-## Why it is different, with evidence
+```bash
+git clone https://github.com/MiguelAAR10/cthulhu-orchestrator && cd cthulhu-orchestrator
+mkdir -p "$HOME/bin"
+(cd harness && go build -trimpath -o "$HOME/bin/orq2" ./cmd/orq)
+(cd harness && go build -trimpath -o "$HOME/bin/cthulhu" ./cmd/cthulhu)
+export PATH="$HOME/bin:$PATH"
+orq2 version          # 2.0.0 revision=<40-char sha> modified=false
+cthulhu --version     # cthulhu 2.0.0 revision=<40-char sha> modified=false
+```
 
-| Claim | What happened in real deliveries |
-|---|---|
-| **"Done" is decided by a program, not by the model** | A notetaker build: the reviewer rejected 5 versions with real defects and accepted the 6th. Ticket 07: rejected 3 times before it was accepted. |
-| **Only the exact reviewed commit is merged** | `orq2 deliver --merge` refuses unless the ticket is approved, the sealed exam passed, the review accepts that SHA and CI is green. Tickets 03, 04, 07 and 08 were merged by it. |
-| **Approval voids itself when the contract changes** | A ticket carries the hash of its approved text. Editing it after «aprobado» blocks the build until the Owner approves again; it happened 4 times on 2026-12-10. |
-| **The reviewer is another vendor than the builder** | Codex and Grok rejections are on file for deliveries built by other models. |
-| **It tells you what it has not proven** | 4 of 15 release gates pass, 10 are partial, 1 has not run. See [Status](#status). |
+On this repository, after that `PATH` export, these commands exited 0 on `e411a3c`:
+
+```bash
+orq2 ticket check --ready tickets/01-mission-control-tui.md
+orq2 run list
+orq2 metrics
+cthulhu --once
+orq2 workflow start 'Quiero permitir cambios de cita sin perder el turno anterior'
+orq2 workflow next
+orq2 producto
+umask 077 && orq2 workflow studio > /tmp/entrega.html
+```
+
+`/cthulhu` is a skill inside the agent CLI, not a shell command. The 2.0 Owner flow (intake, optional Brain, ticket, Studio, recovery) is in [`docs/USO-2.md`](docs/USO-2.md). Brain bind needs a directory with `notes/` and a `README.md` whose `id` and `type: project` match the project id (`harness/internal/cli/contexto_brain.go`).
+
+### Installer (`make cthulhu`)
+
+`make cthulhu` builds `orq2` and `cthulhu` into `$(BIN)` (default `$HOME/bin`), links the `/cthulhu` skill, and reports gaps (`scripts/install-cthulhu.sh`). It requires `go`, `git`, `gh`, at least one of `claude`, `codex` or `agy`, `bwrap` unless `CTHULHU_ARGS=--fix-only`, and these skills under `$HOME/.agents/skills`: `grill-with-docs`, `grilling`, `domain-modeling`, `to-spec`, `to-tickets`, `improve-codebase-architecture`, `create-verification-skill`, `maintain-verification-skill`, `principle-attack-the-premise`, `tdd`. The installer does not fetch those skills.
+
+On a machine with Go 1.25.5 and no `claude`, `codex` or `agy`, `make cthulhu` exited 2: `GAP  no builder CLI: install at least one of claude, codex or agy`. A successful `make cthulhu` on `e411a3c` is Unknown.
 
 ## How a delivery works
 
 ```mermaid
 flowchart LR
-  I[Your intent] --> A[Atena<br/>challenges the premise<br/>writes the ticket]
-  A --> O{Owner<br/>«aprobado»}
-  O --> B[Builder agent<br/>own branch, red test first]
-  B --> E[Sealed exam<br/>on the exact commit]
-  E --> R[Review by<br/>another vendor]
-  R --> C[CI green]
-  C --> D[orq2 deliver --merge<br/>exact SHA only]
-  D --> L[Recap + metrics]
-  E -. fails .-> B
-  R -. rejects .-> B
+  I[Iterate with agents<br/>on a branch] --> Rdy{Increment ready<br/>for main?}
+  Rdy -->|no| I
+  Rdy -->|yes| T[Pin done for this increment<br/>ticket under tickets/]
+  T --> O{Owner approves<br/>this revision}
+  O --> B[Build on the branch]
+  B --> E[Checks on the exact commit]
+  E --> D[orq2 deliver --merge<br/>that reviewed SHA]
+  E -. fails .-> I
+  T -. contract changes .-> O
 ```
 
-For a sealed exam, use absolute checkout paths in [step 10](skills/cthulhu/ceremonies.md). The recorded command must be exactly `bash .exam.sh <absolute clone>`, with `--exam <absolute clone>/.exam.sh` naming a regular file. The sandbox uses system Bash. Delivery checks the recorded clone and command, the exact authorized base, candidate, exit code and sealed digest. Rerun exams whose old records lack the clone. These checks establish consistency of a local receipt. They cannot authenticate an edited receipt or guarantee unchanged checkout bytes between hashing and execution.
-
-The size of the ceremony follows the request: a question gets an answer, a fix gets one builder and one review, a slice gets a plan, an exam and a full review.
+A ticket is written when the increment is ready to deliver, not as an up-front spec for the whole product. If the ticket text changes, `orq2 ticket check --ready` reports the approval as stale until the Owner approves the new revision (`harness/internal/ticket/ticket.go`). The size of the ceremony follows the request: a question gets an answer, a fix gets one builder and one review, a slice gets a plan, an exam and a full review. Exam clone paths, the recorded `bash .exam.sh` command, and the local-receipt limits are in [`skills/cthulhu/ceremonies.md`](skills/cthulhu/ceremonies.md) step 10. `orq2 deliver` requires `--ticket` (`harness/internal/cli/deliver.go`); `--merge` calls `gh pr merge --match-head-commit` (`harness/internal/app/deliver_github.go`). A live merge was not run on this SHA.
 
 ## Three ways to work
 
-Type `/cthulhu` in a product repo, followed by what you want.
+Type `/cthulhu` in a product repo, followed by what you want. The skill routes to Learning, Architect or Factory (`skills/cthulhu/SKILL.md`).
 
 | Mode | You ask | You get |
 |---|---|---|
 | **Learning** | "How does this module decide X?" | An explanation tied to the code, with file paths |
 | **Architect** | "Should we vendor or document these skills?" | Options, trade-offs and a proposed ADR, no code changes |
-| **Factory** | "Build this" | A ticket to approve, then the delivery chain above |
+| **Factory** | "Build this" | Delivery of an approved increment, after `orq2 ticket check --ready` |
 
-## Status
+Live `/cthulhu` sessions were not run on this SHA.
 
-Three different states, never mixed:
+## Status on `e411a3c`
 
-| State | Meaning | Today |
+Knowledge states are those in [`CONTEXT.md`](CONTEXT.md). A command that exited 0 here is **Verified** on this SHA. Code that exists but was not exercised live is **Implemented**. Evidence that lives only under `~/cthulhu-evidence` is **evidence-not-public**.
+
+| Item | State | Evidence on this SHA |
 |---|---|---|
-| **Published** | Official `main`, current docs, identifiable version | ✅ `v1.0.0-field` |
-| **Usable in the field** | Installs and runs a controlled real delivery | 🟡 next: first deliveries on [AIRIFLOW](https://airiflow.com) |
-| **V1 validated** | All release gates pass with evidence | ❌ NO-GO today (4 pass, 10 partial, 1 not run) |
+| `orq2` / `cthulhu` print 2.0.0 and this revision | Verified | `orq2 version`, `cthulhu --version` |
+| Tag `v2.0.0` | Integrated as a tag | `git rev-parse v2.0.0^{commit}` → `41545a2bc72949845b8f22cc62d22528774d33ad`. No GitHub Release for `v2.0.0`. The only GitHub Release is the `v1.0.0-field` prerelease |
+| `orq2 ticket check --ready` on tickets 01 and 14 | Verified | exit 0, status approved |
+| `orq2 run list`, `orq2 metrics`, `cthulhu --once` | Verified | exit 0. `metrics` printed 8 recaps; Owner-minute rows say `pending · Owner` |
+| `orq2 workflow start`, `workflow next`, `producto`, `workflow studio` | Verified | exit 0. Studio wrote HTML titled `Cthulhu Studio · … · Entrega` |
+| Brain | Implemented, partial | `orq2 workflow brain DIR ID` and `workflow brain off` exited 0 on a fixture. Binding is opt-in; Brain cannot approve (`docs/LIMITES-2.md`) |
+| Mission Control TUI | Verified as a read-only frame | `cthulhu --once` exited 0. Several fields printed `unknown (source)` |
+| Delivery guards and exact-SHA merge | Implemented | `deliver_github.go` uses `--match-head-commit`. Live `orq2 deliver --merge` not run here |
+| Cross-vendor review; CI 7 of 7 after ticket 08; contract-hash voids | evidence-not-public | [`docs/PRODUCT.md`](docs/PRODUCT.md) §1.1 cites `~/cthulhu-evidence/…`, which is not in this repository |
+| Decision Studio (interactive decisions) | Disputed | `docs/PRODUCT.md` still says a prototype outside the repo. This tree has `orq2 workflow studio` HTML export, which is a delivery view, not that prototype |
+| `make cthulhu` | Unknown | exit 2 on this machine (no builder CLI) |
+| `/cthulhu` journeys | Unknown | skill text is in `skills/cthulhu/SKILL.md`; no live session here |
+| Owner minutes measured automatically | Unknown | `orq2 metrics` printed `pending · Owner` |
+| OS sandbox for every builder | Implemented for `agy` only | `harness/internal/sandbox/builder.go` |
 
-**Works today, verified:** the delivery guards and exact-SHA merge (ticket 02) · cross-vendor review · stable CI (7 of 7 green after ticket 08) · contract integrity on approval.
+Usable in the field: 🟡 next: first deliveries on [AIRIFLOW](https://airiflow.com)
 
-**Works today, partly verified:** Mission Control TUI, read-only (01) · panel with sourced values (03) · `orq2 metrics` from recaps (04) · installer `make cthulhu` (05) · headless supervised runs `orq2 run` (06) · Learning, Architect and Factory journeys (07) · criteria pack in [`criteria/`](criteria/).
+`docs/PRODUCT.md` still records V1 gates as 4 pass, 10 partial, 1 not run, citing `~/cthulhu-evidence/release/gates.md` (evidence-not-public). That count was not re-measured on `e411a3c`.
 
-**Next, not built:** Decision Studio (interactive decisions) · project knowledge Brain · Owner minutes measured automatically · OS sandbox for every builder.
+GitHub Actions check `ci` on `e411a3c` completed with conclusion `success`. Local `cd harness && go build ./...` exited 0. Local `cd harness && go test ./...` exited 1, `make test` exited 2, and `make ci` exited 2: `orq/internal/cli` and `orq/internal/slice` hit the default 10 minute timeout.
 
-**Known limits:**
-- A clean machine needs 10 external skills that the installer does not fetch yet.
-- `orq2 update` assumes one folder layout on the maintainer's machine.
+## Known limits
+
+Read [`docs/LIMITES-2.md`](docs/LIMITES-2.md). Additional limits checked on `e411a3c`, or still stated in the tree:
+
+- A clean machine needs 10 external skills that the installer does not fetch.
+- `~/bin` must be on `PATH` after install or the source build above.
 - An approval proves the contract was not changed, not who approved it.
-- Only the `agy` builder runs in a sandbox; the others run trusted-local in their own worktree.
-- An LLM judge's verdict on free text is noisy: the same answer was counted 17/19 and 18/19.
-- No time, cost or productivity saving is measured yet, so none is claimed.
-
-The full, sourced account is in [`docs/PRODUCT.md`](docs/PRODUCT.md) §1.1.
-
-## Quickstart
-
-Requires Go 1.25+, `git`, `gh`, `bwrap` and at least one coding-agent CLI (`claude`, `codex` or `agy`).
-
-```bash
-git clone https://github.com/MiguelAAR10/cthulhu-orchestrator && cd cthulhu-orchestrator
-make cthulhu          # checks tools, installs orq2 + cthulhu into ~/bin, links the /cthulhu skill, reports gaps
-orq2 version          # revision=<sha> modified=false
-```
-
-Then, in your product repo:
-
-```bash
-/cthulhu <your idea, change, complaint or question>   # in Claude Code
-orq2 ticket check --ready tickets/NN.md               # the contract is approved at its current revision
-orq2 run list                                         # headless runs and their state
-orq2 metrics                                          # hours, size, risk and repair rounds per delivery
-cthulhu                                               # Mission Control, read-only TUI
-```
+- Only the `agy` builder has a box profile.
+- `docs/PRODUCT.md` and `docs/architecture/ARCHITECTURE.md` are V1 snapshots (PRODUCT.md last changed 2026-12-10; architecture notes 2026-12-11). They still say Brain is not built and Decision Studio is a prototype outside the repo.
+- `docs/BACKLOG.md` still lists slices 01–08 as awaiting approval or todo.
+- No time, cost or productivity saving is measured, so none is claimed.
+- `orq2 metrics` looks up red-on-parent files under `~/cthulhu-evidence`; that directory was absent on this machine.
 
 ## Learn more
 
 | Read | For |
 |---|---|
-| **[Manual](docs/manual/index.html)** (download and open locally, in Spanish) | What it is, how to use it, the delivery chain with a real ticket, architecture, real status |
-| [`CTHULHU.md`](CTHULHU.md) | The operating manual: roles, ceremonies, artefacts |
-| [`docs/PRODUCT.md`](docs/PRODUCT.md) | Mission, value, evidence and what is not claimed |
-| [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) · [`docs/adr/`](docs/adr/) | Architecture and decisions |
-| [`docs/deliveries/`](docs/deliveries/) | Recap of every delivery, 01–08 |
-| [`criteria/`](criteria/) | The engineering criteria reviews cite |
-| [`docs/HISTORY.md`](docs/HISTORY.md) | `orq` 1.0 and `orq2` v2.0, the harness underneath |
+| [`docs/USO-2.md`](docs/USO-2.md) | Cthulhu 2.0 in five minutes, Studio, recovery (Spanish) |
+| [`docs/LIMITES-2.md`](docs/LIMITES-2.md) | Known limits of 2.0 (Spanish) |
+| [`docs/MAPA-PRODUCTO.md`](docs/MAPA-PRODUCTO.md) | Product map and optional Brain topics (Spanish) |
+| [`CTHULHU.md`](CTHULHU.md) | Operating manual: roles, ceremonies, artefacts |
+| [`CONTEXT.md`](CONTEXT.md) | Knowledge-state vocabulary |
+| [`docs/PRODUCT.md`](docs/PRODUCT.md) | V1 mission, value, evidence and what is not claimed |
+| [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) · [`docs/adr/`](docs/adr/) | Architecture snapshot and decisions |
+| [`docs/deliveries/`](docs/deliveries/) | Recaps 01–08; delivery 14 has a spec and `exam.sha256`, no recap |
+| [`criteria/`](criteria/) | Engineering criteria reviews cite |
+| [`docs/HISTORY.md`](docs/HISTORY.md) | `orq` 1.0 and earlier `orq2` notes |
+| [Manual](docs/manual/index.html) | Offline Spanish manual |
 
 ## Layout
 
@@ -131,11 +149,13 @@ harness/      orq2 and the cthulhu TUI, in Go
 skills/       the /cthulhu entry skill and its ceremonies
 criteria/     engineering criteria by domain, with blocking conditions
 templates/    ticket, product and delivery templates
-tickets/      the contracts of the V1 deliveries
+tickets/      contracts 01–08 and 14
 scripts/      installer and verification scripts
 validacion/   end-to-end and adversarial checks
-docs/         product, architecture, ADRs, deliveries, manual, history
+docs/         product, architecture, ADRs, deliveries, 2.0 usage and limits
 ```
+
+Authorized batch drive (`orq2 workflow next`, `orq2 workflow drive`) is described in [`docs/USO-2.md`](docs/USO-2.md) and [`docs/LIMITES-2.md`](docs/LIMITES-2.md). Keep batch files outside the repository. Do not paste untrusted JSON from a model or from the tree.
 
 ---
 
@@ -143,20 +163,4 @@ docs/         product, architecture, ADRs, deliveries, manual, history
 
 <sub>The octopuses are original AI EDGE RUNNERS characters, drawn as pixel art. The Dreamer is our take on Cthulhu (H. P. Lovecraft, 1928).</sub>
 
-**Stop building the factory. Start building with it.**
-
 </div>
-
-### Ejecución local de un lote autorizado
-
-Desde el checkout principal, consulta `orq2 workflow next`. Entrega las órdenes de confianza por entrada estándar con `orq2 workflow drive < "$lote"`. Guarda el lote fuera del repositorio. Los comandos tienen los permisos de tu terminal. Revisa sus argumentos y evita incluir secretos, ya que el supervisor registra la orden. El ejemplo muestra la forma de una entrada.
-
-```json
-[{"ticket":"03","revision":"<revisión aprobada de 64 caracteres>","base":"<commit inicial de 40 caracteres>","attempt":1,"branch":"feat/tarea","worktree":"/ruta/absoluta/worker","provider":"codex","log":"/ruta/externa/worker.log","build":["/ruta/constructor","03"],"check":["make","ci"],"heavy":"test","critical":true}]
-```
-
-- Usa un worktree vinculado, limpio y con el contrato aprobado idéntico. Si existe un plan, incluye `task` con la tarea elegible. Pasa las instrucciones de la tarea y cualquier respuesta en la propia orden del constructor. El proveedor identifica el comando elegido. La autenticación sigue en la terminal. `box` activa el aislamiento adicional del constructor cuando corresponde.
-- Se admiten hasta 32 entradas. El selector comprueba cada ticket bajo el bloqueo del supervisor. El constructor debe dejar un nuevo commit limpio descendiente de la base. Las verificaciones usan el intento siguiente y el turno compartido de `test`, `build` o `browser`. Se ejecutan después de las construcciones, primero las críticas. Para verificar solamente un commit conocido omite `build`, `revision`, `task` y `box`. Esta operación consume el intento indicado.
-- Observa con `orq2 run list` o `orq2 workflow studio > /tmp/entrega.html`. Una señal de interrupción o cancelar el proceso activo detiene el lote. Repite el lote idéntico para recuperar pasos completados. Un intento fallido, una pregunta o un estado desconocido requieren diagnóstico. No se reintentan automáticamente. Los trabajos bloqueados producen salida distinta de cero aunque otros terminen.
-- `orq2 run cancel OP` registra la petición para esa operación. El supervisor comprueba el diario y las señales SIGINT y SIGTERM justo antes de escribir `run` en la tubería del proceso retenido. Si observa la interrupción en ese control, el comando queda sin ejecutar (`released: false`). Si llega después de la última lectura, puede competir con la liberación y dejar efectos. Una interrupción procesada tras liberar el comando marca fallo aunque el hijo salga en cero. El diario distingue el resultado del supervisor de `exit_code` o `signal` del hijo. Si el cierre gana la carrera, una petición tardía para esa operación no interrumpe la siguiente.
-- El resultado acredita el comando ejecutado sobre el commit indicado. Siguen pendientes la revisión independiente, las obligaciones de entrega y la decisión de merge del Owner.
