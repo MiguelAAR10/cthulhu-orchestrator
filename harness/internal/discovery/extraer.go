@@ -11,13 +11,32 @@ import (
 	"time"
 )
 
-// Numerar presenta el original al Escriba con el número de cada línea, que es como cita.
-func Numerar(lineas []string) string {
-	var b strings.Builder
-	for i, l := range lineas {
-		fmt.Fprintf(&b, "L%d: %s\n", i+1, l)
+// TamTramo es cuántas líneas lee el Escriba de una vez: un original largo se lee por tramos para que
+// el tope de afirmaciones por respuesta no deje secciones enteras sin leer.
+const TamTramo = 200
+
+// Tramos parte el original numerado, con la numeración de todo el original. Corta en el último
+// título Markdown de la segunda mitad del tramo, si lo hay, para no partir una sección.
+func Tramos(lineas []string, tam int) []string {
+	var out []string
+	for ini := 0; ini < len(lineas); {
+		fin := min(ini+tam, len(lineas))
+		if fin < len(lineas) {
+			for k := fin - 1; k > ini+tam/2; k-- {
+				if strings.HasPrefix(lineas[k], "#") {
+					fin = k
+					break
+				}
+			}
+		}
+		var b strings.Builder
+		for i := ini; i < fin; i++ {
+			fmt.Fprintf(&b, "L%d: %s\n", i+1, lineas[i])
+		}
+		out = append(out, b.String())
+		ini = fin
 	}
-	return b.String()
+	return out
 }
 
 // propuesta es una línea JSONL del Escriba, antes de comprobarla.
@@ -43,6 +62,9 @@ func IDAfirmacion(huella, cita, texto string) string {
 	h := sha256.Sum256([]byte(normal(cita) + "\n" + normal(texto)))
 	return huella[:8] + "-" + hex.EncodeToString(h[:4])
 }
+
+// MaxAfirmaciones por original: de sobra para leerlo entero por tramos, con techo.
+const MaxAfirmaciones = 200
 
 func normal(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
 
@@ -126,8 +148,8 @@ func Validar(o Original, lineas []string, intacto bool, salida, modelo string, n
 				a.Relaciones = append(a.Relaciones, Relacion{r.Tipo, r.A, procedencia})
 			}
 		}
-		if len(x.Afirmaciones) == 64 {
-			descarta(linea, "más de 64 afirmaciones por original")
+		if len(x.Afirmaciones) == MaxAfirmaciones {
+			descarta(linea, fmt.Sprintf("más de %d afirmaciones por original", MaxAfirmaciones))
 			continue
 		}
 		x.Afirmaciones = append(x.Afirmaciones, a)

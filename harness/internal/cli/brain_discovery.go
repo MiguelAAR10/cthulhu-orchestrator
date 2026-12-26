@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -153,11 +154,24 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 	if lista.Len() == 0 {
 		lista.WriteString("(ninguno: no hay mapa adoptado ni decisiones)\n")
 	}
-	e := escriba.Escriba{Modelo: modelo, Ask: func(modelo, prompt string) (string, error) { return preguntarEscriba(modelo, prompt, entorno, tope) }}
-	salida, err := e.Extraer(o.Tipo, lista.String(), discovery.Numerar(lineas))
-	if err != nil {
-		return err
+	// Un original largo se lee por tramos; el tope se reparte entre ellos, no se multiplica.
+	tramos := discovery.Tramos(lineas, discovery.TamTramo)
+	topeTramo := tope
+	if t, err := strconv.ParseFloat(tope, 64); err == nil && t > 0 {
+		topeTramo = strconv.FormatFloat(t/float64(len(tramos)), 'f', 2, 64)
 	}
+	e := escriba.Escriba{Modelo: modelo, Ask: func(modelo, prompt string) (string, error) {
+		return preguntarEscriba(modelo, prompt, entorno, topeTramo)
+	}}
+	var salidas []string
+	for i, tramo := range tramos {
+		s, err := e.Extraer(o.Tipo, lista.String(), tramo)
+		if err != nil {
+			return fmt.Errorf("tramo %d de %d: %w", i+1, len(tramos), err)
+		}
+		salidas = append(salidas, s)
+	}
+	salida := strings.Join(salidas, "\n")
 	x, err := discovery.Validar(o, lineas, intacto, salida, modelo, nodos)
 	for _, d := range x.Descartadas {
 		fmt.Fprintf(out, "  ✗ descartada: %s · %s\n", d.Motivo, d.Propuesta)
@@ -369,7 +383,8 @@ func mostrarResumenBrain(out io.Writer, r discovery.Resumen) {
 		fmt.Fprintln(out, "  ⚠️ el original ya no coincide con su huella: todo queda pendiente")
 	}
 	for _, v := range r.Afirmaciones {
-		fmt.Fprintf(out, "  · %s [%s · %s · %s] %s (%s)\n", v.ID, v.Horizonte, v.Clase, v.Estado, v.Texto, v.Fuente)
+		etiquetas := []string{v.Horizonte, v.Naturaleza, v.Clase, v.Madurez, v.Capa, v.Estado, v.Atribucion}
+		fmt.Fprintf(out, "  · %s [%s] %s (%s)\n", v.ID, strings.Join(slices.DeleteFunc(etiquetas, func(e string) bool { return e == "" }), " · "), v.Texto, v.Fuente)
 		for _, rel := range v.Relaciones {
 			fmt.Fprintf(out, "      %s %s\n", rel.Tipo, rel.A)
 		}

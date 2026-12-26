@@ -146,3 +146,28 @@ func TestBrainDeUnaReunionAUnaDecision(t *testing.T) {
 		t.Fatal("una afirmación pendiente sigue en el grafo:", out)
 	}
 }
+
+// Un original largo se lee por tramos y el tope de gasto se reparte entre ellos: «--tope 3» no
+// puede convertirse en tres dólares por tramo.
+func TestBrainLeeUnOriginalLargoSinMultiplicarElTope(t *testing.T) {
+	brain := entornoBrain(t)
+	repoConBrain(t, "tramos")
+	var topes []string
+	antes := preguntarEscriba
+	t.Cleanup(func() { preguntarEscriba = antes })
+	preguntarEscriba = func(_, p string, _ map[string]string, tope string) (string, error) {
+		topes = append(topes, tope)
+		primera := strings.TrimPrefix(strings.SplitN(p[strings.Index(p, "Original:\n")+10:], ":", 2)[0], "L")
+		return `{"texto":"Tramo desde L` + primera + `","desde":` + primera + `,"hasta":` + primera + `,"cita":"de la Tienda de ejemplo","clase":"dicho","tipo":"hecho","horizonte":"senal","relaciones":[]}`, nil
+	}
+	var b strings.Builder
+	for i := 1; i <= 450; i++ {
+		b.WriteString("línea de la Tienda de ejemplo\n")
+	}
+	archivo := filepath.Join(t.TempDir(), "largo.md")
+	os.WriteFile(archivo, []byte(b.String()), 0o600)
+	out, code := brain("", "subir", archivo, "--tipo", "research", "--modelo", "m", "--tope", "3")
+	if code != 0 || len(topes) != 3 || topes[0] != "1.00" || !strings.Contains(out, "3 afirmaciones comprobadas") || !strings.Contains(out, "L401") {
+		t.Fatalf("topes %v, exit %d:\n%s", topes, code, out)
+	}
+}

@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -51,8 +52,8 @@ func (ix *Indice) Resumir(huella string) (Resumen, error) {
 		if v.Estado != Desactualizado {
 			tocados = append(tocados, v.ID)
 		}
-		if v.Clase == "desconocido" || v.Clase == "hipotesis" {
-			r.FaltaSaber = append(r.FaltaSaber, fmt.Sprintf("%s (%s): %s", v.ID, v.Clase, v.Texto))
+		if v.Clase == "desconocido" || v.Clase == "hipotesis" || v.Naturaleza == "hipotesis" || v.Naturaleza == "pregunta" {
+			r.FaltaSaber = append(r.FaltaSaber, fmt.Sprintf("%s (%s): %s", v.ID, cmp.Or(v.Naturaleza, v.Clase), v.Texto))
 		}
 	}
 	for _, d := range ix.Disputas {

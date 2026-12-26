@@ -136,14 +136,19 @@ func (e Escriba) Doc(perfil, archivos, memo, slices string, max int) (string, er
 }
 
 const promptExtraer = `Eres el escriba de un producto de software. Lee un original de tipo %q y saca sus afirmaciones.
+No resumas: etiqueta, separa lo que existe de lo que se desea y cuestiona.
 Devuelve solo JSONL, una afirmación por línea, sin texto alrededor ni bloques de código. Máximo 30 líneas.
 Campos por línea:
-- texto: la afirmación en una frase propia, en español, de hasta 300 caracteres.
+- texto: la afirmación en una frase propia, en español, de hasta 300 caracteres. No conviertas un deseo en un hecho.
 - desde, hasta: números de las líneas del original que la respaldan (las líneas empiezan por L1:, L2:…). Como mucho 20 líneas.
-- cita: un fragmento copiado literal de esas líneas, sin el prefijo Lnn:, de 8 a 200 caracteres.
-- clase: observado (alguien lo vio o se midió), dicho (alguien lo afirma), inferido (se deduce), hipotesis (se propone probar) o desconocido (se reconoce que no se sabe).
-- horizonte: ahora, proximo, futuro o senal (sin compromiso de fecha).
-- relaciones: lista de {"tipo","a"}. tipo es implementa, depende_de, contradice, sustituye, verifica o deriva_de. a es un ID de la lista de abajo, copiado exacto. Si nada encaja, lista vacía. Usa contradice solo si la afirmación va contra lo que dice ese ID.
+- cita: un fragmento copiado literal de esas líneas, sin el prefijo Lnn:, de 8 a 200 caracteres. Debe sostener el texto: si la cita dice «se evalúa», el texto no puede decir «se aprobó».
+- tipo: hecho (el texto dice que ya existe u ocurrió), hipotesis (se cree y falta probar), decision (alguien con autoridad lo eligió), requisito (debe cumplirse), propuesta (se sugiere hacer) o pregunta (una duda u objeción crítica).
+- clase, de dónde sale: observado (alguien lo vio o se midió), dicho (alguien lo afirma), inferido (se deduce) o desconocido (se reconoce que no se sabe).
+- madurez, según el original: conceptual, disenada, implementada, probada o medida. Una promesa en presente sin prueba es conceptual.
+- capa: bandeja, evidencias (pruebas y lo que falta saber), negocio (qué es y para quién), procesos (qué hace y qué reglas cumple), ingenieria (componentes y código) o resultados (métricas y avance).
+- horizonte: ahora (pide trabajo ya), proximo, futuro o senal (sin compromiso de fecha). Una visión o aspiración no es «ahora».
+- relaciones: lista de {"tipo","a"}. tipo es implementa, depende_de, contradice, sustituye, verifica o deriva_de. a es un ID de la lista de abajo, copiado exacto. Si nada encaja, lista vacía. Usa contradice si la afirmación va contra lo que dice ese ID, también si el original declara incompleto o inexistente algo que el ID muestra con código.
+Incluye al menos 3 de tipo pregunta: cifras que no cuadran, promesas universales («siempre», «cada»), estados declarados sin prueba, contradicciones internas. Su cita es la línea que cuestionas.
 No inventes citas, IDs ni hechos. Lo que no esté en el original no existe.
 
 IDs a los que se puede vincular:
