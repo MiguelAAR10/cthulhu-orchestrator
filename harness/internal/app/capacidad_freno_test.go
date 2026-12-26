@@ -121,7 +121,7 @@ func temporales(t *testing.T, dir string) []string {
 // Medir, leer, decidir y escribir van bajo el candado: mientras otro lo tiene, ni siquiera se mide.
 func TestFrenoSerializaConCandado(t *testing.T) {
 	dir := t.TempDir()
-	soltar, err := tomarCandado(dir)
+	soltar, err := tomarCandado(dir, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,12 +137,39 @@ func TestFrenoSerializaConCandado(t *testing.T) {
 	select {
 	case <-midio:
 		t.Fatal("midió sin tener el candado")
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(esperaCandado / 2):
 	}
 	soltar()
 	select {
 	case <-listo:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no terminó tras soltar el candado")
+	}
+}
+
+// Una medición que vuelve a preguntar por la capacidad (lo hace el Studio al mirar una misión que
+// espera) no se queda colgada: la llamada interior decide sin histéresis tras la espera acotada.
+func TestFrenoReentranteNoSeCuelga(t *testing.T) {
+	dir := t.TempDir()
+	m := sysinfo.Maquina{MemTotalGB: 64, MemDisponibleGB: 30, CPUs: 8, Carga1: 13}
+	plano := func() (sysinfo.Maquina, error) { return m, nil }
+	listo := make(chan recursos.Capacidad, 1)
+	go func() {
+		c, _ := calcularConFrenoEn(dir, time.Now, reglasFreno, recursos.SinTope, 2, func() (sysinfo.Maquina, error) {
+			interior, _ := calcularConFrenoEn(dir, time.Now, reglasFreno, recursos.SinTope, 2, plano)
+			if interior.Cabe() {
+				t.Errorf("la llamada interior, sin histéresis, sigue frenando con 13: %s", interior.Motivo())
+			}
+			return m, nil
+		})
+		listo <- c
+	}()
+	select {
+	case c := <-listo:
+		if c.Cabe() {
+			t.Fatalf("carga 13 debe frenar: %s", c.Motivo())
+		}
+	case <-time.After(10 * esperaCandado):
+		t.Fatal("interbloqueo: la medición reentrante no terminó")
 	}
 }

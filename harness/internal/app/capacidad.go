@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -81,6 +82,7 @@ const (
 	candadoFreno  = "recursos-freno.lock"
 	frenoCaduca   = 5 * time.Minute
 	frenoRefresca = time.Minute
+	esperaCandado = time.Second // medir /proc tarda milisegundos; más es un candado retenido
 )
 
 type frenoGuardado struct {
@@ -121,8 +123,10 @@ func guardarFreno(dir string, f frenoGuardado) error {
 	return err
 }
 
-// tomarCandado bloquea hasta tener el flock exclusivo del freno.
-func tomarCandado(dir string) (func(), error) {
+// tomarCandado espera hasta `espera` por el flock exclusivo del freno. La espera es acotada: si el
+// candado ya lo tiene este mismo proceso más arriba en la pila (una medición que vuelve a preguntar
+// por la capacidad), esperar sin límite sería un interbloqueo.
+func tomarCandado(dir string, espera time.Duration) (func(), error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -130,9 +134,17 @@ func tomarCandado(dir string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		f.Close()
-		return nil, err
+	limite := time.Now().Add(espera)
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(limite) {
+			f.Close()
+			return nil, fmt.Errorf("candado del freno: %w", err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	return func() { syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
 }
@@ -144,7 +156,7 @@ func calcularConFreno(r config.Recursos, tope, vivos int, medir func() (sysinfo.
 }
 
 func calcularConFrenoEn(dir string, ahora func() time.Time, r config.Recursos, tope, vivos int, medir func() (sysinfo.Maquina, error)) (recursos.Capacidad, error) {
-	soltar, errCandado := tomarCandado(dir)
+	soltar, errCandado := tomarCandado(dir, esperaCandado)
 	if errCandado == nil {
 		defer soltar()
 	}
