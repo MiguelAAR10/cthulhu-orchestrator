@@ -72,7 +72,7 @@ export function crearKanban({ alNavegar, alPreguntar, leerFicha }) {
     }
     if (!filas.length) return el('p.vacia.grande', { text: ms.length ? 'Nadie trabaja en estos tickets ahora.' : 'Sin misiones: no hay nadie trabajando.' })
     return el('div.carriles', {}, filas.map((r) => {
-      const h = r.suelta ? 'edge-octo' : hojaRol(r.rol, r.modelo), trabajando = r.ahora.some((x) => x.e.estado === 'trabaja')
+      const h = r.suelta ? '' : hojaRol(r.rol, r.modelo), trabajando = r.ahora.some((x) => x.e.estado === 'trabaja')
       const mini = ({ m, e }) => {
         const t = (S.tablero?.tarjetas || []).find((x) => x.id === m.id)
         return el('button.tarjeta.mini' + (m.id === S.id ? '.foco' : ''), { type: 'button', on: { click: () => alNavegar(ruta('agente', m.id, S.vista)) } },

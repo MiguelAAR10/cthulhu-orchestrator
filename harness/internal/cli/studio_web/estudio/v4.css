@@ -271,3 +271,8 @@ main{flex:none;min-height:0}.nota{bottom:auto;top:40px}
    un cuadro hueco de tinta; el resto de avisos, tinta en negrita. */
 .ask i,i.ask{background:none;box-shadow:inset 0 0 0 2px var(--ink)}
 .cifra.roja b,.datos dd.roja,.panel .estado.roja,.tarjeta .k em{color:var(--ink);font-weight:700}
+/* Mascotas: una por papel; «Sin asignar» es un cuadro vacío */
+.mc.vacia{display:block;flex:none;box-shadow:inset 0 0 0 2px var(--meta)}
+img.mc{width:auto}
+/* Con el panel abierto, el nombre de cada capa bajo su kanji */
+.con-panel .capas b{display:block;font-size:13px;line-height:1.1;text-align:center}

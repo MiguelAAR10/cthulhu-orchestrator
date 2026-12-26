@@ -601,7 +601,7 @@ function agentesDe(lista = []) {
   for (const a of lista) {
     const [rol, modelo = ''] = a.split(' · ')
     const h = hojaRol(rol, modelo)
-    if (!out.includes(h)) out.push(h)
+    if (h && !out.includes(h)) out.push(h)
   }
   return out.slice(0, 4)
 }
