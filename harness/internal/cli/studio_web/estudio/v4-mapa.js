@@ -157,7 +157,9 @@ export function crearMapa({ alNavegar, alPreguntar }) {
   const lienzo = el('div.lienzo', { tabindex: '0', role: 'group', 'aria-roledescription': 'mapa', 'aria-label': 'Mapa del producto. Arrastra para mover, rueda o + y − para acercar, Escape para subir un nivel.' }, mundo, miga, rotulo, nota, zoom, leyenda)
   const capas = el('div.capas', { role: 'group', 'aria-label': 'Capas del Brain: filtra lo que ves' })
   const panel = el('aside.panel', { 'aria-label': 'Detalle', tabindex: '-1' })
-  const raiz = el('section.mapa', { 'aria-label': 'Mapa del producto' }, capas, lienzo, panel)
+  // Qué es y qué te pide, en una línea sobre el lienzo.
+  const titular = el('p.titular', { 'aria-live': 'polite' })
+  const raiz = el('section.mapa', { 'aria-label': 'Mapa del producto' }, capas, el('div.lienzo-col', {}, titular, lienzo), panel)
 
   // ---- cámara ----
   const aplicar = () => {
@@ -576,7 +578,12 @@ export function crearMapa({ alNavegar, alPreguntar }) {
       return false
     },
     esperan() { return S.M ? [...S.M.N.values()].filter((n) => n.t === 'c' && n.st[0] === 'espera') : [] },
+    disputasQueEsperan() { return (S.M?.B?.en_disputa || []).filter((d) => d.te_espera).length },
     repintar() { if (S.M) pintar(false) },
+    /** n: cuántas cosas esperan tu sí; null si no se sabe. */
+    titular(n) {
+      titular.textContent = 'Tu producto en un mapa. ' + (n == null ? 'Lo que espera tu sí, desconocido.' : n > 0 ? `${plural(n, 'cosa espera', 'cosas esperan')} tu sí.` : 'Nada espera tu sí.')
+    },
     enfocarLienzo() { lienzo.focus({ preventScroll: true }) },
     foco: () => S.foco,
     nodos: () => $$('.nodo', mundo),

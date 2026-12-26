@@ -145,6 +145,8 @@ function pintarCifras() {
     return box
   }))
   const esperan = mapa.esperan()
+  // La misma cifra que «Te espera» del proyecto; sin ella, lo que el mapa sabe que te espera.
+  mapa.titular(p ? p.decisiones ?? null : m ? esperan.length + mapa.disputasQueEsperan() : null)
   const aviso = $('#espera')
   aviso.hidden = !esperan.length
   aviso.replaceChildren(`${plural(esperan.length, 'capacidad te espera', 'capacidades te esperan')}`, icon('flecha'))
