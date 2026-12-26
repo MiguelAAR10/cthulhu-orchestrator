@@ -68,7 +68,7 @@ func equipoDefecto() Equipo {
 				"investigador": {Calidad: 4, Velocidad: 3, Coste: 3, Nota: "investiga en solo lectura"},
 			}},
 		"grok": {CLI: "grok", Rutas: []string{"~/.grok/bin/grok"},
-			Sesion: []string{"models"}, SesionAbierta: `(?m)^Available models:`, SesionCerrada: `(?i)not authenticated`,
+			Sesion: []string{"models"}, SesionAbierta: `(?i)you are logged in`, SesionCerrada: `(?i)not authenticated`,
 			Modelos: []string{"models"}, ModeloLinea: `(?m)^\s*[*-]\s+([A-Za-z0-9][A-Za-z0-9._:-]*)`,
 			Papeles: map[string]Capacidad{
 				"revisor":      {Calidad: 4, Velocidad: 4, Coste: 2, Nota: "revisor de otro proveedor, en solo lectura; nunca acepta entrenar con los datos"},

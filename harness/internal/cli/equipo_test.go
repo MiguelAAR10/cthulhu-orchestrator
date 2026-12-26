@@ -23,7 +23,7 @@ func cuentasFalsas(t *testing.T, grokSesion bool) string {
 	t.Setenv("ORQ_STATE", t.TempDir())
 	grok := `echo "You are not authenticated."`
 	if grokSesion {
-		grok = `echo "Available models:"; echo "  * modelo-g (default)"`
+		grok = `echo "You are logged in with grok.com."; echo "Available models:"; echo "  * modelo-g (default)"`
 	}
 	for n, cuerpo := range map[string]string{
 		"claude": `[ "$*" = "auth status --json" ] || exit 9; echo '{"loggedIn": true, "email": "secreto@example.org", "subscriptionType": "max"}'`,

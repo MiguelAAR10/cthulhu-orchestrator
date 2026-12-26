@@ -22,7 +22,7 @@ func conEquipoAprobado(t *testing.T, s Encargos, codexVivo, grokVivo bool) {
 	t.Setenv("QUIEN", filepath.Join(bin, "quien"))
 	for n, consulta := range map[string][2]string{
 		"codex": {"login status", map[bool]string{true: `echo "Logged in using ChatGPT"`, false: `echo "Not logged in"; exit 1`}[codexVivo]},
-		"grok":  {"models", map[bool]string{true: `echo "Available models:"`, false: `echo "You are not authenticated."`}[grokVivo]},
+		"grok":  {"models", map[bool]string{true: `echo "You are logged in with grok.com."`, false: `echo "You are not authenticated."`}[grokVivo]},
 	} {
 		orig := filepath.Join(bin, n+".orig")
 		if err := os.Rename(filepath.Join(bin, n), orig); err != nil {
