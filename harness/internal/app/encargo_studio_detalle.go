@@ -395,7 +395,7 @@ func (s Encargos) agentes(e EstadoEncargo, v *MisionStudio, runs []recordedRun) 
 	}
 	out = append(out, c)
 	if p.Ruta != rutaArreglo {
-		proveedor, cfg := p.revisor()
+		proveedor, cfg := e.revisor()
 		modelo := cfg.Modelo
 		if proveedor != "claude" {
 			modelo = strings.TrimSpace(proveedor + " " + modelo)

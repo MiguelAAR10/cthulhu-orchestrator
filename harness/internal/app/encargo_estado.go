@@ -24,29 +24,31 @@ import (
 const esperandoTurno = "esperando turno"
 
 type EstadoEncargo struct {
-	ID              string           `json:"id"`
-	Propuesta       propuestaEncargo `json:"propuesta"`
-	Huella          string           `json:"huella"`
-	Etapa           string           `json:"etapa"`
-	Resultado       string           `json:"resultado"`
-	Motivo          string           `json:"motivo"`
-	Rama            string           `json:"rama"`
-	Carpeta         string           `json:"carpeta"`
-	Commit          string           `json:"commit"`
-	Comprobacion    string           `json:"comprobacion"`
-	Veredicto       string           `json:"veredicto"`
-	Informe         string           `json:"informe"`
-	HuellaInforme   string           `json:"huella_informe,omitempty"`
-	Log             string           `json:"log,omitempty"`
-	Duraciones      []string         `json:"duraciones"`
-	Decisiones      []Decision       `json:"decisiones,omitempty"`
-	Aprobacion      *Aprobacion      `json:"aprobacion,omitempty"`
-	Apartado        []string         `json:"trabajo_apartado,omitempty"`
-	Prioridad       string           `json:"prioridad"`
-	Puesto          int              `json:"puesto,omitempty"`         // en la cola, desde 1
-	SeRetoma        bool             `json:"se_retoma_solo,omitempty"` // se quedó sin motor y Cthulhu lo relanza
-	Calidad         calidadEncargo   `json:"calidad"`
-	SinComprobar    int              `json:"sin_comprobar,omitempty"` // reglas y criterios entregados sin evidencia
+	ID            string           `json:"id"`
+	Propuesta     propuestaEncargo `json:"propuesta"`
+	Huella        string           `json:"huella"`
+	Etapa         string           `json:"etapa"`
+	Resultado     string           `json:"resultado"`
+	Motivo        string           `json:"motivo"`
+	Rama          string           `json:"rama"`
+	Carpeta       string           `json:"carpeta"`
+	Commit        string           `json:"commit"`
+	Comprobacion  string           `json:"comprobacion"`
+	Veredicto     string           `json:"veredicto"`
+	Informe       string           `json:"informe"`
+	HuellaInforme string           `json:"huella_informe,omitempty"`
+	Log           string           `json:"log,omitempty"`
+	Duraciones    []string         `json:"duraciones"`
+	Decisiones    []Decision       `json:"decisiones,omitempty"`
+	Aprobacion    *Aprobacion      `json:"aprobacion,omitempty"`
+	Apartado      []string         `json:"trabajo_apartado,omitempty"`
+	Prioridad     string           `json:"prioridad"`
+	Puesto        int              `json:"puesto,omitempty"`         // en la cola, desde 1
+	SeRetoma      bool             `json:"se_retoma_solo,omitempty"` // se quedó sin motor y Cthulhu lo relanza
+	Calidad       calidadEncargo   `json:"calidad"`
+	SinComprobar  int              `json:"sin_comprobar,omitempty"` // reglas y criterios entregados sin evidencia
+	// RespaldoEnUso es el proveedor que revisa porque la cuenta del revisor del equipo cayó.
+	RespaldoEnUso   string `json:"respaldo_en_uso,omitempty"`
 	dir, correccion string
 	intento         int
 	inicio, ultimo  time.Time
@@ -155,9 +157,15 @@ func (e *EstadoEncargo) transicion(v diario.Evento) error {
 		if e.Etapa == "" || v.Paso == "prioridad" && !slices.Contains(prioridades, v.A) {
 			return invalido
 		}
-		if v.Paso == "prioridad" {
+		switch v.Paso {
+		case "prioridad":
 			e.Prioridad = v.A
-		} else {
+		case "respaldo":
+			if v.A == "" || v.A != e.Propuesta.RespaldoRevisor || e.RespaldoEnUso != "" {
+				return invalido
+			}
+			e.RespaldoEnUso = v.A
+		default:
 			e.relevos++
 		}
 		return nil

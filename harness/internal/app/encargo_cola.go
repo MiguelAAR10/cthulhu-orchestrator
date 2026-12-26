@@ -39,7 +39,7 @@ func errPrioridad(p string) error {
 
 // alMargen son los eventos que no cambian por dónde va el encargo. No invalidan lo que un motor
 // o quien decide ya habían leído.
-func alMargen(paso string) bool { return paso == "prioridad" || paso == "relevo" }
+func alMargen(paso string) bool { return paso == "prioridad" || paso == "relevo" || paso == "respaldo" }
 
 type cupo struct {
 	puesto int

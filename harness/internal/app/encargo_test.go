@@ -381,10 +381,14 @@ func TestEncargoRechazaRevisorDelMismoProveedor(t *testing.T) {
 	}
 	config("")
 	_, err := otra("Sin revisor independiente")
-	for _, dice := range []string{"mismo proveedor", `{"encargo":{"revisor_por_defecto":"codex"}}`, `{"encargo":{"revisor_por_defecto":"grok"}}`, `{"encargo":{"revisor_mismo_proveedor":true}}`} {
+	// No hay revisor por defecto global: el mensaje lleva al equipo del proyecto, no a un bloque global.
+	for _, dice := range []string{"este proyecto no tiene equipo", "equipo proponer", "equipo aprobar", "mismo proveedor", `{"encargo":{"revisor_mismo_proveedor":true}}`} {
 		if err == nil || !strings.Contains(err.Error(), dice) {
 			t.Fatalf("sin %q: %v", dice, err)
 		}
+	}
+	if strings.Contains(err.Error(), "revisor_por_defecto") {
+		t.Fatalf("sugiere un revisor por defecto: %v", err)
 	}
 	config(`"revisor_por_defecto":"codex"`)
 	if p, err := otra("Revisa codex"); err != nil || !strings.Contains(p.Propuesta.Tarjeta(), "Revisa codex") {
