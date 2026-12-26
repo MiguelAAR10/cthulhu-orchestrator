@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -22,6 +23,12 @@ type EnCodigo struct {
 	Estado    string   `json:"estado,omitempty"`
 	Evidencia []string `json:"evidencia"` // ruta:línea · estado de la cita
 }
+
+// esPruebaReal: la línea citada declara una prueba (Go, o test/it de JavaScript), no un comentario
+// ni cualquier línea de un archivo de pruebas. Que se haya ejecutado en verde es otra cosa: pendiente.
+var declaraPrueba = regexp.MustCompile("^\\s*(func (Test|Fuzz)\\w*\\(|(test|it)\\(\\s*['\"`])")
+
+func esPruebaReal(linea string) bool { return declaraPrueba.MatchString(linea) }
 
 var diceIncompleto = palabras("incompleta", "incompleto", "incompletas", "incompletos", "parcial", "parcialmente", "pendiente", "falta", "faltan", "no existe", "aún no", "todavía no", "sin implementar")
 
@@ -53,7 +60,8 @@ func enCodigo(a Afirmacion, nodos map[string][]citasNodo, citas map[string]mapa.
 	var partes []citasNodo
 	nodo := ""
 	for _, r := range a.Relaciones {
-		if ps, ok := nodos[r.A]; ok && !slices.Contains([]string{"contradice", "sustituye"}, r.Tipo) {
+		// Solo acredita implementación quien implementa o verifica; depender de algo probado no lo es.
+		if ps, ok := nodos[r.A]; ok && (r.Tipo == "implementa" || r.Tipo == "verifica") {
 			partes, nodo = append(partes, ps...), primero(nodo, r.A)
 		}
 	}
@@ -74,7 +82,7 @@ func enCodigo(a Afirmacion, nodos map[string][]citasNodo, citas map[string]mapa.
 		}
 		if len(p.codigo) > 0 {
 			conCodigo++
-			if len(p.pruebas) > 0 {
+			if slices.ContainsFunc(p.pruebas, func(c string) bool { return esPruebaReal(citas[c].Texto) }) {
 				probadas++
 			}
 		}

@@ -43,6 +43,9 @@ type Cita struct {
 	Linea  int    `json:"linea"`
 	Estado string `json:"estado"` // vigente, movida o cambió
 	Prueba bool   `json:"prueba,omitempty"`
+	// Texto es la línea citada en el commit actual, si sigue ahí. No sale en JSON: el Studio no
+	// enseña código. Sirve para saber si una cita de prueba es de verdad una prueba.
+	Texto string `json:"-"`
 }
 
 func (c Cita) String() string { return fmt.Sprintf("%s:%d", c.Ruta, c.Linea) }
@@ -377,7 +380,7 @@ func (l *lector) releer(cita, texto string) Cita {
 		return c
 	}
 	if n <= len(ls) && ls[n-1] == texto {
-		c.Estado = CitaVigente
+		c.Estado, c.Texto = CitaVigente, texto
 		return c
 	}
 	nueva := 0
@@ -390,7 +393,7 @@ func (l *lector) releer(cita, texto string) Cita {
 		}
 	}
 	if nueva > 0 {
-		c.Linea, c.Estado = nueva, CitaMovida
+		c.Linea, c.Estado, c.Texto = nueva, CitaMovida, texto
 	}
 	return c
 }

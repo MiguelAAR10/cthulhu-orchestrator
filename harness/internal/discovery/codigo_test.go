@@ -30,7 +30,7 @@ func TestLaAfirmacionPierdeSuVerdeCuandoCambiaElCodigo(t *testing.T) {
 		Relaciones: []Relacion{{Tipo: "implementa", A: "catalogo"}}}
 	citas := map[string]mapa.Cita{
 		"catalogo.go:3":      {Ruta: "catalogo.go", Linea: 3, Estado: mapa.CitaVigente},
-		"catalogo_test.go:7": {Ruta: "catalogo_test.go", Linea: 7, Estado: mapa.CitaVigente, Prueba: true},
+		"catalogo_test.go:7": {Ruta: "catalogo_test.go", Linea: 7, Estado: mapa.CitaVigente, Prueba: true, Texto: "func TestFiltrar(t *testing.T) {"},
 	}
 	e := Entrada{Mapa: m, Adoptado: true, Version: 1, Citas: citas, Originales: []Original{{Huella: h, Tipo: "research"}},
 		Extracciones: []Extraccion{{Original: h, Afirmaciones: []Afirmacion{filtra, incompleto, paga, componente}}}, Intactos: map[string]bool{h: true}}
@@ -56,6 +56,19 @@ func TestLaAfirmacionPierdeSuVerdeCuandoCambiaElCodigo(t *testing.T) {
 	if v[incompleto.Texto].Estado != EnDisputa {
 		t.Errorf("«incompleto» frente a código probado debería quedar en disputa: %+v", v[incompleto.Texto])
 	}
+	// Depender de una función probada no hace verde a quien depende: no la implementa.
+	dep := Afirmacion{ID: h[:8] + "-e", Original: h, Texto: "Los informes usan el filtro", Clase: "dicho", Naturaleza: "hecho", Horizonte: "ahora",
+		Relaciones: []Relacion{{Tipo: "depende_de", A: "filtrar"}}}
+	e.Extracciones[0].Afirmaciones = append(e.Extracciones[0].Afirmaciones, dep)
+	if c := vistas()[dep.Texto].Codigo; c.Estado == CodigoProbado {
+		t.Errorf("depende_de heredó el verde: %+v", c)
+	}
+	// Una «prueba» que es un comentario no es una prueba.
+	citas["catalogo_test.go:7"] = mapa.Cita{Ruta: "catalogo_test.go", Linea: 7, Estado: mapa.CitaVigente, Prueba: true, Texto: "// aquí irá la prueba del filtro"}
+	if c := vistas()[filtra.Texto].Codigo; c.Estado == CodigoProbado {
+		t.Errorf("un comentario contó como prueba: %+v", c)
+	}
+	citas["catalogo_test.go:7"] = mapa.Cita{Ruta: "catalogo_test.go", Linea: 7, Estado: mapa.CitaVigente, Prueba: true, Texto: "func TestFiltrar(t *testing.T) {"}
 	// Se retira la prueba: la afirmación pierde su verde, pero sigue en el Brain con su cita.
 	citas["catalogo_test.go:7"] = mapa.Cita{Ruta: "catalogo_test.go", Linea: 7, Estado: mapa.CitaCambio, Prueba: true}
 	v = vistas()

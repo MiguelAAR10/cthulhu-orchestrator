@@ -17,7 +17,7 @@ func TestMotivoDisputaNombraElCodigo(t *testing.T) {
 		Atribucion: discovery.Respaldado, Relaciones: []discovery.Relacion{{Tipo: "implementa", A: "filtrar"}}}
 	e := discovery.Entrada{Mapa: m, Adoptado: true, Version: 1, Originales: []discovery.Original{{Huella: h}}, Intactos: map[string]bool{h: true},
 		Extracciones: []discovery.Extraccion{{Original: h, Afirmaciones: []discovery.Afirmacion{a}}},
-		Citas:        map[string]mapa.Cita{"c.go:3": {Estado: mapa.CitaVigente}, "c_test.go:7": {Estado: mapa.CitaVigente, Prueba: true}}}
+		Citas:        map[string]mapa.Cita{"c.go:3": {Estado: mapa.CitaVigente}, "c_test.go:7": {Estado: mapa.CitaVigente, Prueba: true, Texto: "func TestFiltrar(t *testing.T) {"}}}
 	ix := discovery.Construir(e)
 	err := motivoDisputa(ix, ix.Afirmaciones[0])
 	if err == nil || strings.Contains(err.Error(), "su cita") || !strings.Contains(err.Error(), "Choca con filtrar") {
