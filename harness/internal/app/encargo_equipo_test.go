@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,10 +46,15 @@ func conEquipoAprobado(t *testing.T, s Encargos, codexVivo, grokVivo bool) {
 		return cuentas.Cuenta{Proveedor: n, Instalado: true, EnPath: true, Sesion: cuentas.SesionAbierta}
 	}
 	pr := equipo.Proponer([]cuentas.Cuenta{viva("claude"), viva("codex"), viva("grok")}, config.Defecto().Equipo, p)
-	if err = equipo.GuardarPropuesta(s.root, pr); err != nil {
+	h, err := equipo.GuardarPropuesta(s.root, pr)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = equipo.Aprobar(s.root, time.Now()); err != nil {
+	cfg, err := config.Cargar(s.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = equipo.Aprobar(s.root, h, cfg, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -143,8 +150,17 @@ func TestPresupuestoDelPerfil(t *testing.T) {
 		t.Fatalf("sin equipo no hay tope: %v", err)
 	}
 	conEquipoAprobado(t, s, true, true)
-	raw, _ := os.ReadFile(equipo.RutaEquipo(s.root))
-	if err = os.WriteFile(equipo.RutaEquipo(s.root), []byte(strings.Replace(string(raw), `"prioridad"`, `"presupuesto_usd": 2, "prioridad"`, 1)), 0o600); err != nil {
+	// Mismo equipo, con presupuesto en el perfil, aprobado otra vez.
+	if err = os.WriteFile(equipo.RutaPerfil(s.root), []byte(`{"prioridad":["calidad","velocidad","coste"],"presupuesto_usd":2}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := equipo.LeerPerfil(s.root)
+	viva := func(n string) cuentas.Cuenta {
+		return cuentas.Cuenta{Proveedor: n, Instalado: true, EnPath: true, Sesion: cuentas.SesionAbierta}
+	}
+	h, _ := equipo.GuardarPropuesta(s.root, equipo.Proponer([]cuentas.Cuenta{viva("claude"), viva("codex"), viva("grok")}, config.Defecto().Equipo, p))
+	cfg, _ := config.Cargar(s.root)
+	if _, err = equipo.Aprobar(s.root, h, cfg, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.dentroDelTope(e); err == nil || !strings.Contains(err.Error(), "presupuesto por misión del perfil") {
@@ -166,7 +182,7 @@ func TestDockEnsenaCuentaDelEquipo(t *testing.T) {
 	for _, a := range AgentesDock(PedidoDock{Config: config.Defecto(), Equipo: &eq}) {
 		por[a.Clave] = a
 	}
-	if a := por["revisor"]; a.Proveedor != "codex" || a.Mascota != "codex" || a.Equipo != "codex · respaldo grok" || a.Config != "equipo del proyecto" {
+	if a := por["revisor"]; a.Proveedor != "codex" || a.Mascota != "codex" || a.Equipo != "codex · respaldo grok" || a.Config != "equipo del proyecto" || a.Modelo != "predeterminado de codex" {
 		t.Fatalf("revisor: %+v", a)
 	}
 	if a := por["constructor"]; a.Equipo != "claude" {
@@ -179,5 +195,63 @@ func TestDockEnsenaCuentaDelEquipo(t *testing.T) {
 		if a.Equipo != "" {
 			t.Fatalf("sin equipo no inventa cuenta: %+v", a)
 		}
+	}
+	// Un equipo que no vale se dice, no se calla.
+	for _, a := range AgentesDock(PedidoDock{Config: config.Defecto(), ErrEquipo: errors.New("cambió")}) {
+		if (a.Clave == "revisor") != strings.Contains(a.Equipo, "no válido") && a.Clave != "constructor" && a.Clave != "investigador" {
+			t.Fatalf("%+v", a)
+		}
+		if a.Clave == "revisor" && !strings.Contains(a.Config, "equipo no válido") {
+			t.Fatalf("%+v", a)
+		}
+	}
+}
+
+// Un equipo editado después de aprobarlo no se usa: el encargo no se propone con él.
+func TestEncargoRechazaEquipoManipulado(t *testing.T) {
+	s, _ := encargoPrueba(t, "feliz")
+	conEquipoAprobado(t, s, true, true)
+	raw, _ := os.ReadFile(equipo.RutaEquipo(s.root))
+	if err := os.WriteFile(equipo.RutaEquipo(s.root), []byte(strings.Replace(string(raw), `"proveedor": "grok"`, `"proveedor": "kimi"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rawE, _ := os.ReadFile("entrada.json")
+	if err := os.WriteFile("otra.json", []byte(strings.Replace(string(rawE), `"Ejemplo"`, `"Manipulado"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Proponer("otra.json"); err == nil || !strings.Contains(err.Error(), "cambió después de aprobarse") {
+		t.Fatalf("aceptó un equipo manipulado: %v", err)
+	}
+}
+
+// Una sesión que no se puede confirmar (la consulta falla sin decir nada) no cuenta: revisa el respaldo.
+// Y con el respaldo en uso, cada nuevo inicio de la revisión lo revalida.
+func TestRevalidaSesionDudosaYRespaldoEnUso(t *testing.T) {
+	s, _ := encargoPrueba(t, "feliz")
+	conEquipoAprobado(t, s, true, true)
+	bin := strings.SplitN(os.Getenv("PATH"), ":", 2)[0]
+	dudoso := "#!/bin/sh\nif [ \"$*\" = \"login status\" ]; then echo raro >&2; exit 2; fi\nexec \"" + filepath.Join(bin, "codex.orig") + "\" \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(dudoso), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := proponerOtra(t, s, "Sesión dudosa")
+	aprobarPrueba(t, s, e)
+	if err := s.Ejecutar(e.ID); err != nil {
+		t.Fatal(err)
+	}
+	fin, _ := s.Ver(e.ID)
+	if fin.RespaldoEnUso != "grok" || fin.Resultado != "entregado" {
+		t.Fatalf("%+v", fin)
+	}
+	// Con el respaldo ya en uso, si su cuenta cae, el siguiente inicio se para.
+	est, err := s.leer(e.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "grok"), []byte("#!/bin/sh\necho 'You are not authenticated.'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.revalidarRevisor(context.Background(), &est); err == nil || !strings.Contains(err.Error(), "tampoco está disponible") {
+		t.Fatalf("no revalidó el respaldo en uso: %v", err)
 	}
 }

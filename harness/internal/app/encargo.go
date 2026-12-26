@@ -161,24 +161,30 @@ func (p propuestaEncargo) revisionIndependiente() error {
 
 // conEquipo toma del equipo aprobado del proyecto el revisor, su respaldo y el modelo de cada uno.
 // Lo que pide la tarjeta manda; sin equipo no cambia nada y la regla de independencia lo explica.
-func (p *propuestaEncargo) conEquipo(root string) error {
-	eq, ok, err := equipo.Leer(root)
+func (p *propuestaEncargo) conEquipo(root string, cfg config.Config) error {
+	eq, ok, err := equipo.Leer(root, cfg)
 	if err != nil || !ok {
 		return err
 	}
-	if c, ok := eq.Papeles["constructor"]; ok && c.Proveedor == proveedorConstructor && c.Modelo != "" {
+	c := eq.Papeles["constructor"]
+	if c.Proveedor != proveedorConstructor {
+		return fmt.Errorf("el equipo del proyecto pone de constructor a %s, pero el motor solo lanza %s como constructor: vuelve a proponerlo", c.Proveedor, proveedorConstructor)
+	}
+	if c.Modelo != "" {
 		p.Config.Constructor.Modelo = c.Modelo
 	}
-	r, ok := eq.Papeles["revisor"]
-	if !ok || p.Revisor != "" {
-		return nil
+	if p.Revisor != "" {
+		return nil // lo que pide la tarjeta manda
 	}
-	if !slices.Contains(proveedoresRevisor, r.Proveedor) {
-		return fmt.Errorf("el equipo del proyecto pone de revisor a %s, que el motor no sabe lanzar (sabe %s): vuelve a proponerlo", r.Proveedor, strings.Join(proveedoresRevisor, ", "))
+	r := eq.Papeles["revisor"]
+	for _, m := range []*equipo.Miembro{&r.Miembro, r.Respaldo} {
+		if m != nil && !slices.Contains(proveedoresRevisor, m.Proveedor) {
+			return fmt.Errorf("el equipo del proyecto pone de revisor a %s, que el motor no sabe lanzar (sabe %s): vuelve a proponerlo", m.Proveedor, strings.Join(proveedoresRevisor, ", "))
+		}
 	}
 	p.Equipo, p.Config.RevisorPorDefecto = true, r.Proveedor
 	ponerModelo(&p.Config, r.Proveedor, r.Modelo)
-	if r.Respaldo != nil && slices.Contains(proveedoresRevisor, r.Respaldo.Proveedor) {
+	if r.Respaldo != nil {
 		p.RespaldoRevisor = r.Respaldo.Proveedor
 		ponerModelo(&p.Config, r.Respaldo.Proveedor, r.Respaldo.Modelo)
 	}
@@ -387,7 +393,7 @@ func (s Encargos) preparar(t TarjetaEncargo, sustituidas []string) (propuestaEnc
 		return e, err
 	}
 	p.Config = cfg.Encargo
-	if err = p.conEquipo(s.root); err != nil {
+	if err = p.conEquipo(s.root, cfg); err != nil {
 		return e, err
 	}
 	if p.Controles, err = LeerControles(s.root); err != nil {

@@ -54,7 +54,7 @@ func (s Encargos) dentroDelTope(e EstadoEncargo) error {
 	seguir := fmt.Sprintf("Para seguir, sube encargo.%%s en %s y usa %s encargo continuar %s", config.RutaProyecto(s.root), identidad.Comando(), e.ID)
 	if usd == 0 {
 		// Sin tope en la configuración vale el presupuesto por misión del perfil del equipo aprobado.
-		if eq, ok, err := equipo.Leer(s.root); err != nil {
+		if eq, ok, err := equipo.Leer(s.root, cfg); err != nil {
 			return err
 		} else if ok && eq.Perfil.PresupuestoUSD > 0 {
 			usd = eq.Perfil.PresupuestoUSD
