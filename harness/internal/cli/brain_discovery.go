@@ -294,7 +294,7 @@ func (b brainAbierto) vincular(ctx context.Context, id string, in io.Reader, out
 	if err != nil || !strings.EqualFold(strings.TrimSpace(linea), "sí") {
 		return errors.New("sin confirmación, no cambió nada")
 	}
-	if err := discovery.Adoptar(b.dir, v.ID, v.Original); err != nil {
+	if err := discovery.Adoptar(b.dir, v.ID, discovery.ClaveAdopcion(v.Afirmacion)); err != nil {
 		return err
 	}
 	fmt.Fprintln(out, "Guardado.")

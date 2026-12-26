@@ -66,6 +66,22 @@ func IDAfirmacion(huella, cita, texto string) string {
 // MaxAfirmaciones por original: de sobra para leerlo entero por tramos, con techo.
 const MaxAfirmaciones = 200
 
+// VersionDe resume lo que se adopta de una afirmación. Los vínculos se ordenan: el orden en que el
+// Escriba los devuelve no es parte de la interpretación.
+func VersionDe(a Afirmacion) string {
+	var rels []string
+	for _, r := range a.Relaciones {
+		rels = append(rels, r.Tipo+">"+r.A)
+	}
+	slices.Sort(rels)
+	partes := []string{normal(a.Texto), normal(a.Cita.Texto), fmt.Sprint(a.Cita.Desde, "-", a.Cita.Hasta), a.Clase, a.Naturaleza, a.Madurez, a.Capa, a.Horizonte, strings.Join(rels, ",")}
+	h := sha256.Sum256([]byte(strings.Join(partes, "\x00")))
+	return hex.EncodeToString(h[:])
+}
+
+// ClaveAdopcion es lo que guarda una adopción: el original entero y la versión leída.
+func ClaveAdopcion(a Afirmacion) string { return a.Original + ":" + a.Version }
+
 func normal(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
 
 func corto(s string) string {
@@ -148,6 +164,7 @@ func Validar(o Original, lineas []string, intacto bool, salida, modelo string, n
 				a.Relaciones = append(a.Relaciones, Relacion{r.Tipo, r.A, procedencia})
 			}
 		}
+		a.Version = VersionDe(a)
 		if len(x.Afirmaciones) == MaxAfirmaciones {
 			descarta(linea, fmt.Sprintf("más de %d afirmaciones por original", MaxAfirmaciones))
 			continue

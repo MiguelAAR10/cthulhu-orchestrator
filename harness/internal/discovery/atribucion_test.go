@@ -48,7 +48,7 @@ func TestLaInterpretacionNoContradiceSuCita(t *testing.T) {
 	}
 	h := o.Huella
 	e := Entrada{Originales: []Original{o}, Extracciones: []Extraccion{{Original: h, Afirmaciones: x.Afirmaciones}}, Intactos: map[string]bool{h: true},
-		Adopciones: map[string]string{x.Afirmaciones[0].ID: h}}
+		Adopciones: map[string]string{x.Afirmaciones[0].ID: ClaveAdopcion(x.Afirmaciones[0])}}
 	for _, v := range Construir(e).Afirmaciones {
 		if v.Estado != EnDisputa {
 			t.Errorf("una afirmación ambigua no puede quedar %s", v.Estado)

@@ -163,7 +163,7 @@ func Construir(e Entrada) *Indice {
 				pendientes++
 			case a.Atribucion == Ambiguo || a.Atribucion == Contradicho: // ni la adopción la saca de ahí
 				v.Estado = EnDisputa
-			case e.Adopciones[a.ID] == a.Original:
+			case e.Adopciones[a.ID] == ClaveAdopcion(a):
 				v.Estado = Adoptado
 			}
 			for _, r := range a.Relaciones {
@@ -176,7 +176,7 @@ func Construir(e Entrada) *Indice {
 					colgadas = append(colgadas, a.ID+" → "+r.A)
 				case r.Tipo == "contradice" && (destino.Tipo == "regla" || destino.Tipo == "decision"):
 					estado, v.Estado = EnDisputa, EnDisputa
-					espera := e.Adopciones[a.ID] != a.Original && (a.Horizonte == "ahora" || a.Horizonte == "proximo")
+					espera := e.Adopciones[a.ID] != ClaveAdopcion(a) && (a.Horizonte == "ahora" || a.Horizonte == "proximo")
 					ix.Disputas = append(ix.Disputas, Disputa{a.ID, a.Texto, "original " + v.Fuente + " «" + a.Cita.Texto + "»", destino.ID, destino.Nombre, destino.Fuente, espera})
 				}
 				ix.Aristas = append(ix.Aristas, Arista{a.ID, r.Tipo, r.A, r.Procedencia, estado})
@@ -195,7 +195,7 @@ func Construir(e Entrada) *Indice {
 				v.Codigo, nodo = enCodigo(a, porNodo, e.Citas)
 				if motivo := tensionConCodigo(a, v.Codigo); motivo != "" {
 					v.Estado = EnDisputa
-					ix.Disputas = append(ix.Disputas, disputaConCodigo(a, v.Fuente, nodo, motivo, e.Version, e.Adopciones[a.ID] == a.Original))
+					ix.Disputas = append(ix.Disputas, disputaConCodigo(a, v.Fuente, nodo, motivo, e.Version, e.Adopciones[a.ID] == ClaveAdopcion(a)))
 				}
 			} else {
 				v.Codigo = EnCodigo{Evidencia: []string{}}

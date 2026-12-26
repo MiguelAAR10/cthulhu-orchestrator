@@ -87,6 +87,9 @@ type Afirmacion struct {
 	Madurez    string     `json:"madurez,omitempty"` // según el original; vacía si no lo dice
 	Capa       string     `json:"capa,omitempty"`    // una de las seis del Studio
 	Relaciones []Relacion `json:"relaciones"`
+	// Version es la huella de esta interpretación (texto, cita, etiquetas y vínculos). La adopción
+	// vale para una versión: si cambia cualquiera de ellos, vuelve a ser propuesta.
+	Version string `json:"version,omitempty"`
 	// Atribucion dice si la cita respalda lo que afirma el texto: vacía si no se pudo juzgar.
 	Atribucion string `json:"atribucion,omitempty"`
 }

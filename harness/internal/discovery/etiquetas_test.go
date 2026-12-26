@@ -23,7 +23,7 @@ func TestUnaHipotesisAprobadaSigueSiendoHipotesis(t *testing.T) {
 		t.Fatalf("%+v", x)
 	}
 	a := x.Afirmaciones[0]
-	e := Entrada{Originales: []Original{o}, Extracciones: []Extraccion{x}, Intactos: map[string]bool{o.Huella: true}, Adopciones: map[string]string{a.ID: o.Huella}}
+	e := Entrada{Originales: []Original{o}, Extracciones: []Extraccion{x}, Intactos: map[string]bool{o.Huella: true}, Adopciones: map[string]string{a.ID: ClaveAdopcion(a)}}
 	v := Construir(e).Afirmaciones[0]
 	if v.Gobierno != "adoptada" || v.Naturaleza != "hipotesis" || v.Madurez != "conceptual" || v.Capa != "resultados" || v.Vigencia != "vigente" || v.Clase != "dicho" {
 		t.Fatalf("la adopción mezcló dimensiones: %+v", v)
