@@ -81,7 +81,7 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 	}()
 	fmt.Fprintf(out, "Studio en %s · solo lee; escribe a Atena solo cuando pulsas Enviar · Ctrl+C para cerrar\n", atena.enlace(ln.Addr().String()))
 	if app.EsEjemplo(s.Raiz()) {
-		fmt.Fprintf(out, "%s: ábrelos en http://%s/?p=%s\n", app.RotuloEjemplo, ln.Addr(), aqui)
+		fmt.Fprintf(out, "%s: ábrelos en http://%s/estudio/?p=%s#llave=%s\n", app.RotuloEjemplo, ln.Addr(), aqui, atena.token)
 	}
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return fallo(err)
