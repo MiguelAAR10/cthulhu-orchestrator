@@ -105,20 +105,13 @@ function pintarAtena() {
   const c = D.conexiones, at = c?.atena
   const trabajo = at?.trabajo && at.trabajo !== DESCONOCIDO ? at.trabajo : at?.estado
   const [cls, txt] = c ? estado(trabajo) : ['', 'Desconocido']
-  const isla = $('#island-b')
-  isla.replaceChildren(mascota('edge-prime-octo', animDe('edge-prime-octo', at?.trabajo), 46), el('span', {}, el('b', { text: 'Atena' }), el('small.' + (cls || 'nose'), {}, el('i'), txt)))
-  isla.setAttribute('aria-label', `Atena: ${txt}. Ver conexiones`)
-  const fila = (n, x) => el('li', {}, el('b', { text: n }), el('span.' + (estado(x?.estado)[0] || 'nose'), {}, el('i'), say(x?.estado)), el('small', { text: say(x?.motivo, '') }))
-  $('#island-p').replaceChildren(el('p.k', { text: 'Conexiones' }), el('ul.conex', {}, fila('Herdr', c?.herdr), fila('Atena', at), fila('Túnel', c?.tunel)),
-    el('p.muted', { text: c ? 'Comprobado a las ' + hora(c.comprobado) : 'No se pudo comprobar.' }))
+  // El estado de Atena vive solo en la barra de abajo; las conexiones, al pasar por encima.
+  const con = (n, x) => `${n}: ${say(x?.estado)}${known(x?.motivo) ? ' (' + x.motivo + ')' : ''}`
   $('#dock-m').replaceChildren(mascota('edge-prime-octo', animDe('edge-prime-octo', at?.trabajo), 64))
-  $('#dock-e').replaceChildren(el('i.' + (cls || 'nose')), `Atena · ${txt.toLowerCase()}`)
+  const e = $('#dock-e')
+  e.replaceChildren(el('i.' + (cls || 'nose')), `Atena · ${txt.toLowerCase()}`)
+  e.title = c ? [con('Herdr', c.herdr), con('Atena', at), con('Túnel', c.tunel), 'comprobado a las ' + hora(c.comprobado)].join(' · ') : 'Conexiones: no se pudieron comprobar.'
 }
-$('#island-b').addEventListener('click', () => {
-  const p = $('#island-p'), abrir = p.hidden
-  p.hidden = !abrir
-  $('#island-b').setAttribute('aria-expanded', String(abrir))
-})
 function preguntar(texto) {
   const t = $('#say')
   t.value = texto
@@ -201,7 +194,6 @@ $('#theme').addEventListener('click', () => {
 addEventListener('keydown', (e) => {
   const escribiendo = e.target.closest?.('textarea,input,select')
   if (e.key === 'Escape') {
-    if (!$('#island-p').hidden) { $('#island-p').hidden = true; $('#island-b').setAttribute('aria-expanded', 'false'); $('#island-b').focus(); return }
     if (escribiendo) { e.target.blur(); return }
     const r = ruta(), clave = r.modo + '/' + r.tab
     if (clave === 'negocio/mapa' ? mapa.escape() : VISTAS[clave]?.obj.escape?.()) e.preventDefault()
@@ -211,9 +203,6 @@ addEventListener('keydown', (e) => {
   const modo = { 1: 'negocio', 2: 'builder', 3: 'startup' }[e.key]
   if (modo) { navegar(modo); e.preventDefault() }
   if (e.key === '/') { $('#say').focus(); e.preventDefault() }
-})
-document.addEventListener('click', (e) => {
-  if (!$('#island-p').hidden && !e.target.closest('#island')) { $('#island-p').hidden = true; $('#island-b').setAttribute('aria-expanded', 'false') }
 })
 $('.skip').addEventListener('click', (e) => { e.preventDefault(); main.focus() })
 

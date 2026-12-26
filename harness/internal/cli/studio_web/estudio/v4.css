@@ -258,3 +258,8 @@ main{flex:none;min-height:0}.nota{bottom:auto;top:40px}
 .titular{padding:10px 16px 9px;font:28px/1.05 var(--hd);letter-spacing:.01em;border-bottom:1px solid var(--ink);background:var(--paper-2);text-wrap:balance}
 .titular:empty{display:none}
 @media(max-width:860px){.titular{font-size:24px;padding:8px 12px}}
+/* Atena: la barra al ancho del contenido, el campo grande y la confirmación que se ve */
+#dock{width:auto;margin:14px var(--g) 12px}
+#say{font-size:20px;height:32px;line-height:32px}
+.dock-r.bien{color:var(--ink);font-weight:700;font-size:16px}
+@media(max-width:860px){#dock{position:static;margin:12px var(--g)}#say{font-size:18px}}
