@@ -27,45 +27,64 @@ var diceIncompleto = palabras("incompleta", "incompleto", "incompletas", "incomp
 
 type citasNodo struct{ codigo, pruebas []string }
 
-func citasPorNodo(m mapa.Mapa) map[string]citasNodo {
-	out := map[string]citasNodo{}
+// citasPorNodo da las partes con código de cada nodo: una función o una regla es una parte; un
+// componente son sus funciones y sus reglas.
+func citasPorNodo(m mapa.Mapa) map[string][]citasNodo {
+	out := map[string][]citasNodo{}
 	for _, f := range m.Funciones {
-		out[f.ID] = citasNodo{f.Codigo, f.Pruebas}
+		parte := citasNodo{f.Codigo, f.Pruebas}
+		out[f.ID] = append(out[f.ID], parte)
+		for _, c := range f.Componentes {
+			out[c] = append(out[c], parte)
+		}
 	}
 	for _, r := range m.Reglas {
-		out[r.ID] = citasNodo{r.Codigo, r.Pruebas}
+		parte := citasNodo{r.Codigo, r.Pruebas}
+		out[r.ID] = append(out[r.ID], parte)
+		out[r.Componente] = append(out[r.Componente], parte)
 	}
 	return out
 }
 
-// enCodigo calcula el estado de una afirmación y el nodo que lo decide.
-func enCodigo(a Afirmacion, nodos map[string]citasNodo, citas map[string]mapa.Cita) (EnCodigo, string) {
+// enCodigo calcula el estado de una afirmación y el nodo que lo decide. Probado exige que todas
+// las partes tengan código y prueba vigentes; basta una cita cambiada para perder el verde.
+func enCodigo(a Afirmacion, nodos map[string][]citasNodo, citas map[string]mapa.Cita) (EnCodigo, string) {
 	out := EnCodigo{Evidencia: []string{}}
-	var codigo, pruebas []string
+	var partes []citasNodo
 	nodo := ""
 	for _, r := range a.Relaciones {
-		if c, ok := nodos[r.A]; ok && !slices.Contains([]string{"contradice", "sustituye"}, r.Tipo) {
-			codigo, pruebas, nodo = append(codigo, c.codigo...), append(pruebas, c.pruebas...), primero(nodo, r.A)
+		if ps, ok := nodos[r.A]; ok && !slices.Contains([]string{"contradice", "sustituye"}, r.Tipo) {
+			partes, nodo = append(partes, ps...), primero(nodo, r.A)
 		}
 	}
 	if nodo == "" {
 		return out, ""
 	}
-	cambio := false
-	for _, c := range slices.Concat(codigo, pruebas) {
-		estado := citas[c].Estado
-		if estado == "" {
-			estado = "sin releer"
+	cambio, conCodigo, probadas := false, 0, 0
+	for _, p := range partes {
+		for _, c := range slices.Concat(p.codigo, p.pruebas) {
+			estado := citas[c].Estado
+			if estado == "" {
+				estado = "sin releer"
+			}
+			cambio = cambio || estado != mapa.CitaVigente && estado != mapa.CitaMovida
+			if e := c + " · " + estado; !slices.Contains(out.Evidencia, e) {
+				out.Evidencia = append(out.Evidencia, e)
+			}
 		}
-		cambio = cambio || estado != mapa.CitaVigente && estado != mapa.CitaMovida
-		out.Evidencia = append(out.Evidencia, c+" · "+estado)
+		if len(p.codigo) > 0 {
+			conCodigo++
+			if len(p.pruebas) > 0 {
+				probadas++
+			}
+		}
 	}
 	switch {
-	case len(codigo) == 0:
+	case conCodigo == 0:
 		out.Estado = SinCodigo
 	case cambio:
 		out.Estado = CodigoCambio
-	case len(pruebas) > 0:
+	case probadas == len(partes):
 		out.Estado = CodigoProbado
 	default:
 		out.Estado = CodigoParcial

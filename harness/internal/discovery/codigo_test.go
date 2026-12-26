@@ -26,12 +26,14 @@ func TestLaAfirmacionPierdeSuVerdeCuandoCambiaElCodigo(t *testing.T) {
 		Relaciones: []Relacion{{Tipo: "implementa", A: "filtrar"}}}
 	paga := Afirmacion{ID: h[:8] + "-c", Original: h, Texto: "Ya se puede pagar", Clase: "dicho", Naturaleza: "hecho", Horizonte: "ahora",
 		Relaciones: []Relacion{{Tipo: "implementa", A: "pagar"}}}
+	componente := Afirmacion{ID: h[:8] + "-d", Original: h, Texto: "El catálogo existe", Clase: "dicho", Naturaleza: "hecho", Horizonte: "ahora",
+		Relaciones: []Relacion{{Tipo: "implementa", A: "catalogo"}}}
 	citas := map[string]mapa.Cita{
 		"catalogo.go:3":      {Ruta: "catalogo.go", Linea: 3, Estado: mapa.CitaVigente},
 		"catalogo_test.go:7": {Ruta: "catalogo_test.go", Linea: 7, Estado: mapa.CitaVigente, Prueba: true},
 	}
 	e := Entrada{Mapa: m, Adoptado: true, Version: 1, Citas: citas, Originales: []Original{{Huella: h, Tipo: "research"}},
-		Extracciones: []Extraccion{{Original: h, Afirmaciones: []Afirmacion{filtra, incompleto, paga}}}, Intactos: map[string]bool{h: true}}
+		Extracciones: []Extraccion{{Original: h, Afirmaciones: []Afirmacion{filtra, incompleto, paga, componente}}}, Intactos: map[string]bool{h: true}}
 	vistas := func() map[string]Vista {
 		ix := Construir(e)
 		out := map[string]Vista{}
@@ -43,6 +45,10 @@ func TestLaAfirmacionPierdeSuVerdeCuandoCambiaElCodigo(t *testing.T) {
 	v := vistas()
 	if c := v[filtra.Texto].Codigo; c.Estado != CodigoProbado || !strings.Contains(strings.Join(c.Evidencia, " "), "catalogo_test.go:7") {
 		t.Fatalf("con código y prueba vigentes debería estar probado: %+v", c)
+	}
+	// Un componente es la suma de sus partes: con una función sin código, no está probado.
+	if c := v[componente.Texto].Codigo; c.Estado != CodigoParcial {
+		t.Errorf("un componente con una parte sin código debería quedar parcial: %+v", c)
 	}
 	if v[paga.Texto].Codigo.Estado != SinCodigo || v[paga.Texto].Estado != EnDisputa {
 		t.Errorf("un hecho sin código detrás debería quedar en disputa: %+v", v[paga.Texto])
