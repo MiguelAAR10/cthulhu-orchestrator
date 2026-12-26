@@ -18,9 +18,9 @@ func TestUnaIdeaFuturaNoDesviaElBorrador(t *testing.T) {
 		},
 	}
 	h := strings.Repeat("d", 64)
-	ahora := Afirmacion{ID: h[:8] + "-1", Original: h, Texto: "Corregir el filtro del catálogo", Clase: "dicho", Horizonte: "ahora",
+	ahora := Afirmacion{ID: h[:8] + "-1", Original: h, Texto: "Corregir el filtro del catálogo", Clase: "dicho", Horizonte: "ahora", Atribucion: Respaldado,
 		Relaciones: []Relacion{{Tipo: "implementa", A: "filtrar-catalogo"}}}
-	futura := Afirmacion{ID: h[:8] + "-2", Original: h, Texto: "Algún día aceptar pagos", Clase: "hipotesis", Horizonte: "futuro",
+	futura := Afirmacion{ID: h[:8] + "-2", Original: h, Texto: "Algún día aceptar pagos", Clase: "hipotesis", Horizonte: "futuro", Atribucion: Respaldado,
 		Relaciones: []Relacion{{Tipo: "implementa", A: "aceptar-pagos"}}}
 	borrador := func(as ...Afirmacion) (Borrador, Resumen) {
 		t.Helper()

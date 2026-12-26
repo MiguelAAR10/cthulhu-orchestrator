@@ -228,10 +228,12 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 			fmt.Fprintf(out, "⚖️ Juez: %d afirmaciones juzgadas contra su cita\n", n)
 		}
 	}
+	c := discovery.CerrarAtribucion(&x)
 	if err := discovery.GuardarExtraccion(b.dir, x); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "✍️ Escriba (%s): %d afirmaciones comprobadas, %d descartadas\n", modelo, len(x.Afirmaciones), len(x.Descartadas))
+	fmt.Fprintf(out, "✍️ Escriba (%s): %d afirmaciones con cita literal (%d respaldadas, %d insuficientes, %d ambiguas, %d sin juzgar), %d descartadas\n",
+		modelo, len(x.Afirmaciones), c[discovery.Respaldado], c[discovery.Insuficiente], c[discovery.Ambiguo], c[discovery.Pendiente], len(x.Descartadas))
 	// Leer un original largo puede durar más que el plazo de las lecturas locales: el resumen
 	// empieza su propio plazo, o un git cortado por tiempo pasaría por «no hay commits».
 	ctx, cancel := context.WithTimeout(context.Background(), plazoBrain)
@@ -278,7 +280,7 @@ func (b brainAbierto) vincular(ctx context.Context, id string, in io.Reader, out
 	case discovery.Desactualizado:
 		return fmt.Errorf("%s está pendiente: su original ya no coincide con la huella", id)
 	case discovery.EnDisputa:
-		if v.Atribucion != "" {
+		if v.Atribucion == discovery.Ambiguo || v.Atribucion == discovery.Contradicho {
 			return fmt.Errorf("%s no se adopta: su cita no sostiene con claridad lo que afirma (%s). Vuelve a extraerla o reescríbela", id, v.Atribucion)
 		}
 		return fmt.Errorf("%s contradice una decisión vigente y no se adopta. Para cambiar la decisión: %s brain anotar y %s brain adoptar NUEVA --reemplaza VIEJA", id, identidad.Comando(), identidad.Comando())
@@ -289,9 +291,14 @@ func (b brainAbierto) vincular(ctx context.Context, id string, in io.Reader, out
 	for _, r := range v.Relaciones {
 		fmt.Fprintf(out, "  %s %s · %s\n", r.Tipo, r.A, ix.Nodos[r.A].Nombre)
 	}
-	fmt.Fprint(out, "👉 Escribe «sí» para aceptar estos vínculos: ")
+	pide := "sí"
+	if !discovery.Respaldada(v.Afirmacion) {
+		pide = "sí, sin respaldo"
+		fmt.Fprintf(out, "⚠️ Su cita no está respaldada (%s): adoptarla es tu revisión, no la del juez.\n", cmp.Or(v.Atribucion, discovery.Pendiente))
+	}
+	fmt.Fprintf(out, "👉 Escribe «%s» para aceptar estos vínculos: ", pide)
 	linea, err := bufio.NewReader(in).ReadString('\n')
-	if err != nil || !strings.EqualFold(strings.TrimSpace(linea), "sí") {
+	if err != nil || !strings.EqualFold(strings.TrimSpace(linea), pide) {
 		return errors.New("sin confirmación, no cambió nada")
 	}
 	if err := discovery.Adoptar(b.dir, v.ID, discovery.ClaveAdopcion(v.Afirmacion)); err != nil {

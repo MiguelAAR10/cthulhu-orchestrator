@@ -100,7 +100,12 @@ const (
 	Contradicho  = "contradicho"
 	Insuficiente = "insuficiente"
 	Ambiguo      = "ambiguo"
+	Pendiente    = "pendiente" // nadie la juzgó (el juez no respondió o no la nombró)
 )
+
+// Respaldada: solo una cita que el juez dio por buena sostiene la afirmación. Insuficiente,
+// pendiente o vacía no bastan para adoptarla ni para llevarla a un borrador sin revisión humana.
+func Respaldada(a Afirmacion) bool { return a.Atribucion == Respaldado }
 
 type Descartada struct {
 	Propuesta string `json:"propuesta"`

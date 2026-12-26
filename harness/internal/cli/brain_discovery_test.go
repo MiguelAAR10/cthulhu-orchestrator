@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -88,7 +89,7 @@ func TestBrainDeUnaReunionAUnaDecision(t *testing.T) {
 			t.Fatalf("el Escriba no recibió %q:\n%s", want, prompt)
 		}
 	}
-	for _, want := range []string{"la cita no aparece literal en L1-2", "2 afirmaciones comprobadas, 1 descartadas", "En disputa", "contra nota/acuse", "La decisión sigue como estaba",
+	for _, want := range []string{"la cita no aparece literal en L1-2", "2 afirmaciones con cita literal (0 respaldadas, 0 insuficientes, 0 ambiguas, 2 sin juzgar), 1 descartadas", "En disputa", "contra nota/acuse", "La decisión sigue como estaba",
 		"panel «Panel»", "Contradice 1 decisiones"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("falta %q:\n%s", want, out)
@@ -186,7 +187,7 @@ func TestBrainLeeUnOriginalLargoSinMultiplicarElTope(t *testing.T) {
 		f, _ := strconv.ParseFloat(t, 64)
 		suma += f
 	}
-	if code != 0 || len(topes) != 4 || suma > 3.0001 || !strings.Contains(out, "contradicho según el juez") || !strings.Contains(out, "2 afirmaciones comprobadas, 1 descartadas") || !strings.Contains(out, "L401") {
+	if code != 0 || len(topes) != 4 || suma > 3.0001 || !strings.Contains(out, "contradicho según el juez") || !strings.Contains(out, "2 afirmaciones con cita literal (0 respaldadas, 0 insuficientes, 0 ambiguas, 2 sin juzgar), 1 descartadas") || !strings.Contains(out, "L401") {
 		t.Fatalf("topes %v, exit %d:\n%s", topes, code, out)
 	}
 }
@@ -219,5 +220,34 @@ func TestBrainExtraccionLargaNoAgotaElPlazoDelResumen(t *testing.T) {
 	os.WriteFile(archivo, []byte("Nota: la tienda abre a las nueve.\n"), 0o600)
 	if out, code := brain("", "subir", archivo, "--tipo", "idea", "--modelo", "m"); code != 0 || !strings.Contains(out, "Recomendación") {
 		t.Fatalf("exit %d:\n%s", code, out)
+	}
+}
+
+// Si el juez no responde, la afirmación queda pendiente, no comprobada; adoptarla pide que el
+// responsable diga que lo hace sin respaldo.
+func TestBrainSinRespaldoPideRevisionExplicita(t *testing.T) {
+	brain := entornoBrain(t)
+	dir := repoConBrain(t, "respaldo")
+	antes := preguntarEscriba
+	t.Cleanup(func() { preguntarEscriba = antes })
+	preguntarEscriba = func(_, p string, _ map[string]string, _ string) (string, error) {
+		if strings.Contains(p, "juez de atribución") {
+			return "", errors.New("se acabó el tiempo")
+		}
+		return `{"texto":"La tienda abre a las nueve","desde":1,"hasta":1,"cita":"la tienda abre a las nueve","clase":"dicho","tipo":"hecho","horizonte":"ahora","relaciones":[]}`, nil
+	}
+	archivo := filepath.Join(t.TempDir(), "nota.md")
+	os.WriteFile(archivo, []byte("Nota: la tienda abre a las nueve.\n"), 0o600)
+	out, code := brain("", "subir", archivo, "--tipo", "idea", "--modelo", "m")
+	if code != 0 || !strings.Contains(out, "0 respaldadas") || !strings.Contains(out, "1 sin juzgar") {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	huellas, _ := filepath.Glob(filepath.Join(dir, "discovery", "originales", "*.txt"))
+	id := discovery.IDAfirmacion(strings.TrimSuffix(filepath.Base(huellas[0]), ".txt"), "la tienda abre a las nueve", "La tienda abre a las nueve")
+	if out, code := brain("sí\n", "vincular", id); code == 0 || !strings.Contains(out, "no está respaldada (pendiente)") {
+		t.Fatalf("adoptó sin respaldo con un simple sí: %d\n%s", code, out)
+	}
+	if out, code := brain("sí, sin respaldo\n", "vincular", id); code != 0 {
+		t.Fatalf("el responsable no pudo adoptarla a sabiendas: %s", out)
 	}
 }

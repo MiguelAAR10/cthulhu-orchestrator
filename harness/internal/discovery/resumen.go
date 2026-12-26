@@ -106,8 +106,9 @@ func (r Resumen) recomendar() string {
 }
 
 // entraEnBorrador: solo lo que es para ahora, con su original intacto y sin disputa abierta.
+// Sin respaldo de su cita, solo entra si el responsable la adoptó a sabiendas.
 func entraEnBorrador(v Vista) bool {
-	return v.Horizonte == "ahora" && v.Estado != Desactualizado && v.Estado != EnDisputa
+	return v.Horizonte == "ahora" && v.Estado != Desactualizado && v.Estado != EnDisputa && (Respaldada(v.Afirmacion) || v.Estado == Adoptado)
 }
 
 // BorradorDe arma una tarjeta a partir de lo que es para ahora. No la propone.

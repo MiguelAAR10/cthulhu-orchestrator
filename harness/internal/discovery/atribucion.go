@@ -76,3 +76,15 @@ func ParaJuzgar(x Extraccion) string {
 	}
 	return b.String()
 }
+
+// CerrarAtribucion marca pendiente lo que quedó sin veredicto: vacío nunca se lee como respaldo.
+func CerrarAtribucion(x *Extraccion) (cuenta map[string]int) {
+	cuenta = map[string]int{}
+	for i := range x.Afirmaciones {
+		if x.Afirmaciones[i].Atribucion == "" {
+			x.Afirmaciones[i].Atribucion = Pendiente
+		}
+		cuenta[x.Afirmaciones[i].Atribucion]++
+	}
+	return cuenta
+}
