@@ -276,3 +276,15 @@ main{flex:none;min-height:0}.nota{bottom:auto;top:40px}
 img.mc{width:auto}
 /* Con el panel abierto, el nombre de cada capa bajo su kanji */
 .con-panel .capas b{display:block;font-size:13px;line-height:1.1;text-align:center}
+/* Móvil: el mapa en lista que se pulsa */
+.lista-movil{display:none}
+@media(max-width:860px){
+.lienzo-col>.lienzo{display:none}
+.lista-movil{display:grid;gap:8px;padding:12px;background:radial-gradient(var(--rule) .75px,transparent 1px) 0 0/20px 20px,var(--paper)}
+.lfila{display:grid;gap:4px;padding:10px 12px;background:var(--paper-2);border:1px solid var(--ink);box-shadow:3px 3px 0 var(--hard);text-align:left}
+.lfila .k{display:flex;align-items:center;gap:7px;font-size:15px}.lfila .nm{font:22px/1.05 var(--hd)}.lfila .meta{font-size:14px;color:var(--meta)}
+.lfila.k-p{background:var(--ink);color:var(--paper-2);box-shadow:4px 4px 0 var(--olive)}.lfila.k-p .k,.lfila.k-p .meta{color:var(--on-wall-2)}.lfila.k-p .nm{font-size:28px;text-transform:uppercase}[data-theme=dark] .lfila.k-p{color:var(--paper)}
+.lfila.k-c{margin-left:14px}.lfila.s-espera{border-color:var(--red);box-shadow:3px 3px 0 var(--red)}
+.lfila[aria-current]:not(.k-p){outline:2px solid var(--ink);outline-offset:2px;box-shadow:4px 4px 0 var(--olive)}
+.lfila.k-o,.lfila.k-d,.lfila.k-b,.lfila.k-v{border-style:dashed;box-shadow:none;background:var(--paper)}
+}

@@ -159,7 +159,9 @@ export function crearMapa({ alNavegar, alPreguntar }) {
   const panel = el('aside.panel', { 'aria-label': 'Detalle', tabindex: '-1' })
   // Qué es y qué te pide, en una línea sobre el lienzo.
   const titular = el('p.titular', { 'aria-live': 'polite' })
-  const raiz = el('section.mapa', { 'aria-label': 'Mapa del producto' }, capas, el('div.lienzo-col', {}, titular, lienzo), panel)
+  // Bajo 860 px el lienzo se cambia por una lista que se pulsa: el producto arriba, sus capacidades debajo.
+  const listaMovil = el('nav.lista-movil', { 'aria-label': 'Mapa en lista' })
+  const raiz = el('section.mapa', { 'aria-label': 'Mapa del producto' }, capas, el('div.lienzo-col', {}, titular, lienzo, listaMovil), panel)
 
   // ---- cámara ----
   const aplicar = () => {
@@ -368,6 +370,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
       else for (const e2 of S.els.values()) e2.classList.remove('nace')
     }
     paso(t0)
+    pintarLista()
     encuadrar(suave)
     if (dentro) S.els.get(S.foco)?.focus({ preventScroll: true })
   }
@@ -384,6 +387,26 @@ export function crearMapa({ alNavegar, alPreguntar }) {
       const toca = ar.a === S.foco || ar.b === S.foco
       cables.append(svg('path', { d, class: (toca ? 'on' : '') + (ar.punteada ? ' dash' : '') }))
     }
+  }
+
+  // ---- la lista de móvil: los mismos nodos, en filas que se pulsan ----
+  function pintarLista() {
+    const N = S.M.N, filas = []
+    const fila = (n, extra = '') => {
+      const [sk, st] = n.st || ['desc', '']
+      const av = n.raw?.avance?.porcentaje
+      return el(`button.lfila.k-${n.t}.s-${sk}${extra}`, { type: 'button', 'aria-current': n.id === S.foco ? 'true' : null, on: { click: () => (n.t === 'mas' ? abrirLista(n) : n.id === S.foco ? alternarPanel(true) : alNavegar(n.id)) } },
+        el('span.k', {}, n.t === 'p' ? null : el('i.mark.s-' + sk), n.t === 'p' ? (S.M.ejemplo ? 'Producto · ejemplo' : 'Producto') : TIPO[n.t]),
+        el('span.nm', { text: n.nombre }),
+        el('span.meta', { text: n.t === 'p' ? 'Para ' + lower(n.para) : [st, av == null ? '' : av + ' %'].filter(Boolean).join(' · ') }))
+    }
+    filas.push(fila(N.get('p')))
+    const foco = N.get(S.foco)
+    if (foco && foco.t !== 'p' && foco.t !== 'c') filas.push(fila(foco, '.aqui'))
+    const visibles = [...N.values()].filter((n) => n.t === 'c' || ('bvod'.includes(n.t) && S.capas.has(CAPA[n.t])))
+    if (!visibles.some((n) => n.t === 'c')) for (const n of N.values()) if (n.t === 'x' && S.capas.has('ingenieria')) visibles.push(n)
+    for (const n of visibles) filas.push(fila(n))
+    listaMovil.replaceChildren(...filas)
   }
 
   // ---- panel: un solo detalle, corto; el resto al pedirlo ----
