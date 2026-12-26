@@ -109,7 +109,7 @@ func TestBrainDeUnaReunionAUnaDecision(t *testing.T) {
 	h := strings.TrimSuffix(filepath.Base(huellas[0]), ".txt")
 	disputada := discovery.IDAfirmacion(h, "el aviso cuente como entregado aunque nadie lo confirme", "Recepción quiere dar el aviso por entregado sin confirmación")
 	senal := discovery.IDAfirmacion(h, "no sabemos cuántos avisos se pierden", "No se sabe cuántos avisos se pierden")
-	if out := debe(1, "sí\n", "vincular", disputada); !strings.Contains(out, "contradice una decisión vigente") {
+	if out := debe(1, "sí\n", "vincular", disputada); !strings.Contains(out, "está en disputa y no se adopta. Choca con nota/acuse") {
 		t.Fatal(out)
 	}
 	if out := debe(0, "", "impacto", "avisos"); !strings.Contains(out, "avisar-recepcion") || !strings.Contains(out, "acuse-obligatorio") || !strings.Contains(out, senal) {

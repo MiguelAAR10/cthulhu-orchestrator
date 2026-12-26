@@ -280,10 +280,7 @@ func (b brainAbierto) vincular(ctx context.Context, id string, in io.Reader, out
 	case discovery.Desactualizado:
 		return fmt.Errorf("%s está pendiente: su original ya no coincide con la huella", id)
 	case discovery.EnDisputa:
-		if v.Atribucion == discovery.Ambiguo || v.Atribucion == discovery.Contradicho {
-			return fmt.Errorf("%s no se adopta: su cita no sostiene con claridad lo que afirma (%s). Vuelve a extraerla o reescríbela", id, v.Atribucion)
-		}
-		return fmt.Errorf("%s contradice una decisión vigente y no se adopta. Para cambiar la decisión: %s brain anotar y %s brain adoptar NUEVA --reemplaza VIEJA", id, identidad.Comando(), identidad.Comando())
+		return motivoDisputa(ix, v)
 	case discovery.Adoptado:
 		return fmt.Errorf("%s ya está adoptada", id)
 	}
@@ -306,6 +303,30 @@ func (b brainAbierto) vincular(ctx context.Context, id string, in io.Reader, out
 	}
 	fmt.Fprintln(out, "Guardado.")
 	return nil
+}
+
+// motivoDisputa dice por qué no se adopta, con la fuente real de la disputa: la propia cita o lo
+// que contradice (una decisión, una regla o el código).
+func motivoDisputa(ix *discovery.Indice, v discovery.Vista) error {
+	if v.Atribucion == discovery.Ambiguo || v.Atribucion == discovery.Contradicho {
+		return fmt.Errorf("%s no se adopta: su cita no sostiene con claridad lo que afirma (%s). Vuelve a extraerla o reescríbela", v.ID, v.Atribucion)
+	}
+	var contra []string
+	decision := false
+	for _, d := range ix.Disputas {
+		if d.Afirmacion == v.ID {
+			contra = append(contra, fmt.Sprintf("%s: %s (%s)", d.Contra, d.ContraTexto, d.FuenteContra))
+			decision = decision || ix.Nodos[d.Contra].Tipo == "decision" || ix.Nodos[d.Contra].Tipo == "regla"
+		}
+	}
+	if len(contra) == 0 {
+		return fmt.Errorf("%s está en disputa y no se adopta", v.ID)
+	}
+	msg := fmt.Sprintf("%s está en disputa y no se adopta. Choca con %s", v.ID, strings.Join(contra, "; "))
+	if decision {
+		msg += fmt.Sprintf(". Para cambiar una decisión: %s brain anotar y %s brain adoptar NUEVA --reemplaza VIEJA", identidad.Comando(), identidad.Comando())
+	}
+	return errors.New(msg)
 }
 
 // mapaYDecisiones lee el mapa adoptado y las decisiones vigentes del Brain, sin cambiar nada.
