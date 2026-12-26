@@ -38,7 +38,9 @@ var comandos = map[string][]string{
 	"msg":           {"send", "reconciliar", "leer"},
 	"mem":           {"add", "ver", "compactar"},
 	"integraciones": nil,
-	"ficha":         nil, "respuestas": nil, // orq2 only
+	"cuentas":       nil,                            // orq2 only
+	"equipo":        {"proponer", "aprobar", "ver"}, // orq2 only
+	"ficha":         nil, "respuestas": nil,         // orq2 only
 	"slice": {"abrir", "tomar", "alcance", "verificar", "ruta", "rehuella", "reabrir", "reintentar", "cerrar",
 		"lanzar", "examen", "podar", "juntar", "contrato", "decidir", "tarjeta", "aprobar", "recibo", "estado"},
 	"sesion":   {"ver", "abrir", "cerrar", "reenviar"},
