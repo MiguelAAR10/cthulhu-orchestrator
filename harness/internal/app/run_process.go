@@ -57,8 +57,37 @@ func (s runStore) command(ctx context.Context, spec RunSpec) (*exec.Cmd, error) 
 
 func scopeName(op string) string { return "orq-run-" + op + ".scope" }
 
-// startInSlice no tiene plan B: sin el límite de la VM no se lanza nada.
+// sinSystemdUsuario dice por qué no hay systemd de usuario, o vacío si lo hay. Solo cuenta lo
+// que no cambia de un lanzamiento a otro: los comandos y el socket del gestor de usuario. Un
+// systemd que existe pero falla no es ausencia: entonces no se lanza nada. Las pruebas lo cambian.
+var sinSystemdUsuario = func() string {
+	for _, bin := range []string{"systemd-run", "systemctl"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			return "no hay " + bin + " en el PATH"
+		}
+	}
+	runtime := os.Getenv("XDG_RUNTIME_DIR")
+	if runtime == "" {
+		runtime = fmt.Sprintf("/run/user/%d", os.Getuid())
+	}
+	if _, err := os.Stat(filepath.Join(runtime, "systemd", "private")); err != nil {
+		return "no hay gestor de systemd de usuario (" + filepath.Join(runtime, "systemd", "private") + ")"
+	}
+	return ""
+}
+
+// startInSlice pone el agente en el límite de la VM. Donde no hay systemd de usuario (un
+// contenedor, la CI) lo lanza directo, en su propia sesión y grupo de procesos, sin el tope de
+// cgroup, y lo anota en el lanzamiento. Si systemd de usuario existe y no puede poner el
+// scope, no se lanza nada.
 func (a *activeRun) startInSlice(target *exec.Cmd, stdin io.Reader) (*os.File, error) {
+	if motivo := sinSystemdUsuario(); motivo != "" {
+		gate, err := a.startShell(target, stdin, "")
+		if err == nil {
+			a.sinScope = motivo
+		}
+		return gate, err
+	}
 	gate, err := a.startInScope(target, stdin)
 	if err == nil {
 		return gate, nil

@@ -31,6 +31,7 @@ type activeRun struct {
 	agent, supervisor          sysinfo.ProcesoID
 	question                   questionSnapshot
 	scope, contract, slice     string
+	sinScope                   string // por qué corre sin el límite de la VM
 	cmd                        *exec.Cmd
 	log                        *os.File
 	logOffset                  int64
@@ -485,6 +486,9 @@ func (s runStore) startLocked(a *activeRun, target *exec.Cmd, ram float64, stdin
 		a.start.Datos["containment"] = "cgroup"
 		a.start.Datos["scope"] = filepath.Base(a.scope)
 		a.start.Datos["scope_path"] = a.scope
+	}
+	if a.sinScope != "" {
+		a.start.Datos["containment_note"] = "sin systemd de usuario, sin tope de cgroup: " + a.sinScope
 	}
 	if relativeTo(spec.Log, os.TempDir()) {
 		a.start.Datos["log_ephemeral"] = true

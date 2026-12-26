@@ -264,6 +264,7 @@ func TestArregloPequenoSinRevisor(t *testing.T) {
 func TestMisionSinScopeNoLanza(t *testing.T) {
 	s, id := misionLista(t, "")
 	s.sinSlice = false // el systemd-run de prueba rechaza --scope
+	conSystemdUsuario(t)
 	r := pasoMision(t, s, id, "construir")
 	if r.Commit != "" || !strings.Contains(r.Motivo, "cthulhu.slice") {
 		t.Fatalf("corrió sin límite: commit %q motivo %q", r.Commit, r.Motivo)
