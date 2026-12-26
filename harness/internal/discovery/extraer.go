@@ -59,8 +59,8 @@ type propuesta struct {
 // IDAfirmacion es estable: sale del original, de la cita y de lo que se afirma, no del orden de
 // extracción. Si el texto cambia de sentido, cambia la identidad y la adopción anterior no vale.
 func IDAfirmacion(huella, cita, texto string) string {
-	h := sha256.Sum256([]byte(normal(cita) + "\n" + normal(texto)))
-	return huella[:8] + "-" + hex.EncodeToString(h[:4])
+	h := sha256.Sum256([]byte(huella + "\n" + normal(cita) + "\n" + normal(texto)))
+	return huella[:12] + "-" + hex.EncodeToString(h[:8])
 }
 
 // MaxAfirmaciones por original: de sobra para leerlo entero por tramos, con techo.

@@ -56,8 +56,12 @@ func (ix *Indice) Resumir(huella string) (Resumen, error) {
 			r.FaltaSaber = append(r.FaltaSaber, fmt.Sprintf("%s (%s): %s", v.ID, cmp.Or(v.Naturaleza, v.Clase), v.Texto))
 		}
 	}
+	propias := map[string]bool{}
+	for _, v := range r.Afirmaciones {
+		propias[v.ID] = true
+	}
 	for _, d := range ix.Disputas {
-		if strings.HasPrefix(d.Afirmacion, huella[:8]+"-") {
+		if propias[d.Afirmacion] { // por id completo: dos huellas pueden empezar igual
 			r.Contradice = append(r.Contradice, d)
 		}
 	}

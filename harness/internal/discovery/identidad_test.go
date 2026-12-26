@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"orq/internal/mapa"
 )
 
 // La identidad de una afirmación sale de lo que dice y de dónde lo dice, no del orden en que el
@@ -70,5 +72,24 @@ func TestLaAdopcionNoPasaAOtraInterpretacion(t *testing.T) {
 		if got := estado(otra); got == Adoptado {
 			t.Errorf("cambiar %s conservó la adopción", nombre)
 		}
+	}
+}
+
+// Dos originales cuyas huellas empiezan igual no comparten disputas ni identidades: se compara la
+// huella entera y el id lleva 64 bits del contenido.
+func TestHuellasConElMismoPrefijoNoSeMezclan(t *testing.T) {
+	m := mapa.Mapa{Componentes: []mapa.Componente{{ID: "caja", Nombre: "Caja"}}, Reglas: []mapa.Regla{{ID: "ticket", Texto: "Siempre ticket", Componente: "caja"}}}
+	h1, h2 := strings.Repeat("a", 32)+strings.Repeat("1", 32), strings.Repeat("a", 32)+strings.Repeat("2", 32)
+	contra := Afirmacion{ID: IDAfirmacion(h1, "sin ticket", "Vender sin ticket"), Original: h1, Texto: "Vender sin ticket", Horizonte: "ahora",
+		Relaciones: []Relacion{{Tipo: "contradice", A: "ticket"}}}
+	otra := Afirmacion{ID: IDAfirmacion(h2, "con ticket", "Vender con ticket"), Original: h2, Texto: "Vender con ticket", Horizonte: "ahora"}
+	if len(contra.ID) < 12+1+16 || strings.HasPrefix(otra.ID, contra.ID[:len(contra.ID)-16]) && contra.ID == otra.ID {
+		t.Fatalf("ids cortos o iguales: %s %s", contra.ID, otra.ID)
+	}
+	e := Entrada{Mapa: m, Adoptado: true, Version: 1, Originales: []Original{{Huella: h1}, {Huella: h2}}, Intactos: map[string]bool{h1: true, h2: true},
+		Extracciones: []Extraccion{{Original: h1, Afirmaciones: []Afirmacion{contra}}, {Original: h2, Afirmaciones: []Afirmacion{otra}}}}
+	r, err := Construir(e).Resumir(h2)
+	if err != nil || len(r.Contradice) != 0 {
+		t.Fatalf("el resumen de un original muestra disputas de otro con el mismo prefijo: %+v %v", r.Contradice, err)
 	}
 }
