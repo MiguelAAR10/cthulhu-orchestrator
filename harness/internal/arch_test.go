@@ -42,12 +42,15 @@ var capa = map[string]int{
 	"arquitectura": 1, "config": 1, "proyectos": 1, "diario": 1, "skilleval": 1, "ticket": 1, "recursos": 1, "watch": 1, "escriba": 1, "discovery": 1, "calidad": 1, "tui": 1, "vida": 1, "panel": 1, "missioncontrol": 1,
 	// adaptadores y base: todo lo que ejecuta un proceso o lee el sistema
 	"terminal": 0, "terminal/herdr": 0, "terminal/orca": 0, "terminal/fake": 0, "agente": 0, "testgit": 0,
-	"sandbox": 0, "gitx": 0, "ghx": 0, "linearx": 0, "sysinfo": 0, "orqdir": 0, "identidad": 0, "sincolor": 0, "limits": 0, "state": 0, "aviso": 0,
+	"sandbox": 0, "codigo": 0, "gitx": 0, "ghx": 0, "linearx": 0, "sysinfo": 0, "orqdir": 0, "identidad": 0, "sincolor": 0, "limits": 0, "state": 0, "aviso": 0,
 }
 
 func TestLosImportsSoloBajan(t *testing.T) {
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && d.Name() == "testdata" {
+			return filepath.SkipDir // módulos de ejemplo de las pruebas, no paquetes de orq
+		}
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") {
 			return err
 		}
