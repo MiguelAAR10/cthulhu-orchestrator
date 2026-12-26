@@ -32,8 +32,10 @@ func runMapa(args []string, in io.Reader, out, errs io.Writer) int {
 
 // LeerMapa es lo que usa Studio: junta el mapa adoptado con las misiones y el código leído.
 func LeerMapa(ctx context.Context, s app.Encargos, codigo arquitectura.Mapa, fallo error) (app.VistaMapa, error) {
-	return s.MapaProducto(ctx, codigo, fallo, func(h string) string { return identidad.Comando() + " mapa adoptar " + h })
+	return s.MapaProducto(ctx, codigo, fallo, ordenAdoptar)
 }
+
+func ordenAdoptar(h string) string { return identidad.Comando() + " mapa adoptar " + h }
 
 func ordenMapa(args []string, in io.Reader, out io.Writer) error {
 	uso := errors.New(strings.ReplaceAll(strings.TrimSpace(usoMapa), "orq2", identidad.Comando()))

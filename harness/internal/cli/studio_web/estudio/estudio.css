@@ -1,0 +1,23 @@
+/* Lo que el original no tenía: selector de proyecto, aviso de mapa propuesto y citas al código. Mismas piezas. */
+.brand select{max-width:min(34vw,260px);padding:2px 4px;border:1px solid var(--rule);border-radius:7px 3px;background:var(--paper-2);color:var(--ink);font:21px/1.05 var(--hd)}
+.tools .mapstate{padding:7px 8px;min-height:30px;border-color:var(--clay);background:var(--clay-t);color:var(--ink)}
+.tools .mapstate button{min-height:0;padding:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;text-align:left}
+.tools .mapstate button:hover{background:none;color:var(--blue)}
+#detail .code{display:block;width:fit-content;max-width:100%;margin:4px 0;padding:6px 9px;font-size:13px;overflow-wrap:anywhere}
+#detail .code.order{background:var(--ink);color:var(--paper-2);user-select:all}
+#detail .plain{margin:6px 0 12px;padding-left:20px}
+#detail .notice,.notice{margin:14px 0;padding:10px 12px;border:1px solid var(--clay);border-inline-start-width:4px;background:var(--clay-t);color:var(--ink)}
+.notice p{margin:4px 0!important}
+#detail progress{width:100%;margin-bottom:12px}
+#atlas .atlas-hero h2.long{max-width:22ch;font-size:clamp(34px,4.6vw,62px)}
+#atlas .atlas-steps:not(:has(.atlas-wire)){display:grid;gap:7px}
+#atlas .atlas-source.plain{font-family:var(--mono)}
+#atlas .atlas-stack{display:grid;gap:7px;min-width:0;align-content:center}
+#atlas .atlas-container-row+.atlas-container-row{margin-top:12px}
+#atlas .atlas-ticket-id{font:600 14px var(--px)}
+#atlas .atlas-paper>p{margin:0 0 10px}
+#atlas .notice{font:15px/1.5 system-ui,sans-serif}
+.order{overflow-wrap:anywhere;font:14px/1.4 var(--mono)}
+code.order{display:inline-block;padding:6px 9px;background:var(--ink);color:var(--paper-2);user-select:all}
+@media(max-width:480px){.brand select{max-width:38vw;font-size:19px}.tools .mapstate{order:3;flex-basis:100%}}
+#atlas .atlas-container-row:has(.atlas-stack)>.atlas-core{align-self:center}

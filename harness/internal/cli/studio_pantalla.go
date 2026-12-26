@@ -47,6 +47,7 @@ type paginaStudio struct {
 	Skills        []skillsStudio
 	Personales    []habilidades.Habilidad
 	PersonalesMal int
+	puerto        int // donde escucha el Studio; 0 fuera de él
 }
 
 func plural(n int, uno, varios string) string {

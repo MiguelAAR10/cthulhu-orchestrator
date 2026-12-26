@@ -35,7 +35,7 @@ func runDemo(args []string, out, errs io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(out, `%s, en %s
-  Cuatro misiones de muestra: propuesta, en curso, retomada y entregada. Ninguna ocurrió.
+  Cinco misiones de muestra: propuesta, en curso, retomada, entregada e integrada. Ninguna ocurrió.
   No se pueden aprobar ni ejecutar, y no cuentan en las medidas.
 
   Para verlo:

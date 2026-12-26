@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cthulhu Studio</title>
+<link rel="icon" href="octo.png">
+<script src="v4-tema.js"></script>
+<link rel="preload" href="jersey10.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="v4.css">
+<script type="module" src="v4.js"></script></head>
+<body>
+<a class="skip" href="#main">Ir al contenido</a>
+<header class="bar-top">
+ <a class="brand" href="#negocio/mapa" aria-label="Cthulhu Studio, inicio"><i aria-hidden="true"></i><span>Cthulhu</span></a>
+ <nav id="modes" aria-label="Modo"></nav>
+ <div id="island"><button id="island-b" type="button" aria-expanded="false" aria-controls="island-p"></button><div id="island-p" hidden></div></div>
+ <button id="theme" class="icon-btn" type="button"></button>
+</header>
+<div class="sub">
+ <label class="proy" hidden><span class="sr">Proyecto</span><select id="proyecto"></select></label>
+ <nav id="tabs" aria-label="Secciones"></nav>
+ <button id="espera" class="alerta" type="button" hidden></button>
+</div>
+<section class="crew" aria-label="Equipo"><p class="k">Equipo</p><ul id="crew-l"></ul></section>
+<main id="main" tabindex="-1"></main>
+<footer id="cifras" aria-label="Cifras del proyecto"></footer>
+<div id="dock">
+ <form id="ask" aria-label="Hablar con Atena">
+  <span id="dock-m" aria-hidden="true"></span>
+  <div class="dock-t"><label class="sr" for="say">Escribe a Atena</label><textarea id="say" rows="1" maxlength="4000" placeholder="Cuéntale algo a Atena"></textarea><p id="dock-e" class="dock-e" aria-live="polite"></p></div>
+  <button class="btn ink" type="button" disabled title="Enviar desde aquí aún no está autorizado">Pendiente de tu sí</button>
+ </form>
+</div>
+<noscript>Studio necesita JavaScript. Lo mismo está en la terminal: cthulhu mapa.</noscript>
+</body></html>

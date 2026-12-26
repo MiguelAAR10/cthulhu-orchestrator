@@ -16,7 +16,9 @@ import (
 // VistaMapa une el mapa adoptado con los hechos: misiones, agentes, código y pruebas. Lo que no
 // consta va vacío y se explica en Falta. Ningún porcentaje sale de una opinión.
 type VistaMapa struct {
+	Ejemplo     bool              `json:"datos_de_ejemplo,omitempty"`
 	Adoptado    bool              `json:"adoptado"`
+	Propuesta   bool              `json:"propuesta,omitempty"` // lo que se ve es una propuesta: nadie la ha adoptado
 	Version     int               `json:"version,omitempty"`
 	Huella      string            `json:"huella,omitempty"`
 	Propuestos  []MapaPropuesto   `json:"propuestos"`
@@ -210,17 +212,37 @@ func contiene(carpeta, ruta string) bool {
 // MapaProducto solo lee. codigo es la lectura de arquitectura del mismo proyecto; falloCodigo, por
 // qué no se pudo hacer. orden da el texto para adoptar una propuesta.
 func (s Encargos) MapaProducto(ctx context.Context, codigo arquitectura.Mapa, falloCodigo error, orden func(huella string) string) (VistaMapa, error) {
-	v := VistaMapa{Propuestos: []MapaPropuesto{}, Vinculos: []VinculoPropuesto{}, Componentes: []VistaComponente{}, Reglas: []VistaRegla{}, Funciones: []VistaFuncion{}, SinFuncion: []MisionMapa{}, Falta: []string{}}
-	version, m, citas, err := mapa.Actual(ctx, s.root)
-	if err != nil {
+	if EsEjemplo(s.root) {
+		m, citas := mapaEjemplo()
+		v, err := s.vistaMapa(mapa.Version{Numero: 1, Huella: "ejemplo", Estado: mapa.Vigente}, m, citas, codigo, falloCodigo, orden)
+		v.Ejemplo = true
 		return v, err
 	}
+	version, m, citas, err := mapa.Actual(ctx, s.root)
+	if err != nil {
+		return VistaMapa{}, err
+	}
+	return s.vistaMapa(version, m, citas, codigo, falloCodigo, orden)
+}
+
+// MapaPropuesto enseña entera la última propuesta, marcada como tal. Falso si no hay ninguna.
+func (s Encargos) MapaPropuesto(ctx context.Context, codigo arquitectura.Mapa, falloCodigo error, orden func(huella string) string) (VistaMapa, bool, error) {
+	version, m, citas, err := mapa.UltimaPropuesta(ctx, s.root)
+	if err != nil || version.Huella == "" {
+		return VistaMapa{}, false, err
+	}
+	v, err := s.vistaMapa(version, m, citas, codigo, falloCodigo, orden)
+	return v, err == nil, err
+}
+
+func (s Encargos) vistaMapa(version mapa.Version, m mapa.Mapa, citas map[string]mapa.Cita, codigo arquitectura.Mapa, falloCodigo error, orden func(huella string) string) (VistaMapa, error) {
+	v := VistaMapa{Propuestos: []MapaPropuesto{}, Vinculos: []VinculoPropuesto{}, Componentes: []VistaComponente{}, Reglas: []VistaRegla{}, Funciones: []VistaFuncion{}, SinFuncion: []MisionMapa{}, Falta: []string{}}
 	versiones, err := mapa.Versiones(s.root)
 	if err != nil {
 		return v, err
 	}
 	for _, x := range versiones {
-		if x.Estado == mapa.Propuesto && x.Numero > version.Numero { // una anterior al vigente ya quedó atrás
+		if x.Estado == mapa.Propuesto && (x.Numero > version.Numero || x.Huella == version.Huella) { // una anterior al vigente ya quedó atrás
 			v.Propuestos = append(v.Propuestos, MapaPropuesto{x.Numero, x.Huella, x.Resumen, orden(x.Huella[:12])})
 		}
 	}
@@ -228,11 +250,14 @@ func (s Encargos) MapaProducto(ctx context.Context, codigo arquitectura.Mapa, fa
 	if err != nil {
 		return v, err
 	}
+	if EsEjemplo(s.root) {
+		lista = MisionesEjemplo()
+	}
 	misiones := map[string]MisionStudio{}
 	for _, x := range lista {
 		misiones[x.ID] = x
 	}
-	if version.Huella != "" {
+	if version.Huella != "" && !EsEjemplo(s.root) { // el ejemplo no tiene misiones reales que vincular
 		if m, v.Vinculos, err = s.enlazar(m); err != nil {
 			return v, err
 		}
@@ -256,10 +281,11 @@ func (s Encargos) MapaProducto(ctx context.Context, codigo arquitectura.Mapa, fa
 		}
 		return out, duda
 	}
-	v.Adoptado, v.Version, v.Huella = version.Huella != "", version.Numero, version.Huella
+	v.Adoptado, v.Version, v.Huella = version.Estado == mapa.Vigente, version.Numero, version.Huella
+	v.Propuesta = version.Estado == mapa.Propuesto
 	v.Producto = VistaProducto{Nombre: m.Producto.Nombre, Que: m.Producto.Que, ParaQuien: cmp.Or(m.Producto.ParaQuien, Desconocido)}
 	v.Producto.Citas, _ = relee(m.Producto.Citas)
-	if !v.Adoptado {
+	if version.Huella == "" {
 		v.Producto.Nombre, v.Producto.Que = path.Base(s.root), Desconocido
 		if p, err := proyectos.De(s.root); err == nil && p != nil {
 			v.Producto.Nombre, v.Producto.Que = p.Nombre, cmp.Or(p.Proposito, Desconocido)

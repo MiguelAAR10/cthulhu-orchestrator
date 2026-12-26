@@ -52,7 +52,7 @@ func (p paginaStudio) Ir(ruta string) string { return p.sitio(ruta) }
 
 // Aca cambia de proyecto sin cambiar de vista. Una misión pertenece a uno solo.
 func (p paginaStudio) Aca(id string) string {
-	return enlace(cmp.Or(map[string]string{"hoy": "/hoy", "agentes": "/agentes", "historia": "/historia", "conocimiento": "/conocimiento", "arquitectura": "/arquitectura", "skills": "/skills", "ayuda": "/ayuda"}[p.Vista], "/"), "p", id)
+	return enlace(cmp.Or(map[string]string{"hoy": "/hoy", "agentes": "/agentes", "historia": "/historia", "conocimiento": "/conocimiento", "arquitectura": "/arquitectura", "skills": "/skills", "ayuda": "/ayuda"}[p.Vista], "/sala"), "p", id)
 }
 
 // Abrir enseña un componente de la arquitectura.

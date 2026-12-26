@@ -41,7 +41,7 @@ func runStudioVivo(args []string, out, errs io.Writer) int {
 	}
 	fs := flag.NewFlagSet("studio", flag.ContinueOnError)
 	fs.SetOutput(errs)
-	puerto := fs.Int("puerto", 13150, "puerto local")
+	puerto := fs.Int("puerto", puertoStudio, "puerto local")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *puerto < 0 || *puerto > 65535 {
 		fmt.Fprint(errs, usoStudio+usoStudioDatos)
 		return 2
@@ -108,6 +108,10 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			http.ServeContent(w, r, archivo, time.Time{}, bytes.NewReader(raw))
 			return
 		}
+		if r.URL.Path == "/" || r.URL.Path == "/estudio" { // la portada; la Sala de antes sigue en /sala
+			http.Redirect(w, r, enlace("/estudio/", "p", r.URL.Query().Get("p")), http.StatusFound)
+			return
+		}
 		if archivo, ok := strings.CutPrefix(r.URL.Path, "/estudio/"); ok {
 			raw, nombre, ok := archivoEstudio(archivo)
 			if !ok {
@@ -124,6 +128,7 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 		defer turno.Unlock()
 		var page, errs bytes.Buffer
 		v := paginaStudio{Nombre: nombre, Titulo: nombre, Hora: time.Now().Format("15:04:05"), Cada: 4}
+		v.puerto, _ = strconv.Atoi(puerto)
 		if !v.elegir(s, nombre, r.URL.Query().Get("p")) {
 			http.NotFound(w, r)
 			return
@@ -133,11 +138,11 @@ func studioHandler(s app.Encargos, nombre, addr string) http.Handler {
 			return
 		}
 		id, esMision := strings.CutPrefix(r.URL.Path, "/mision/")
-		if r.URL.Path != "/" && r.URL.Path != "/producto" {
+		if r.URL.Path != "/sala" && r.URL.Path != "/producto" {
 			v.contarPendientes()
 		}
 		switch {
-		case r.URL.Path == "/":
+		case r.URL.Path == "/sala":
 			v.Vista = "misiones"
 			ms := v.misiones()
 			v.repartir(ms)
