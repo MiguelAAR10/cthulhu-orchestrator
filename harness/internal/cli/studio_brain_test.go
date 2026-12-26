@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -83,10 +84,18 @@ func TestStudioBrainEImpactoLeenElProyectoElegido(t *testing.T) {
 	if b := pide("/api/impacto?nodo=cobro&p=" + p.ID); !strings.Contains(b, `"encontrado":true`) || !strings.Contains(b, `"pagar"`) {
 		t.Fatalf("el impacto no sale del proyecto elegido: %s", b)
 	}
-	if b := pide("/api/brain?p=" + p.ID); !strings.Contains(b, `"proyecto":"`+p.ID+`"`) || strings.Contains(b, `"fallo"`) {
+	if b := pide("/api/brain?p=" + p.ID); !strings.Contains(b, `"proyecto":"`+p.ID+`"`) || strings.Contains(b, `"fallo"`) || !strings.Contains(b, `"sin_brain":true`) {
 		t.Fatalf("el Brain no sale del proyecto elegido: %s", b)
 	}
 	if b := pide("/api/impacto?nodo=cobro&p=aqui"); strings.Contains(b, `"encontrado":true`) {
 		t.Fatalf("el proyecto de arranque no tiene mapa, pero el impacto lo encuentra: %s", b)
+	}
+}
+
+// Si hay misiones cuya aceptación no se pudo leer, /api/medicion lo dice: la UI no pinta un 0 seguro.
+func TestStudioMedicionDiceCuantasNoSePudieronLeer(t *testing.T) {
+	raw, err := json.Marshal(medicionDe(app.ResumenMedicion{Aceptadas: 0, SinSaber: 2}))
+	if err != nil || !strings.Contains(string(raw), `"sin_saber":2`) {
+		t.Fatalf("%v %s", err, raw)
 	}
 }

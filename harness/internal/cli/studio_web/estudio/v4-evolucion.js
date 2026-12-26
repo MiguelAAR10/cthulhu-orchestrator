@@ -42,7 +42,13 @@ function minutos(sobre) {
   return el('div.resumen.minutos', { role: 'group', 'aria-label': 'Minutos tuyos por misión aceptada' },
     celda('Tuyos por aceptada', m?.minutos_propios_por_aceptada, 'solo los de cada aceptada'),
     celda('Totales por aceptada', m?.minutos_totales_por_aceptada, 'también lo fallido y lo sin asignar'),
-    el('div.cifra', {}, el('span.k', { text: 'Aceptadas' }), el('b', { class: m && !m.datos_de_ejemplo ? '' : 'nose', text: m && !m.datos_de_ejemplo ? String(m.aceptadas) : DESCONOCIDO }), el('small', { text: m?.datos_de_ejemplo ? 'el ejemplo no se mide' : m ? '' : say(sobre?.fallo, 'sin respuesta') })))
+    aceptadas(m, sobre))
+}
+// Si alguna misión no se pudo leer, la cifra no es segura: «desconocido», nunca un 0.
+function aceptadas(m, sobre) {
+  const sabe = m && !m.datos_de_ejemplo && !(m.sin_saber > 0)
+  const nota = m?.datos_de_ejemplo ? 'el ejemplo no se mide' : m?.sin_saber > 0 ? `${m.sin_saber} sin poder leer` : m ? '' : say(sobre?.fallo, 'sin respuesta')
+  return el('div.cifra', {}, el('span.k', { text: 'Aceptadas' }), el('b', { class: sabe ? '' : 'nose', text: sabe ? String(m.aceptadas) : DESCONOCIDO }), el('small', { text: nota }))
 }
 
 export function crearEvolucion() {

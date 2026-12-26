@@ -69,6 +69,7 @@ type Indice struct {
 	Afirmaciones []Vista         `json:"afirmaciones"`
 	Disputas     []Disputa       `json:"en_disputa"`
 	Incompleto   []string        `json:"incompleto"`
+	SinBrain     bool            `json:"sin_brain,omitempty"` // solo con el mapa: sin afirmaciones ni decisiones
 	entrada      Entrada
 	afectados    map[string][]string // X → lo que cambia si cambia X
 }

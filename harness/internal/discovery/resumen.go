@@ -118,6 +118,7 @@ type Panorama struct {
 	EnDisputa    []Disputa          `json:"en_disputa"`
 	Pendientes   []Vista            `json:"pendientes"` // esperan al responsable o a releer su original
 	Incompleto   []string           `json:"incompleto"`
+	SinBrain     bool               `json:"sin_brain"` // las listas vacías no son ceros: no hay Brain
 }
 
 type OriginalVista struct {
@@ -128,7 +129,7 @@ type OriginalVista struct {
 }
 
 func (ix *Indice) Panorama() Panorama {
-	p := Panorama{Originales: []OriginalVista{}, PorTipo: map[string]int{}, PorEtiqueta: map[string]int{}, PorHorizonte: map[string][]Vista{}, EnDisputa: ix.Disputas, Pendientes: []Vista{}, Incompleto: ix.Incompleto}
+	p := Panorama{Originales: []OriginalVista{}, PorTipo: map[string]int{}, PorEtiqueta: map[string]int{}, PorHorizonte: map[string][]Vista{}, EnDisputa: ix.Disputas, Pendientes: []Vista{}, Incompleto: ix.Incompleto, SinBrain: ix.SinBrain}
 	for _, h := range Horizontes {
 		p.PorHorizonte[h] = []Vista{}
 	}

@@ -285,6 +285,7 @@ func indiceBrainEn(ctx context.Context, raiz string, b *brainAbierto) (*discover
 	if b == nil {
 		ix := discovery.Construir(e)
 		ix.Incompleto = append(ix.Incompleto, "Este proyecto no tiene Brain: faltan las afirmaciones y las decisiones")
+		ix.SinBrain = true
 		return ix, nil
 	}
 	if e.Originales, err = discovery.Originales(b.dir); err != nil {

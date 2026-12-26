@@ -37,6 +37,7 @@ function modelo(sobre, brain) {
   const prod = m?.producto || {}
   N.set('p', { id: 'p', t: 'p', nombre: say(prod.nombre, 'Producto desconocido'), que: say(prod.que), para: say(prod.para_quien), raw: prod })
   const bfallo = B ? '' : say(brain?.fallo, 'sin respuesta')
+  // Sin Brain, las listas vacías no son ceros: se dice «sin Brain», nunca «0 afirmaciones».
   if (!m) return { N, m: null, fallo, ejemplo: !!sobre?.ejemplo, B, bfallo }
   for (const f of m.funciones || []) N.set('c:' + f.id, { id: 'c:' + f.id, t: 'c', nombre: f.nombre || f.id, que: say(f.proposito), st: estado(f.estado), raw: f })
   for (const r of m.reglas || []) N.set('r:' + r.id, { id: 'r:' + r.id, t: 'r', nombre: r.texto || r.id, st: r.en_duda ? ['parada', 'En duda'] : r.pruebas?.length ? ['probada', 'Con prueba'] : ['sintest', 'Sin prueba citada'], raw: r })
@@ -379,6 +380,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
   function brainPanel(M) {
     const B = M.B
     if (!B) return el('details', { open: true }, el('summary', { text: 'Brain · desconocido' }), el('p.nose', { text: 'No se pudo leer el Brain: ' + M.bfallo }))
+    if (B.sin_brain) return el('details', { open: true }, el('summary', { text: 'Brain · sin Brain' }), el('p.nose', { text: 'Este proyecto no tiene Brain: afirmaciones y disputas, desconocidas.' }))
     const as = afirmaciones(B), ds = B.en_disputa || [], esperan = ds.filter((d) => d.te_espera).length
     const tipos = Object.entries(B.por_tipo || {}).map(([k, c]) => `${c} ${(ORIGEN[k] || k).toLowerCase()}`).join(' · ')
     const sin = !(B.originales || []).length
@@ -492,11 +494,13 @@ export function crearMapa({ alNavegar, alPreguntar }) {
   function pintarCapas() {
     const M = S.M, N = [...M.N.values()], cuenta = (t) => N.filter((x) => t.includes(x.t)).length
     const pr = (M.m?.reglas || []).reduce((s, r) => s + (r.pruebas?.length || 0), 0) + (M.m?.funciones || []).reduce((s, f) => s + (f.pruebas?.length || 0), 0)
-    const B = M.B, as = afirmaciones(B), ds = B?.en_disputa || [], ors = B?.originales || []
-    const num = { bandeja: cuenta('bv') + ors.length, evidencias: pr + as.length, negocio: 1, procesos: cuenta('cr'), ingenieria: cuenta('x'), resultados: cuenta('m') }
+    const B = M.B && !M.B.sin_brain ? M.B : null, as = afirmaciones(B), ds = B?.en_disputa || [], ors = B?.originales || []
+    const sinB = M.B?.sin_brain ? 'sin Brain' : 'Brain desconocido', hayMapa = !!M.m
+    // Sin Brain o sin mapa, la cifra es «?» (desconocido), nunca un 0.
+    const num = { bandeja: B ? cuenta('bv') + ors.length : '?', evidencias: B ? pr + as.length : '?', negocio: 1, procesos: hayMapa ? cuenta('cr') : '?', ingenieria: hayMapa ? cuenta('x') : '?', resultados: hayMapa ? cuenta('m') : '?' }
     const dice = {
-      bandeja: B ? `${plural(ors.length, 'original', 'originales')} · ${cuenta('bv')} sin ordenar` : 'Brain desconocido',
-      evidencias: B ? `${plural(pr, 'prueba')} · ${plural(as.length, 'afirmación', 'afirmaciones')}${ds.length ? ` · ${ds.length} en disputa` : ''}` : `${plural(pr, 'prueba')} · Brain desconocido`,
+      bandeja: B ? `${plural(ors.length, 'original', 'originales')} · ${cuenta('bv')} sin ordenar` : sinB,
+      evidencias: B ? `${plural(pr, 'prueba')} · ${plural(as.length, 'afirmación', 'afirmaciones')}${ds.length ? ` · ${ds.length} en disputa` : ''}` : `${plural(pr, 'prueba')} · ${sinB}`,
     }
     const aqui = CAPA[M.N.get(S.foco)?.t]
     for (const c of CAPAS) lienzo.classList.toggle('sin-' + c.k, !S.capas.has(c.k))
