@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"strconv"
 	"testing"
 	"time"
 
@@ -180,7 +181,12 @@ func TestBrainLeeUnOriginalLargoSinMultiplicarElTope(t *testing.T) {
 	archivo := filepath.Join(t.TempDir(), "largo.md")
 	os.WriteFile(archivo, []byte(b.String()), 0o600)
 	out, code := brain("", "subir", archivo, "--tipo", "research", "--modelo", "m", "--tope", "3")
-	if code != 0 || len(topes) != 4 || topes[0] != "0.75" || !strings.Contains(out, "contradicho según el juez") || !strings.Contains(out, "2 afirmaciones comprobadas, 1 descartadas") || !strings.Contains(out, "L401") {
+	suma := 0.0
+	for _, t := range topes {
+		f, _ := strconv.ParseFloat(t, 64)
+		suma += f
+	}
+	if code != 0 || len(topes) != 4 || suma > 3.0001 || !strings.Contains(out, "contradicho según el juez") || !strings.Contains(out, "2 afirmaciones comprobadas, 1 descartadas") || !strings.Contains(out, "L401") {
 		t.Fatalf("topes %v, exit %d:\n%s", topes, code, out)
 	}
 }

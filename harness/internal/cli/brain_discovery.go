@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,6 +32,31 @@ const usoDiscovery = `  orq2 brain subir ARCHIVO --tipo reunion|daily|idea|resea
 
 // plazoBrain acota las lecturas locales (git, mapa). Las preguntas al modelo tienen su propio tope.
 var plazoBrain = 5 * time.Minute
+
+// repartirTope divide el tope en n importes de centavos enteros que suman exactamente el tope; el
+// resto va a los primeros. Vacío: sin tope. Si no llega a un centavo por pregunta, se rechaza.
+func repartirTope(tope string, n int) ([]string, error) {
+	out := make([]string, n)
+	if tope == "" {
+		return out, nil
+	}
+	t, err := strconv.ParseFloat(tope, 64)
+	if err != nil || t <= 0 || math.IsInf(t, 0) {
+		return nil, fmt.Errorf("tope inválido %q: escribe dólares, por ejemplo 3 o 0.50", tope)
+	}
+	cents := int(math.Floor(t*100 + 1e-9))
+	if cents < n {
+		return nil, fmt.Errorf("el tope de %s USD no alcanza: hacen falta %d preguntas y al menos 0.01 USD para cada una", tope, n)
+	}
+	for i := range out {
+		c := cents / n
+		if i < cents%n {
+			c++
+		}
+		out[i] = fmt.Sprintf("%d.%02d", c/100, c%100)
+	}
+	return out, nil
+}
 
 // preguntarEscriba es la sesión de Claude con la suscripción; las pruebas la cambian por un doble.
 var preguntarEscriba = func(modelo, prompt string, entorno map[string]string, tope string) (string, error) {
@@ -160,12 +186,15 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 	// Un original largo se lee por tramos y un juez revisa las citas; el tope se reparte entre todas
 	// las preguntas, no se multiplica.
 	tramos := discovery.Tramos(lineas, discovery.TamTramo)
-	topeTramo := tope
-	if t, err := strconv.ParseFloat(tope, 64); err == nil && t > 0 {
-		topeTramo = strconv.FormatFloat(t/float64(len(tramos)+1), 'f', 2, 64)
+	topes, err := repartirTope(tope, len(tramos)+1)
+	if err != nil {
+		return err
 	}
+	pregunta := 0
 	e := escriba.Escriba{Modelo: modelo, Ask: func(modelo, prompt string) (string, error) {
-		return preguntarEscriba(modelo, prompt, entorno, topeTramo)
+		t := topes[min(pregunta, len(topes)-1)]
+		pregunta++
+		return preguntarEscriba(modelo, prompt, entorno, t)
 	}}
 	var salidas []string
 	for i, tramo := range tramos {
