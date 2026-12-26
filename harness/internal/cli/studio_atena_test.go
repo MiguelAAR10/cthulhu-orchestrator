@@ -80,23 +80,16 @@ func TestStudioEnviaAAtenaSoloConTokenOrigenYHostExactos(t *testing.T) {
 		t.Fatal(err)
 	}
 	const host = "127.0.0.1:13150"
-	h := studioHandler(s, "demo", host)
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/estudio/", nil)
-	r.Host = host
-	h.ServeHTTP(w, r)
-	m := regexp.MustCompile(`<meta name="studio-token" content="([0-9a-f]{64})">`).FindStringSubmatch(w.Body.String())
-	if m == nil {
-		t.Fatal("la página no trae el token de este arranque")
+	e := nuevoEnvioAtena()
+	token := e.token
+	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(token) || nuevoEnvioAtena().token == token {
+		t.Fatal("dos arranques comparten token, o no es de 32 bytes al azar")
 	}
-	token := m[1]
-	if otro := studioHandler(s, "demo", host); otro != nil {
-		w := httptest.NewRecorder()
-		otro.ServeHTTP(w, r)
-		if strings.Contains(w.Body.String(), token) {
-			t.Fatal("dos arranques comparten token")
-		}
+	if got := e.enlace(host); got != "http://"+host+"/estudio/#llave="+token {
+		t.Fatalf("enlace: %q", got)
 	}
+	h := studioHandlerCon(s, "demo", host, e)
+	var w *httptest.ResponseRecorder
 	pide := func(metodo, host, origen, tok, tipo, cuerpo string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(metodo, rutaEnvioAtena, strings.NewReader(cuerpo))
 		r.Host = host
@@ -137,7 +130,7 @@ func TestStudioEnviaAAtenaSoloConTokenOrigenYHostExactos(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"sesion":"atena"`) {
 		t.Fatalf("envío bueno: %d %s", w.Code, w.Body)
 	}
-	if got := enviados(t, dir); got != "atena\n[Studio] hola\nAtena "+largo+"\n" {
+	if got := enviados(t, dir); got != "atena\n[Studio] hola · Atena "+strings.TrimSpace(largo)+"\n" {
 		t.Fatalf("a herdr llegó %q", got)
 	}
 	diario, err := os.ReadFile(filepath.Join(root, ".orq", "diario.jsonl"))
@@ -154,6 +147,14 @@ func TestStudioNoEnviaSiNoHayUnaSolaAtenaNiMasDeUnoCada3s(t *testing.T) {
 		t.Fatal(err)
 	}
 	fuera := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c := exec.Command("git", "init", "-q")
+	c.Dir = root
+	if b, err := c.CombinedOutput(); err != nil {
+		t.Fatal(string(b))
+	}
 	reloj := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	for _, c := range []struct {
 		que     string

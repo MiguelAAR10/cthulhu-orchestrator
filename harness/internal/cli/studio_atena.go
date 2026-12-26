@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -21,10 +20,9 @@ const rutaEnvioAtena = "/api/atena/enviar"
 // cadaEnvioAtena es lo menos que pasa entre dos envíos.
 const cadaEnvioAtena = 3 * time.Second
 
-// metaToken es el hueco de index.html donde el servidor pone el token de este arranque.
-var metaToken = []byte(`<meta name="studio-token" content="">`)
-
-// envioAtena guarda el token de este arranque y cuándo fue el último envío.
+// envioAtena guarda el token de este arranque y cuándo fue el último envío. El token nunca va en
+// una respuesta del servidor: solo en el enlace que se imprime al arrancar (#llave=…, el fragmento
+// no llega al servidor) y en un archivo 0600 del estado del usuario, que la caja no monta.
 type envioAtena struct {
 	token  string
 	mu     sync.Mutex
@@ -44,9 +42,9 @@ func nuevoEnvioAtena() *envioAtena {
 		}}
 }
 
-// conToken pone el token en la página. Sin el hueco, la página no puede enviar.
-func (e *envioAtena) conToken(pagina []byte) []byte {
-	return bytes.Replace(pagina, metaToken, []byte(`<meta name="studio-token" content="`+e.token+`">`), 1)
+// enlace es la dirección con la llave en el fragmento: lo único que permite enviar.
+func (e *envioAtena) enlace(addr string) string {
+	return "http://" + addr + "/estudio/#llave=" + e.token
 }
 
 func responderEnvio(w http.ResponseWriter, codigo int, v map[string]any) {
@@ -75,7 +73,7 @@ func (e *envioAtena) servir(w http.ResponseWriter, r *http.Request, raiz func() 
 		return
 	}
 	if t := r.Header.Get("X-Studio-Token"); t == "" || subtle.ConstantTimeCompare([]byte(t), []byte(e.token)) != 1 {
-		fallo(http.StatusForbidden, "falta el token de esta página: recárgala")
+		fallo(http.StatusForbidden, "falta la llave: abre el Studio con tu enlace (cthulhu studio enlace)")
 		return
 	}
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
@@ -113,6 +111,8 @@ func (e *envioAtena) servir(w http.ResponseWriter, r *http.Request, raiz func() 
 		fallo(http.StatusConflict, err.Error())
 	case errors.Is(err, app.ErrMensajeAtena):
 		fallo(http.StatusBadRequest, err.Error())
+	case errors.Is(err, app.ErrQuizasAtena): // Herdr falló o venció tras empezar: no se sabe
+		responderEnvio(w, http.StatusAccepted, map[string]any{"enviado": nil, "desconocido": true, "sesion": sesion, "error": err.Error()})
 	case err != nil && sesion != "": // llegó, pero el diario falló
 		responderEnvio(w, http.StatusOK, map[string]any{"enviado": true, "sesion": sesion, "aviso": err.Error()})
 	case err != nil:

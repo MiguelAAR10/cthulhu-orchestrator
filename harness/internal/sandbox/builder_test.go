@@ -50,6 +50,13 @@ func TestBuilderSinRutasProhibidas(t *testing.T) {
 			}
 		}
 	}
+	// El estado del usuario, donde Studio guarda su enlace con llave, nunca entra en la caja.
+	estado := filepath.Join(h.Home, ".local", "state")
+	for _, x := range a {
+		if bajo(x, estado) {
+			t.Errorf("the user's state (Studio's key) is in the builder's box: %s", x)
+		}
+	}
 	for _, want := range [][3]string{{"--bind", clon, clon}, {"--bind", filepath.Join(p, "antigravity-cli"), cli},
 		{"--ro-bind", filepath.Join(h.Home, ".local", "bin"), filepath.Join(h.Home, ".local", "bin")}} {
 		if par(a, want[0], want[1], want[2]) < 0 {
