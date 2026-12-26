@@ -202,7 +202,10 @@ export function crearMapa({ alNavegar, alPreguntar }) {
     const r = lienzo.getBoundingClientRect(), b = caja([...S.els.keys()])
     const top = lienzo.clientWidth < 600 ? 84 : 56, pad = 36, w = Math.max(1, r.width - pad * 2), h = Math.max(1, r.height - top - pad - 40)
     const k = limitar(Math.max(ESCALA_MIN, Math.min(1.25, w / (b.x1 - b.x0), h / (b.y1 - b.y0))))
-    irA({ x: pad + w / 2 - ((b.x0 + b.x1) / 2) * k, y: top + h / 2 - ((b.y0 + b.y1) / 2) * k, k }, suave)
+    // Si a 0,85 no cabe, se alinea arriba a la izquierda: lo que sostiene y el elegido se ven; el resto, arrastrando.
+    const x = (b.x1 - b.x0) * k > w ? pad - b.x0 * k : pad + w / 2 - ((b.x0 + b.x1) / 2) * k
+    const y = (b.y1 - b.y0) * k > h ? top - b.y0 * k : top + h / 2 - ((b.y0 + b.y1) / 2) * k
+    irA({ x, y, k }, suave)
   }
 
   // arrastrar, rueda y pellizco
@@ -302,8 +305,12 @@ export function crearMapa({ alNavegar, alPreguntar }) {
         const a = -Math.PI / 2 + (j / enEste) * Math.PI * 2 + ring * 0.35
         P.set(id, { x: Math.cos(a) * (330 + ring * 260), y: Math.sin(a) * (190 + ring * 140) })
       })
-      const rx = 330 + (anillos - 1) * 260, ry = 190 + (anillos - 1) * 140
-      apilar(v.arriba, -rx - 300, 14) // a la izquierda del anillo: la bandeja y el Brain no tapan capacidades
+      const ry = 190 + (anillos - 1) * 140
+      // La bandeja y el Brain, en fila encima del anillo: no ensanchan el mapa ni tapan capacidades.
+      const fila = v.arriba.filter(visto), ancho = (id) => S.els.get(id)?.offsetWidth || 200
+      const total = fila.reduce((s, id) => s + ancho(id), 0) + 24 * Math.max(0, fila.length - 1)
+      let x = -total / 2
+      for (const id of fila) { P.set(id, { x: x + ancho(id) / 2, y: -ry - 170 }); x += ancho(id) + 24 }
     } else {
       apilar(v.L, -340, 26); apilar(v.R1, 330, 22); apilar(v.R2, 640, 22)
       apilar(v.B, 0, 14, alto(S.foco) / 2 + 50)
@@ -555,7 +562,7 @@ export function crearMapa({ alNavegar, alPreguntar }) {
     capas.replaceChildren(el('p.k', { text: 'Capas' }), ...CAPAS.map((c) => el('button', {
       type: 'button', 'aria-pressed': String(S.capas.has(c.k)), 'aria-current': c.k === aqui ? 'true' : null, title: c.d,
       on: { click: () => { S.capas.has(c.k) ? S.capas.delete(c.k) : S.capas.add(c.k); pintarCapas(); pintar(false) } },
-    }, glifo(c.k), el('span', {}, el('b', { text: c.n }), el('small', { text: dice[c.k] || c.d })), cifraCapa(c.k, num[c.k], ds))))
+    }, glifo(c.k), el('span', {}, el('b', {}, el('span.l1', { text: c.n.split(' ')[0] }), el('span.l2', { text: c.n.slice(c.n.split(' ')[0].length) })), el('small', { text: dice[c.k] || c.d })), cifraCapa(c.k, num[c.k], ds))))
   }
   // En rojo solo lo que te espera: en Evidencias, las disputas que piden tu decisión, no el total.
   function cifraCapa(k, n, ds) {

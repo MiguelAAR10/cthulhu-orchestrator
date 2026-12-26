@@ -8,11 +8,11 @@ export const listas = Promise.all(HOJAS.map((i) => fetch(`cast/${i}.json`).then(
 
 // Una mascota por papel, la misma en todas partes (equipo, Kanban, mapa y ficha): Atena, Edge Prime;
 // orquestador, The Dreamer (el pulpo negro); constructor, Edge Octo con su portátil; investigador,
-// el pulpo que piensa; revisor y el resto, la del modelo que trabaja. Sin papel ni modelo, ninguna.
+// el robot blanco que explora; revisor y el resto, la del modelo que trabaja. Sin papel ni modelo,
+// ninguna (un cuadro vacío).
 export function hojaDe(agente) {
   return hojaRol(agente.clave === 'atena' ? 'atena' : agente.rol || agente.clave, `${agente.modelo || ''} ${agente.mascota || ''}`)
 }
-const IMAGEN = { 'pulpo-think': '/web/pulpo-think.png' } // arte que ya existe, en imagen y no en hoja
 // Qué animación según el estado. Cada hoja tiene las suyas.
 const ANIM = {
   trabajando: { claude: 'code', codexy: 'coding', grokbot: 'code', 'edge-octo': 'build', 'edge-prime-octo': 'command', dreamer: 'think' },
@@ -47,13 +47,7 @@ function anim(id, name) {
 /** Un lienzo vacío que el bucle dibuja. `alto` es el alto aproximado en píxeles de pantalla. */
 export function mascota(hoja, nombre = 'idle', alto = 48) {
   if (!hoja) { const v = document.createElement('span'); v.className = 'mc vacia'; v.setAttribute('aria-hidden', 'true'); v.style.width = v.style.height = Math.round(alto * 0.7) + 'px'; return v }
-  if (IMAGEN[hoja]) {
-    const i = document.createElement('img')
-    Object.assign(i, { className: 'mc', src: IMAGEN[hoja], alt: '' })
-    i.setAttribute('aria-hidden', 'true')
-    i.style.height = alto + 'px'
-    return i
-  }
+  if (hoja === 'edge-octo' && nombre === 'idle') nombre = 'build' // el constructor, siempre con su portátil
   const c = document.createElement('canvas')
   c.className = 'mc'
   c.setAttribute('aria-hidden', 'true')
@@ -94,7 +88,7 @@ export function hojaRol(rol = '', modelo = '') {
   if (r === 'atena') return 'edge-prime-octo'
   if (r.startsWith('orquestador')) return 'dreamer'
   if (r.startsWith('constructor')) return 'edge-octo'
-  if (r.startsWith('investigador')) return 'pulpo-think'
+  if (r.startsWith('investigador')) return 'grokbot'
   if (/claude|opus|sonnet|haiku/.test(m)) return 'claude'
   if (/codex|gpt/.test(m)) return 'codexy'
   if (m.includes('grok')) return 'grokbot'

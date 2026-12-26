@@ -288,3 +288,8 @@ img.mc{width:auto}
 .lfila[aria-current]:not(.k-p){outline:2px solid var(--ink);outline-offset:2px;box-shadow:4px 4px 0 var(--olive)}
 .lfila.k-o,.lfila.k-d,.lfila.k-b,.lfila.k-v{border-style:dashed;box-shadow:none;background:var(--paper)}
 }
+/* Con el panel, la capa con su nombre corto bajo el kanji, sin partir palabras */
+.mapa.con-panel{grid-template-columns:88px minmax(0,1fr) 340px}
+.con-panel .capas b{white-space:nowrap;overflow-wrap:normal;font-size:13px}.con-panel .capas b .l2{display:none}
+@media(max-width:1180px){.mapa.con-panel{grid-template-columns:88px minmax(0,1fr) 300px}}
+@media(max-width:860px){.mapa.con-panel{grid-template-columns:minmax(0,1fr)}#say{height:auto;min-height:44px;line-height:1.3;font-size:16px}}
