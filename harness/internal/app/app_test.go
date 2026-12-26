@@ -25,7 +25,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	testgit.DisableMaintenance()
+	testgit.Aislar()
 	dir, err := os.MkdirTemp("", "orq-app-test-")
 	if err != nil {
 		panic(err)
