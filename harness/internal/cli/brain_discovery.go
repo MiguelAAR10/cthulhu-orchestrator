@@ -166,6 +166,9 @@ func (b brainAbierto) extraer(ctx context.Context, huella, modelo, tope string, 
 	}}
 	var salidas []string
 	for i, tramo := range tramos {
+		if len(tramos) > 1 { // sin esto, el final de un tramo parece el final del original
+			tramo = fmt.Sprintf("(Tramo %d de %d de un original de %d líneas. Lo que no ves sigue en otros tramos: no concluyas que falta.)\n%s", i+1, len(tramos), len(lineas), tramo)
+		}
 		s, err := e.Extraer(o.Tipo, lista.String(), tramo)
 		if err != nil {
 			return fmt.Errorf("tramo %d de %d: %w", i+1, len(tramos), err)

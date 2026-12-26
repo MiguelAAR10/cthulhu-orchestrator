@@ -165,7 +165,11 @@ func TestBrainLeeUnOriginalLargoSinMultiplicarElTope(t *testing.T) {
 			json.Unmarshal([]byte(strings.SplitN(p[strings.Index(p, "Afirmaciones:\n")+14:], "\n", 2)[0]), &a)
 			return `{"id":"` + a.ID + `","veredicto":"contradicho"}`, nil
 		}
-		primera := strings.TrimPrefix(strings.SplitN(p[strings.Index(p, "Original:\n")+10:], ":", 2)[0], "L")
+		if !strings.Contains(p, "de un original de 450 líneas. Lo que no ves sigue en otros tramos") {
+			t.Errorf("el Escriba no sabe que lee un tramo:\n%.300s", p[strings.Index(p, "Original:"):])
+		}
+		cuerpo := p[strings.Index(p, "\nL")+1:]
+		primera := strings.TrimPrefix(strings.SplitN(cuerpo, ":", 2)[0], "L")
 		return `{"texto":"Tramo desde L` + primera + `","desde":` + primera + `,"hasta":` + primera + `,"cita":"de la Tienda de ejemplo","clase":"dicho","tipo":"hecho","horizonte":"senal","relaciones":[]}`, nil
 	}
 	var b strings.Builder
