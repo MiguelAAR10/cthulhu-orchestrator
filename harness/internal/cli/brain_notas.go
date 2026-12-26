@@ -166,8 +166,11 @@ type brainAbierto struct {
 	dir, project string
 }
 
-func abrirBrain() (brainAbierto, error) {
-	args, err := brainArgs("brain")
+func abrirBrain() (brainAbierto, error) { return abrirBrainDe(".") }
+
+// abrirBrainDe abre el Brain vinculado al repositorio que contiene dir.
+func abrirBrainDe(dir string) (brainAbierto, error) {
+	args, err := brainArgsDe(dir, "brain")
 	if err != nil {
 		return brainAbierto{}, err
 	}

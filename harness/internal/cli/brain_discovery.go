@@ -237,6 +237,10 @@ func mapaYDecisiones(ctx context.Context, b *brainAbierto) (mapa.Mapa, []discove
 	if err != nil {
 		return mapa.Mapa{}, nil, err
 	}
+	return mapaYDecisionesEn(ctx, raiz, b)
+}
+
+func mapaYDecisionesEn(ctx context.Context, raiz string, b *brainAbierto) (mapa.Mapa, []discovery.Decision, error) {
 	_, m, _, err := mapa.Actual(ctx, raiz)
 	if err != nil {
 		return m, nil, err
@@ -264,11 +268,16 @@ func indiceBrain(ctx context.Context, b *brainAbierto) (*discovery.Indice, error
 	if err != nil {
 		return nil, err
 	}
+	return indiceBrainEn(ctx, raiz, b)
+}
+
+// indiceBrainEn es el índice del proyecto con raíz raiz, sea cual sea la carpeta actual.
+func indiceBrainEn(ctx context.Context, raiz string, b *brainAbierto) (*discovery.Indice, error) {
 	v, m, _, err := mapa.Actual(ctx, raiz)
 	if err != nil {
 		return nil, err
 	}
-	_, ds, err := mapaYDecisiones(ctx, b)
+	_, ds, err := mapaYDecisionesEn(ctx, raiz, b)
 	if err != nil {
 		return nil, err
 	}
@@ -295,15 +304,25 @@ func indiceBrain(ctx context.Context, b *brainAbierto) (*discovery.Indice, error
 
 // indiceProyecto abre el Brain si lo hay. Lo usan Studio y retomar.
 func indiceProyecto(ctx context.Context) (*discovery.Indice, error) {
-	b, err := abrirBrain()
+	raiz, err := orqdir.Root()
 	if err != nil {
-		if args, e := brainArgs("brain"); e == nil && len(args) == 0 {
-			return indiceBrain(ctx, nil)
+		return nil, err
+	}
+	return indiceProyectoEn(ctx, raiz)
+}
+
+// indiceProyectoEn abre el Brain y el mapa del proyecto con raíz raiz. Studio lo usa con el
+// proyecto elegido en ?p=, no con la carpeta desde la que arrancó.
+func indiceProyectoEn(ctx context.Context, raiz string) (*discovery.Indice, error) {
+	b, err := abrirBrainDe(raiz)
+	if err != nil {
+		if args, e := brainArgsDe(raiz, "brain"); e == nil && len(args) == 0 {
+			return indiceBrainEn(ctx, raiz, nil)
 		}
 		return nil, err
 	}
 	defer b.root.Close()
-	return indiceBrain(ctx, &b)
+	return indiceBrainEn(ctx, raiz, &b)
 }
 
 func lista(as []discovery.Afectado) string {

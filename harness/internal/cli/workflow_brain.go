@@ -20,8 +20,11 @@ type brainBinding struct{ Dir, Project string }
 
 // Keep the path private and prevent a fresh clone at the same path from
 // silently inheriting the previous project's opt-in.
-func brainBindingPath(create bool) (string, error) {
-	common, err := app.WorkflowGitDir()
+func brainBindingPath(create bool) (string, error) { return brainBindingPathDe(".", create) }
+
+// brainBindingPathDe es el vínculo del repositorio que contiene dir, no el de la carpeta actual.
+func brainBindingPathDe(dir string, create bool) (string, error) {
+	common, err := app.GitDirDe(dir)
 	if err != nil {
 		return "", err
 	}
@@ -91,11 +94,13 @@ func configureBrain(args []string, out io.Writer) error {
 	return nil
 }
 
-func brainArgs(topic string) ([]string, error) {
+func brainArgs(topic string) ([]string, error) { return brainArgsDe(".", topic) }
+
+func brainArgsDe(dir, topic string) ([]string, error) {
 	if topic == "" {
 		return nil, nil
 	}
-	path, err := brainBindingPath(false)
+	path, err := brainBindingPathDe(dir, false)
 	if err != nil || path == "" {
 		return nil, err
 	}

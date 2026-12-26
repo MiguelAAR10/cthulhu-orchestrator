@@ -12,7 +12,7 @@ func indiceStudio(c consultaStudio) (*discovery.Indice, error) {
 	if app.EsEjemplo(c.Encargos.Raiz()) {
 		return app.BrainEjemplo(), nil
 	}
-	return indiceProyecto(c.Ctx)
+	return indiceProyectoEn(c.Ctx, c.Encargos.Raiz())
 }
 
 // Datos de Discovery para Studio. Solo leen: el índice se reconstruye en cada consulta.
