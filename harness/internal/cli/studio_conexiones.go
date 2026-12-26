@@ -52,11 +52,15 @@ func leerAgentesDock(c consultaStudio) (any, error) {
 	raiz := ""
 	if p.Sel.ID != "" {
 		raiz, v.Config = p.Sel.Ruta, "proyecto "+p.Sel.Nombre
-		if eq, ok, err := equipo.Leer(raiz); err == nil && ok {
+	}
+	pedido.Config, pedido.ErrConfig = config.Cargar(raiz)
+	if raiz != "" && pedido.ErrConfig == nil {
+		if eq, ok, err := equipo.Leer(raiz, pedido.Config); err != nil {
+			pedido.ErrEquipo = err
+		} else if ok {
 			pedido.Equipo = &eq
 		}
 	}
-	pedido.Config, pedido.ErrConfig = config.Cargar(raiz)
 	ms := p.misiones()
 	for _, x := range p.Proyectos {
 		if x.Leido && x.Fallo != "" {

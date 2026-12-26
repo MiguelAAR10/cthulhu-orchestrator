@@ -52,7 +52,7 @@ func TestCuentasDetectaLasTresSinSecretos(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("%d %s", code, errb)
 	}
-	for _, dice := range []string{"🟢 claude", "🟢 codex", "🟢 grok", "plan max", "cuota desconocido", "modelos modelo-g"} {
+	for _, dice := range []string{"🟢 claude", "🟢 codex", "🟢 grok", "plan max", "cuota desconocido", "+1 fuera del catálogo"} {
 		if !strings.Contains(out, dice) {
 			t.Fatalf("no dice %q:\n%s", dice, out)
 		}
@@ -81,27 +81,45 @@ func TestEquipoProponerAprobarVer(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out, errb := correr(t, nil, "equipo", "proponer")
-	if code != 0 || !strings.Contains(out, "🔍 revisor: codex") || !strings.Contains(out, "🔨 constructor: claude") || !strings.Contains(out, "grok: sin sesión abierta") || !strings.Contains(out, "cthulhu equipo aprobar") {
+	if code != 0 || !strings.Contains(out, "🔍 revisor: codex") || !strings.Contains(out, "🔨 constructor: claude") || !strings.Contains(out, "grok: sin sesión abierta") || !strings.Contains(out, "cthulhu equipo aprobar ") {
 		t.Fatalf("%d %s\n%s", code, errb, out)
+	}
+	_, js, _ := correr(t, nil, "equipo", "proponer", "--json")
+	var prop struct{ Huella string }
+	if err := json.Unmarshal([]byte(js), &prop); err != nil || len(prop.Huella) != 64 {
+		t.Fatalf("%v %s", err, js)
 	}
 	if _, out, _ = correr(t, nil, "equipo", "ver"); !strings.Contains(out, "no tiene equipo") {
 		t.Fatalf("propuesto ya cuenta como aprobado: %s", out)
 	}
-	// Desde un agente (sin terminal) no se aprueba.
+	// Desde un agente (sin terminal o con ORQ_ROL) no se aprueba.
 	viejo := esTerminal
 	t.Cleanup(func() { esTerminal = viejo })
 	esTerminal = func(io.Reader) bool { return false }
-	if code, _, errb = correr(t, nil, "equipo", "aprobar"); code == 0 || !strings.Contains(errb, "terminal") {
+	if code, _, errb = correr(t, nil, "equipo", "aprobar", prop.Huella); code == 0 || !strings.Contains(errb, "terminal") {
 		t.Fatalf("aprobó sin terminal: %d %s", code, errb)
 	}
 	esTerminal = func(io.Reader) bool { return true }
-	t.Setenv("ORQ_ROL", "")
-	if code, _, errb = correr(t, nil, "equipo", "aprobar"); code != 0 {
-		t.Fatalf("%d %s", code, errb)
+	t.Setenv("ORQ_ROL", "constructor")
+	if code, _, errb = correr(t, nil, "equipo", "aprobar", prop.Huella); code == 0 || !strings.Contains(errb, "constructor") {
+		t.Fatalf("aprobó con ORQ_ROL: %d %s", code, errb)
 	}
-	_, js, _ := correr(t, nil, "equipo", "ver", "--json")
-	var eq equipo.Propuesta
-	if err := json.Unmarshal([]byte(js), &eq); err != nil || eq.Papeles["revisor"].Proveedor != "codex" || eq.Aprobado == nil {
+	t.Setenv("ORQ_ROL", "")
+	if code, _, _ = correr(t, nil, "equipo", "aprobar"); code == 0 {
+		t.Fatal("aprobó sin huella")
+	}
+	if code, _, errb = correr(t, nil, "equipo", "aprobar", strings.Repeat("0", 64)); code == 0 || !strings.Contains(errb, "la propuesta cambió") {
+		t.Fatalf("aprobó otra huella: %d %s", code, errb)
+	}
+	if code, out, errb = correr(t, nil, "equipo", "aprobar", prop.Huella); code != 0 || !strings.Contains(out, prop.Huella) {
+		t.Fatalf("%d %s %s", code, errb, out)
+	}
+	_, js, _ = correr(t, nil, "equipo", "ver", "--json")
+	var eq struct {
+		Huella string
+		Equipo equipo.Propuesta
+	}
+	if err := json.Unmarshal([]byte(js), &eq); err != nil || eq.Equipo.Papeles["revisor"].Proveedor != "codex" || eq.Huella != prop.Huella {
 		t.Fatalf("%v %s", err, js)
 	}
 }

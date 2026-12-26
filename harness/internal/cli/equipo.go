@@ -20,7 +20,7 @@ func detectarCuentas(root string) ([]cuentas.Cuenta, config.Config, error) {
 	if err != nil {
 		return nil, cfg, err
 	}
-	cs := cuentas.Detectar(context.Background(), equipo.Sondas(cfg.Equipo))
+	cs := equipo.Detectar(context.Background(), cfg)
 	return cs, cfg, cuentas.Guardar(state.Dir(), cs)
 }
 
@@ -65,6 +65,9 @@ func lineaCuenta(c cuentas.Cuenta) string {
 	if len(c.Modelos) > 0 {
 		modelos = strings.Join(c.Modelos, ", ")
 	}
+	if c.FueraCatalogo > 0 {
+		modelos += fmt.Sprintf(" (+%d fuera del catálogo, no se enseñan)", c.FueraCatalogo)
+	}
 	s := fmt.Sprintf("%s %-7s %s\n    sesión %s · plan %s · cuota %s · modelos %s\n", marca, c.Proveedor, ruta, c.Sesion, c.Plan, c.Cuota, modelos)
 	if por := c.PorQueNo(); por != "" {
 		s += "    no disponible: " + por + "\n"
@@ -81,14 +84,15 @@ func salidaJSON(w io.Writer, v any) int {
 	return 0
 }
 
-const usoEquipo = "uso: cthulhu equipo proponer [--json] | aprobar | ver [--json]"
+const usoEquipo = "uso: cthulhu equipo proponer [--json] | aprobar HUELLA | ver [--json]"
 
 func runEquipo(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 || len(args) > 2 || len(args) == 2 && args[1] != "--json" || args[0] == "aprobar" && len(args) != 1 {
+	aprobar := len(args) == 2 && args[0] == "aprobar"
+	if len(args) == 0 || len(args) > 2 || len(args) == 2 && args[1] != "--json" && !aprobar || args[0] == "aprobar" && !aprobar {
 		fmt.Fprintln(stderr, usoEquipo)
 		return 1
 	}
-	comoJSON := len(args) == 2
+	comoJSON := len(args) == 2 && !aprobar
 	root, err := orqdir.Root()
 	if err != nil {
 		fmt.Fprintln(stderr, "cthulhu: equipo es de un proyecto: entra en su carpeta:", err)
@@ -107,15 +111,23 @@ func runEquipo(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 		pr := equipo.Proponer(cs, cfg.Equipo, perfil)
-		if err = equipo.GuardarPropuesta(root, pr); err != nil {
+		huella, err := equipo.GuardarPropuesta(root, pr)
+		if err != nil {
 			fmt.Fprintln(stderr, "cthulhu:", err)
 			return 1
 		}
 		if comoJSON {
-			return salidaJSON(stdout, pr)
+			return salidaJSON(stdout, struct {
+				Huella    string           `json:"huella"`
+				Propuesta equipo.Propuesta `json:"propuesta"`
+			}{huella, pr})
 		}
 		fmt.Fprint(stdout, pr.Tarjeta())
-		fmt.Fprintln(stdout, "👉 ¿Lo apruebas? En tu terminal: cthulhu equipo aprobar")
+		if err = equipo.Validar(pr, cfg); err != nil {
+			fmt.Fprintf(stdout, "🚫 Así no se puede aprobar: %v\n", err)
+			return 0
+		}
+		fmt.Fprintf(stdout, "🔏 Huella %s\n👉 ¿Lo apruebas? En tu terminal: cthulhu equipo aprobar %s\n", huella, huella)
 		return 0
 	case "aprobar":
 		// El sí es del Owner, en su terminal: un agente no aprueba su propio equipo.
@@ -123,16 +135,26 @@ func runEquipo(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "cthulhu:", err)
 			return 1
 		}
-		pr, err := equipo.Aprobar(root, time.Now())
+		cfg, err := config.Cargar(root)
 		if err != nil {
 			fmt.Fprintln(stderr, "cthulhu:", err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "✅ Equipo aprobado y guardado en %s\n", equipo.RutaEquipo(root))
+		pr, err := equipo.Aprobar(root, args[1], cfg, time.Now())
+		if err != nil {
+			fmt.Fprintln(stderr, "cthulhu:", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "✅ Equipo aprobado (huella %s) y guardado en %s\n", pr.Huella, equipo.RutaEquipo(root))
 		fmt.Fprint(stdout, pr.Tarjeta())
 		return 0
 	case "ver":
-		pr, ok, err := equipo.Leer(root)
+		cfg, err := config.Cargar(root)
+		if err != nil {
+			fmt.Fprintln(stderr, "cthulhu:", err)
+			return 1
+		}
+		pr, ok, err := equipo.Leer(root, cfg)
 		if err != nil {
 			fmt.Fprintln(stderr, "cthulhu:", err)
 			return 1
@@ -141,13 +163,17 @@ func runEquipo(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			if !ok {
 				return salidaJSON(stdout, nil)
 			}
-			return salidaJSON(stdout, pr)
+			return salidaJSON(stdout, struct {
+				Huella    string           `json:"huella"`
+				Aprobado  time.Time        `json:"aprobado"`
+				Propuesta equipo.Propuesta `json:"equipo"`
+			}{pr.Huella, *pr.Aprobado, pr})
 		}
 		if !ok {
 			fmt.Fprintln(stdout, "Este proyecto no tiene equipo: corre `cthulhu equipo proponer` y apruébalo.")
 			return 0
 		}
-		fmt.Fprintf(stdout, "Aprobado el %s\n%s", pr.Aprobado.Local().Format("2006-01-02 15:04"), pr.Tarjeta())
+		fmt.Fprintf(stdout, "Aprobado el %s · huella %s\n%s", pr.Aprobado.Local().Format("2006-01-02 15:04"), pr.Huella, pr.Tarjeta())
 		return 0
 	}
 	fmt.Fprintln(stderr, usoEquipo)

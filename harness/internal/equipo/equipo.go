@@ -5,6 +5,8 @@ package equipo
 
 import (
 	"cmp"
+	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +19,7 @@ import (
 
 	"orq/internal/config"
 	"orq/internal/cuentas"
+	"orq/internal/state"
 )
 
 // Criterios con los que un perfil ordena sus prioridades.
@@ -100,15 +103,9 @@ func (p Perfil) Orden() []string {
 	return out
 }
 
-// Sondas convierte la tabla de la configuración en lo que detecta cuentas.
-func Sondas(t config.Equipo) []cuentas.Sonda {
-	var out []cuentas.Sonda
-	for _, n := range t.Nombres() {
-		p := t.Proveedores[n]
-		out = append(out, cuentas.Sonda{Nombre: n, CLI: p.CLI, Rutas: p.Rutas, Sesion: p.Sesion, SesionAbierta: p.SesionAbierta,
-			SesionCerrada: p.SesionCerrada, Plan: p.Plan, Modelos: p.Modelos, ModeloLinea: p.ModeloLinea})
-	}
-	return out
+// Detectar consulta las cuentas de los proveedores de la tabla con el catálogo cerrado de sondas.
+func Detectar(ctx context.Context, cfg config.Config) []cuentas.Cuenta {
+	return cuentas.Detectar(ctx, cfg.Equipo.Nombres(), cfg.ModelosConocidos())
 }
 
 // Miembro es quien hace un papel.
@@ -140,7 +137,9 @@ type Propuesta struct {
 	Avisos   []string            `json:"avisos,omitempty"`
 	Cuentas  []cuentas.Cuenta    `json:"cuentas"`
 	Hecha    time.Time           `json:"hecha"`
-	Aprobado *time.Time          `json:"aprobado,omitempty"`
+	// Aprobado sale del registro de aprobación (fuera del proyecto), nunca del archivo.
+	Aprobado *time.Time `json:"-"`
+	Huella   string     `json:"-"`
 }
 
 type candidato struct {
@@ -156,11 +155,6 @@ func Proponer(cs []cuentas.Cuenta, t config.Equipo, p Perfil) Propuesta {
 	cuenta := map[string]cuentas.Cuenta{}
 	for _, c := range cs {
 		cuenta[c.Proveedor] = c
-	}
-	for _, c := range cs {
-		if c.Disponible() && c.Sesion != cuentas.SesionAbierta {
-			pr.Avisos = append(pr.Avisos, fmt.Sprintf("%s: no se pudo saber si tiene sesión (%s); se cuenta como disponible", c.Proveedor, cmp.Or(c.Motivo, cuentas.Desconocido)))
-		}
 	}
 	orden := p.Orden()
 	for _, papel := range config.Papeles {
@@ -308,36 +302,48 @@ func (pr Propuesta) Tarjeta() string {
 	return b.String()
 }
 
-func escribir(ruta string, v any) error {
-	if err := os.MkdirAll(filepath.Dir(ruta), 0o755); err != nil {
-		return err
-	}
-	raw, err := json.MarshalIndent(v, "", "  ")
+// Huella es la SHA-256 del contenido exacto: lo que el Owner ve es lo que aprueba.
+func Huella(raw []byte) string { return fmt.Sprintf("%x", sha256.Sum256(raw)) }
+
+// GuardarPropuesta deja la propuesta esperando el sí y devuelve su huella.
+func GuardarPropuesta(root string, pr Propuesta) (string, error) {
+	raw, err := json.MarshalIndent(pr, "", "  ")
 	if err != nil {
-		return err
+		return "", err
 	}
-	tmp := ruta + ".tmp"
-	if err = os.WriteFile(tmp, append(raw, '\n'), 0o600); err != nil {
-		return err
+	raw = append(raw, '\n')
+	if err = os.MkdirAll(filepath.Dir(RutaPropuesta(root)), 0o755); err != nil {
+		return "", err
 	}
-	return os.Rename(tmp, ruta)
+	return Huella(raw), cuentas.EscribirPrivado(RutaPropuesta(root), raw)
 }
 
-// GuardarPropuesta deja la propuesta esperando el sí.
-func GuardarPropuesta(root string, pr Propuesta) error { return escribir(RutaPropuesta(root), pr) }
+// registro es la aprobación, en el estado de la máquina: el proyecto no la puede escribir sin salir de la caja.
+type registro struct {
+	Raiz     string    `json:"raiz"`
+	Huella   string    `json:"huella"`
+	Aprobado time.Time `json:"aprobado"`
+}
 
-// Aprobar convierte la propuesta pendiente en el equipo del proyecto. Si el perfil cambió desde
-// que se propuso, no: la propuesta ya no responde a lo que el cliente pide.
-func Aprobar(root string, ahora time.Time) (Propuesta, error) {
+func rutaRegistro(root string) string {
+	return filepath.Join(state.Dir(), "equipos", Huella([]byte(filepath.Clean(root)))[:24]+".json")
+}
+
+// Aprobar convierte la propuesta pendiente en el equipo del proyecto, solo si su huella es la que el
+// Owner vio y si pasa el validador. Guarda el archivo tal cual y el registro fuera del proyecto.
+func Aprobar(root, huella string, cfg config.Config, ahora time.Time) (Propuesta, error) {
 	var pr Propuesta
-	raw, err := os.ReadFile(RutaPropuesta(root))
+	raw, err := cuentas.LeerPrivado(RutaPropuesta(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return pr, errors.New("no hay propuesta de equipo: corre `cthulhu equipo proponer` primero")
 	}
 	if err != nil {
 		return pr, err
 	}
-	if err = json.Unmarshal(raw, &pr); err != nil {
+	if h := Huella(raw); h != huella {
+		return pr, fmt.Errorf("la propuesta cambió: su huella es %s, no la que diste. Vuelve a mirarla con `cthulhu equipo proponer`", h[:12])
+	}
+	if pr, err = interpretar(raw, cfg); err != nil {
 		return pr, err
 	}
 	perfil, err := LeerPerfil(root)
@@ -349,31 +355,100 @@ func Aprobar(root string, ahora time.Time) (Propuesta, error) {
 	if string(a) != string(b) {
 		return pr, errors.New("el perfil cambió desde la propuesta: vuelve a correr `cthulhu equipo proponer`")
 	}
-	if len(pr.Papeles) == 0 {
-		return pr, errors.New("la propuesta no tiene a nadie: revisa `cthulhu cuentas`")
-	}
-	t := ahora.UTC().Truncate(time.Second)
-	pr.Aprobado = &t
-	if err = escribir(RutaEquipo(root), pr); err != nil {
+	if err = os.MkdirAll(filepath.Dir(rutaRegistro(root)), 0o700); err != nil {
 		return pr, err
 	}
+	t := ahora.UTC().Truncate(time.Second)
+	reg, _ := json.Marshal(registro{Raiz: filepath.Clean(root), Huella: huella, Aprobado: t})
+	if err = cuentas.EscribirPrivado(rutaRegistro(root), reg); err != nil {
+		return pr, err
+	}
+	if err = cuentas.EscribirPrivado(RutaEquipo(root), raw); err != nil {
+		return pr, err
+	}
+	pr.Aprobado, pr.Huella = &t, huella
 	return pr, os.Remove(RutaPropuesta(root))
 }
 
-// Leer devuelve el equipo aprobado del proyecto; ok es false si no tiene.
-func Leer(root string) (pr Propuesta, ok bool, err error) {
-	raw, err := os.ReadFile(RutaEquipo(root))
+// Leer devuelve el equipo aprobado del proyecto; ok es false si no tiene. Un equipo cuyo contenido
+// no coincide con la huella registrada al aprobarlo, o que no pasa el validador, es un error.
+func Leer(root string, cfg config.Config) (pr Propuesta, ok bool, err error) {
+	raw, err := cuentas.LeerPrivado(RutaEquipo(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return pr, false, nil
 	}
 	if err != nil {
 		return pr, false, err
 	}
-	if err = json.Unmarshal(raw, &pr); err != nil {
-		return pr, false, fmt.Errorf("%s: %w", RutaEquipo(root), err)
+	var reg registro
+	rr, err := cuentas.LeerPrivado(rutaRegistro(root))
+	if err != nil || json.Unmarshal(rr, &reg) != nil || reg.Raiz != filepath.Clean(root) {
+		return pr, false, errors.New("el equipo del proyecto no tiene aprobación registrada en esta máquina: vuelve a proponerlo y apruébalo")
 	}
-	if pr.Aprobado == nil {
-		return pr, false, fmt.Errorf("%s no está aprobado", RutaEquipo(root))
+	if Huella(raw) != reg.Huella {
+		return pr, false, errors.New("el equipo del proyecto cambió después de aprobarse: vuelve a proponerlo y apruébalo")
 	}
+	if pr, err = interpretar(raw, cfg); err != nil {
+		return pr, false, err
+	}
+	t := reg.Aprobado
+	pr.Aprobado, pr.Huella = &t, reg.Huella
 	return pr, true, nil
+}
+
+func interpretar(raw []byte, cfg config.Config) (Propuesta, error) {
+	var pr Propuesta
+	if err := estricto(raw, &pr); err != nil {
+		return pr, fmt.Errorf("equipo ilegible: %w", err)
+	}
+	return pr, Validar(pr, cfg)
+}
+
+// Validar es el único validador del equipo, el mismo al aprobar y al leer: proveedores y modelos
+// de la tabla, constructor y revisor presentes, respaldos de otro proveedor, y el revisor (y su
+// respaldo) de otro proveedor que el constructor salvo la excepción explícita de la configuración.
+func Validar(pr Propuesta, cfg config.Config) error {
+	if err := pr.Perfil.validar(); err != nil {
+		return err
+	}
+	for _, papel := range []string{"constructor", "revisor"} {
+		if _, ok := pr.Papeles[papel]; !ok {
+			return fmt.Errorf("equipo sin %s: %s", papel, cmp.Or(pr.Vacantes[papel], "falta"))
+		}
+	}
+	miembro := func(papel string, m Miembro) error {
+		c, ok := cfg.Equipo.Proveedores[m.Proveedor].Papeles[papel]
+		if !ok {
+			return fmt.Errorf("equipo: %s no puede ser %s según la tabla equipo.proveedores", m.Proveedor, papel)
+		}
+		if m.Modelo != c.Modelo {
+			return fmt.Errorf("equipo: %s de %s con modelo %q; la tabla dice %q", papel, m.Proveedor, m.Modelo, c.Modelo)
+		}
+		return nil
+	}
+	constructor := pr.Papeles["constructor"].Proveedor
+	for papel, e := range pr.Papeles {
+		if !slices.Contains(config.Papeles, papel) {
+			return fmt.Errorf("equipo: papel desconocido %q", papel)
+		}
+		if err := miembro(papel, e.Miembro); err != nil {
+			return err
+		}
+		if e.Respaldo == nil {
+			continue
+		}
+		if err := miembro(papel, *e.Respaldo); err != nil {
+			return fmt.Errorf("respaldo: %w", err)
+		}
+		if e.Respaldo.Proveedor == e.Proveedor {
+			return fmt.Errorf("equipo: el respaldo de %s es del mismo proveedor (%s)", papel, e.Proveedor)
+		}
+		if papel == "revisor" && e.Respaldo.Proveedor == constructor && !cfg.Encargo.RevisorMismoProveedor {
+			return fmt.Errorf("equipo: el respaldo del revisor (%s) es del mismo proveedor que el constructor", constructor)
+		}
+	}
+	if pr.Papeles["revisor"].Proveedor == constructor && !cfg.Encargo.RevisorMismoProveedor {
+		return fmt.Errorf("equipo: el revisor (%s) es del mismo proveedor que el constructor; solo vale con {\"encargo\":{\"revisor_mismo_proveedor\":true}}", constructor)
+	}
+	return nil
 }

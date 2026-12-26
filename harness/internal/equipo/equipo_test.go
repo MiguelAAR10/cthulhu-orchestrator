@@ -93,51 +93,117 @@ func TestVacante(t *testing.T) {
 
 func TestPerfilYAprobar(t *testing.T) {
 	root := t.TempDir()
+	t.Setenv("ORQ_STATE", t.TempDir())
+	cfg := config.Defecto()
 	if _, err := LeerPerfil(root); !errors.Is(err, ErrSinPerfil) || !strings.Contains(err.Error(), EjemploPerfil) {
 		t.Fatalf("sin perfil: %v", err)
 	}
-	escribir := func(s string) {
+	escribir := func(ruta, s string) {
 		t.Helper()
-		if err := os.MkdirAll(filepath.Join(root, ".orq"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(ruta), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(RutaPerfil(root), []byte(s), 0o600); err != nil {
+		if err := os.WriteFile(ruta, []byte(s), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, malo := range []string{`{"prioridad":["calidad","calidad"]}`, `{"prioridad":["barato"]}`, `{"prioridad":[]}`, `{"prioridad":["coste"],"etapa":"luna"}`, `{"prioridad":["coste"],"otra":1}`} {
-		escribir(malo)
+		escribir(RutaPerfil(root), malo)
 		if _, err := LeerPerfil(root); err == nil {
 			t.Fatalf("aceptó %s", malo)
 		}
 	}
-	escribir(EjemploPerfil)
+	escribir(RutaPerfil(root), EjemploPerfil)
 	p, err := LeerPerfil(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = Aprobar(root, time.Now()); err == nil {
+	if _, err = Aprobar(root, "x", cfg, time.Now()); err == nil {
 		t.Fatal("aprobó sin propuesta")
 	}
-	if err = GuardarPropuesta(root, Proponer(las3(), tabla(), p)); err != nil {
+	h, err := GuardarPropuesta(root, Proponer(las3(), tabla(), p))
+	if err != nil || len(h) != 64 {
 		t.Fatal(err)
 	}
-	if _, ok, _ := Leer(root); ok {
+	if _, ok, _ := Leer(root, cfg); ok {
 		t.Fatal("una propuesta sin aprobar ya es el equipo")
 	}
-	escribir(`{"prioridad":["coste"]}`)
-	if _, err = Aprobar(root, time.Now()); err == nil || !strings.Contains(err.Error(), "perfil cambió") {
+	// Cambiar la propuesta después de verla: su huella ya no es la aprobada.
+	raw, _ := os.ReadFile(RutaPropuesta(root))
+	escribir(RutaPropuesta(root), strings.Replace(string(raw), `"proveedor": "grok"`, `"proveedor": "codex"`, 1))
+	if _, err = Aprobar(root, h, cfg, time.Now()); err == nil || !strings.Contains(err.Error(), "la propuesta cambió") {
+		t.Fatalf("aprobó una propuesta cambiada: %v", err)
+	}
+	escribir(RutaPropuesta(root), string(raw))
+	escribir(RutaPerfil(root), `{"prioridad":["coste"]}`)
+	if _, err = Aprobar(root, h, cfg, time.Now()); err == nil || !strings.Contains(err.Error(), "perfil cambió") {
 		t.Fatalf("aprobó con otro perfil: %v", err)
 	}
-	escribir(EjemploPerfil)
-	if _, err = Aprobar(root, time.Now()); err != nil {
+	escribir(RutaPerfil(root), EjemploPerfil)
+	if _, err = Aprobar(root, h, cfg, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	eq, ok, err := Leer(root)
-	if err != nil || !ok || eq.Papeles["revisor"].Proveedor != "codex" || eq.Aprobado == nil {
+	eq, ok, err := Leer(root, cfg)
+	if err != nil || !ok || eq.Papeles["revisor"].Proveedor != "codex" || eq.Aprobado == nil || eq.Huella != h {
 		t.Fatalf("%v %v %+v", err, ok, eq)
 	}
 	if _, err = os.Stat(RutaPropuesta(root)); !os.IsNotExist(err) {
 		t.Fatal("la propuesta sigue pendiente")
+	}
+	reg, err := os.Stat(rutaRegistro(root))
+	if err != nil || reg.Mode().Perm() != 0o600 || !strings.HasPrefix(rutaRegistro(root), os.Getenv("ORQ_STATE")) {
+		t.Fatalf("registro %v %v", err, reg)
+	}
+	// Editar el equipo aprobado, o inventarlo con su fecha, no sirve.
+	aprobado, _ := os.ReadFile(RutaEquipo(root))
+	escribir(RutaEquipo(root), strings.Replace(string(aprobado), `"proveedor": "grok"`, `"proveedor": "claude"`, 1))
+	if _, _, err = Leer(root, cfg); err == nil || !strings.Contains(err.Error(), "cambió después de aprobarse") {
+		t.Fatalf("aceptó un equipo editado: %v", err)
+	}
+	otro := t.TempDir()
+	escribir(RutaEquipo(otro), strings.Replace(string(aprobado), `{`, `{"aprobado":"2026-12-26T00:00:00Z",`, 1))
+	if _, _, err = Leer(otro, cfg); err == nil || !strings.Contains(err.Error(), "aprobación registrada") {
+		t.Fatalf("aceptó un equipo inventado: %v", err)
+	}
+}
+
+// Un solo validador para aprobar y leer.
+func TestValidar(t *testing.T) {
+	cfg := config.Defecto()
+	bueno := func() Propuesta { return Proponer(las3(), tabla(), miguel) }
+	if err := Validar(bueno(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	for nombre, cambiar := range map[string]func(*Propuesta){
+		"sin revisor":           func(p *Propuesta) { delete(p.Papeles, "revisor") },
+		"sin papeles":           func(p *Propuesta) { p.Papeles = map[string]Eleccion{} },
+		"proveedor desconocido": func(p *Propuesta) { e := p.Papeles["constructor"]; e.Proveedor = "sh"; p.Papeles["constructor"] = e },
+		"modelo fuera de tabla": func(p *Propuesta) { e := p.Papeles["revisor"]; e.Modelo = "otro"; p.Papeles["revisor"] = e },
+		"respaldo desconocido": func(p *Propuesta) {
+			e := p.Papeles["revisor"]
+			e.Respaldo = &Miembro{Proveedor: "sh"}
+			p.Papeles["revisor"] = e
+		},
+		"respaldo del constructor": func(p *Propuesta) {
+			e := p.Papeles["revisor"]
+			e.Respaldo = &Miembro{Proveedor: "claude", Modelo: tabla().Proveedores["claude"].Papeles["revisor"].Modelo}
+			p.Papeles["revisor"] = e
+		},
+		"revisor del constructor": func(p *Propuesta) {
+			p.Papeles["revisor"] = Eleccion{Miembro: Miembro{Proveedor: "claude", Modelo: tabla().Proveedores["claude"].Papeles["revisor"].Modelo}}
+		},
+		"papel inventado": func(p *Propuesta) { p.Papeles["jefe"] = p.Papeles["revisor"] },
+	} {
+		p := bueno()
+		cambiar(&p)
+		if err := Validar(p, cfg); err == nil {
+			t.Errorf("%s: aceptado", nombre)
+		}
+	}
+	// La excepción explícita deja revisar al mismo proveedor.
+	cfg.Encargo.RevisorMismoProveedor = true
+	p := Proponer([]cuentas.Cuenta{viva("claude")}, tabla(), miguel)
+	if err := Validar(p, cfg); err != nil {
+		t.Fatalf("con la excepción: %v", err)
 	}
 }
