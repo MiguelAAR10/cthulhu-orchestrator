@@ -4,8 +4,11 @@ import { el, glifo, icon, known, say, plural, proyecto, DESCONOCIDO } from './v4
 import { mascota, hojaRol, animDe } from './v4-mascotas.js'
 import { ficha } from './v4-ficha.js'
 
+// Lo terminado va plegado: se cuenta, y se abre si se quiere ver.
+const TERMINADO = new Set(['integrada', 'cerrada'])
 const COLUMNAS = [['propuesta', 'Espera tu sí', 1], ['en_cola', 'En cola'], ['en_curso', 'En curso', 1], ['en_revision', 'En revisión', 1], ['parada', 'Parado'], ['entregada', 'Entregado', 1], ['integrada', 'Integrado', 1], ['cerrada', 'Cerrado'], ['desconocido', 'Desconocido']]
 const ACTIVO = { trabaja: 'trabajando', espera: 'esperando', descansa: 'descansando' }
+const ESTADO_PAPEL = { trabaja: 'Trabajando', espera: 'Esperando', termino: 'Terminó' }
 const SIN_ASIGNAR = 'Sin asignar'
 const corto = (t = '') => t.replace(/^Ejemplo:\s*/, '')
 
@@ -39,12 +42,14 @@ export function crearKanban({ alNavegar, alPreguntar, leerFicha }) {
     const cols = COLUMNAS.filter(([k, , fijo]) => fijo || ts.some((t) => t.columna === k))
     return el('div.columnas', {}, cols.map(([k, n]) => {
       const suyas = ts.filter((t) => (t.columna || 'desconocido') === k)
+      const pila = suyas.length ? el('div.pila', {}, suyas.map(tarjeta)) : el('p.vacia', { text: '—' })
       return el('section.columna', { 'aria-label': n }, el('h3', {}, n, el('em', { text: String(suyas.length) })),
-        suyas.length ? el('div.pila', {}, suyas.map(tarjeta)) : el('p.vacia', { text: '—' }))
+        TERMINADO.has(k) && suyas.length && !suyas.some((t) => t.id === S.id) ? el('details.plegado', {}, el('summary', { text: plural(suyas.length, 'terminado') }), pila) : pila)
     }))
   }
-  // Una fila por papel del equipo. Los tickets de un papel que no está en el equipo van juntos en
-  // «Sin asignar», con su papel en la tarjeta: nunca una fila sin nombre.
+  // Una fila por papel del equipo, con lo que ese papel tiene ahora (cada ticket una vez) y lo que
+  // terminó, plegado. Los tickets de un papel que no está en el equipo van juntos en «Sin asignar»,
+  // con su papel en la tarjeta: nunca una fila sin nombre.
   function porAgente() {
     const ms = misiones(), roles = new Map(), sueltos = { rol: SIN_ASIGNAR, modelo: '', items: [], suelta: true }
     const equipo = S.agentes ? S.agentes.filter((a) => a.clave !== 'atena').map((a) => a.rol).filter(known) : null
@@ -59,25 +64,36 @@ export function crearKanban({ alNavegar, alPreguntar, leerFicha }) {
       if (!known(roles.get(e.rol).modelo)) roles.get(e.rol).modelo = e.modelo
     }
     const filas = [...roles.values(), ...(sueltos.items.length ? [sueltos] : [])]
+    for (const r of filas) {
+      const ahora = new Map(), hechos = new Map()
+      for (const x of r.items) if (x.e.estado !== 'termino' && !ahora.has(x.m.id)) ahora.set(x.m.id, x)
+      for (const x of r.items) if (x.e.estado === 'termino' && !ahora.has(x.m.id) && !hechos.has(x.m.id)) hechos.set(x.m.id, x)
+      r.ahora = [...ahora.values()]; r.hechos = [...hechos.values()]
+    }
     if (!filas.length) return el('p.vacia.grande', { text: ms.length ? 'Nadie trabaja en estos tickets ahora.' : 'Sin misiones: no hay nadie trabajando.' })
     return el('div.carriles', {}, filas.map((r) => {
-      const h = r.suelta ? 'edge-octo' : hojaRol(r.rol, r.modelo), trabajando = r.items.some((x) => x.e.estado === 'trabaja')
+      const h = r.suelta ? 'edge-octo' : hojaRol(r.rol, r.modelo), trabajando = r.ahora.some((x) => x.e.estado === 'trabaja')
+      const mini = ({ m, e }) => {
+        const t = (S.tablero?.tarjetas || []).find((x) => x.id === m.id)
+        return el('button.tarjeta.mini' + (m.id === S.id ? '.foco' : ''), { type: 'button', on: { click: () => alNavegar(ruta('agente', m.id, S.vista)) } },
+          el('span.k', {}, el('small.' + ({ trabaja: 'run', espera: 'ask' }[e.estado] || 'ok'), {}, el('i'), ESTADO_PAPEL[e.estado] || say(e.estado)), t?.prioridad ? el('b', { text: t.prioridad }) : null),
+          el('span.nm', { text: corto(m.titulo) }), r.suelta ? el('span.papel', { text: 'Papel: ' + say(e.rol, 'sin papel') }) : null, el('span.que', { text: say(e.ahora, '') }), pasosMini(m))
+      }
       return el('section.carril' + (r.suelta ? '.sin-asignar' : ''), { 'aria-label': r.rol },
         el('div.quien', {}, mascota(h, trabajando ? animDe(h, 'trabajando') : 'idle', 46), el('span', {}, el('b', { text: r.rol }),
-          el('small', { text: r.suelta ? 'papel fuera del equipo' : say(r.modelo, 'modelo desconocido') }), el('small', { text: plural(r.items.length, 'frente') }))),
-        el('div.pila.fila', {}, r.items.length ? r.items.map(({ m, e }) => {
-          const t = (S.tablero?.tarjetas || []).find((x) => x.id === m.id)
-          return el('button.tarjeta.mini' + (m.id === S.id ? '.foco' : ''), { type: 'button', on: { click: () => alNavegar(ruta('agente', m.id, S.vista)) } },
-            el('span.k', {}, el('small.' + ({ trabaja: 'run', espera: 'ask' }[e.estado] || 'ok'), {}, el('i'), say(e.estado)), t?.prioridad ? el('b', { text: t.prioridad }) : null),
-            el('span.nm', { text: corto(m.titulo) }), r.suelta ? el('span.papel', { text: 'Papel: ' + say(e.rol, 'sin papel') }) : null, el('span.que', { text: say(e.ahora, '') }), pasosMini(m))
-        }) : el('p.vacia', { text: 'Sin frentes ahora' })))
+          el('small', { text: r.suelta ? 'papel fuera del equipo' : say(r.modelo, 'modelo desconocido') }), el('small', { text: r.ahora.length ? plural(r.ahora.length, 'frente ahora', 'frentes ahora') : 'Sin frentes ahora' }))),
+        el('div.pila.fila', {}, r.ahora.length ? r.ahora.map(mini) : null,
+          r.hechos.length ? el('details.plegado', { open: r.hechos.some((x) => x.m.id === S.id) ? true : null }, el('summary', { text: plural(r.hechos.length, 'terminado') }), el('div.pila.fila', {}, r.hechos.map(mini))) : null,
+          !r.ahora.length && !r.hechos.length ? el('p.vacia', { text: 'Sin frentes ahora' }) : null))
     }))
   }
+  // Frentes: tickets con alguien trabajando o esperando ahora. La misma cuenta arriba y en las filas.
+  const frentesAhora = () => new Set(misiones().filter((m) => (m.equipo || []).some((e) => e.estado === 'trabaja' || e.estado === 'espera')).map((m) => m.id)).size
 
   function pintar() {
     const ts = S.tablero?.tarjetas, ms = misiones()
     const p = S.proyecto
-    const frentes = p?.frentes, esperan = (ts || []).filter((t) => t.te_toca).length
+    const frentes = S.equipo ? frentesAhora() : p?.frentes, esperan = (ts || []).filter((t) => t.te_toca).length
     const agentes = new Set(ms.flatMap((m) => (m.equipo || []).filter((e) => e.estado === 'trabaja').map((e) => e.rol))).size
     cab.replaceChildren(
       el('div.resumen', {}, el('div.cifra', {}, el('span.k', { text: 'Frentes' }), el('b', { class: frentes == null ? 'nose' : '', text: frentes == null ? DESCONOCIDO : String(frentes) })),

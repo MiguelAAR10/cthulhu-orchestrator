@@ -263,3 +263,7 @@ main{flex:none;min-height:0}.nota{bottom:auto;top:40px}
 #say{font-size:20px;height:32px;line-height:32px}
 .dock-r.bien{color:var(--ink);font-weight:700;font-size:16px}
 @media(max-width:860px){#dock{position:static;margin:12px var(--g)}#say{font-size:18px}}
+/* Kanban: lo terminado, plegado; las mascotas no pisan la barra de pasos */
+.plegado{width:100%}.plegado>summary{font:18px/1.2 var(--hd);color:var(--meta);padding:4px 0}.plegado>summary:hover{color:var(--ink)}.plegado[open]>summary{margin-bottom:8px}
+.tarjeta .pie{gap:8px;flex-wrap:wrap}.tarjeta .caras{margin-left:auto}
+.tab-cuerpo{overflow-x:auto;scrollbar-width:auto}
