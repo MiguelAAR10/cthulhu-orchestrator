@@ -50,3 +50,44 @@ func TestUnaIdeaFuturaNoDesviaElBorrador(t *testing.T) {
 		}
 	}
 }
+
+// Contaminación indirecta: una idea de futuro que depende de la función de ahora e implementa otra
+// no abre un camino desde lo de ahora hasta esa otra. Y una disputa de futuro no tapa la
+// recomendación de lo que es para ahora.
+func TestUnaIdeaFuturaNoDesviaNiPorCaminoIndirecto(t *testing.T) {
+	m := mapa.Mapa{
+		Componentes: []mapa.Componente{{ID: "catalogo", Nombre: "Catálogo"}, {ID: "cobros", Nombre: "Cobros"}},
+		Reglas:      []mapa.Regla{{ID: "pago-con-tarjeta", Texto: "Solo tarjeta", Componente: "cobros"}},
+		Funciones: []mapa.Funcion{
+			{ID: "filtrar-catalogo", Nombre: "Filtrar el catálogo", Componentes: []string{"catalogo"}},
+			{ID: "aceptar-pagos", Nombre: "Aceptar pagos", Componentes: []string{"cobros"}},
+		},
+	}
+	h := strings.Repeat("6", 64)
+	ahora := Afirmacion{ID: h[:12] + "-1", Original: h, Texto: "Corregir el filtro del catálogo", Clase: "dicho", Horizonte: "ahora", Atribucion: Respaldado,
+		Relaciones: []Relacion{{Tipo: "implementa", A: "filtrar-catalogo"}}}
+	puente := Afirmacion{ID: h[:12] + "-2", Original: h, Texto: "Algún día, pagos desde el catálogo filtrado", Clase: "dicho", Horizonte: "futuro", Atribucion: Respaldado,
+		Relaciones: []Relacion{{Tipo: "depende_de", A: "filtrar-catalogo"}, {Tipo: "implementa", A: "aceptar-pagos"}}}
+	disputa := Afirmacion{ID: h[:12] + "-3", Original: h, Texto: "Algún día aceptar efectivo", Clase: "dicho", Horizonte: "futuro", Atribucion: Respaldado,
+		Relaciones: []Relacion{{Tipo: "contradice", A: "pago-con-tarjeta"}}}
+	e := Entrada{Mapa: m, Adoptado: true, Version: 1, Originales: []Original{{Huella: h, Tipo: "reunion", Nombre: "r.md"}},
+		Extracciones: []Extraccion{{Original: h, Afirmaciones: []Afirmacion{ahora, puente, disputa}}}, Intactos: map[string]bool{h: true}}
+	r, err := Construir(e).Resumir(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range r.Ejecucion.Capacidades {
+		if c.ID == "aceptar-pagos" {
+			t.Errorf("el impacto de ejecución llegó a lo de futuro por un camino indirecto: %+v", r.Ejecucion.Capacidades)
+		}
+	}
+	if b := r.BorradorDe(); b.Funcion != "filtrar-catalogo" {
+		t.Errorf("borrador desviado: %+v", b)
+	}
+	if !strings.Contains(r.Recomendacion, "Filtrar el catálogo") {
+		t.Errorf("una disputa de futuro tapó la recomendación para ahora: %s", r.Recomendacion)
+	}
+	if len(r.Contradice) != 1 {
+		t.Errorf("el conocimiento debe seguir mostrando la disputa de futuro: %+v", r.Contradice)
+	}
+}

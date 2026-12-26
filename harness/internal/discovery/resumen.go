@@ -68,14 +68,17 @@ func (ix *Indice) Resumir(huella string) (Resumen, error) {
 	r.Afecta = ix.Impacto(tocados...)
 	r.Afecta.Otros = slices.DeleteFunc(r.Afecta.Otros, func(a Afectado) bool { return a.Tipo == "afirmacion" && slices.Contains(tocados, a.ID) })
 	var paraAhora []string
+	enBorrador := map[string]bool{}
 	for _, v := range r.Afirmaciones {
 		if entraEnBorrador(v) {
 			paraAhora = append(paraAhora, v.ID)
+			enBorrador[v.ID] = true
 		}
 	}
 	r.Ejecucion = Impacto{Capacidades: []Afectado{}, Reglas: []Afectado{}, Componentes: []Afectado{}, Otros: []Afectado{}, Incompleto: []string{}}
 	if len(paraAhora) > 0 {
-		r.Ejecucion = ix.Impacto(paraAhora...)
+		// Ni siquiera de paso: el recorrido no cruza afirmaciones que no entran en el borrador.
+		r.Ejecucion = ix.ImpactoSin(func(id string) bool { return ix.Nodos[id].Tipo == "afirmacion" && !enBorrador[id] }, paraAhora...)
 	}
 	r.FaltaSaber = append(r.FaltaSaber, r.Afecta.Incompleto...)
 	if len(r.Descartadas) > 0 {
@@ -83,6 +86,21 @@ func (ix *Indice) Resumir(huella string) (Resumen, error) {
 	}
 	r.Recomendacion = r.recomendar()
 	return r, nil
+}
+
+// disputasParaAhora: las que piden decidir ya. Las de futuro o señal se ven, pero no frenan lo de ahora.
+func (r Resumen) disputasParaAhora() int {
+	horizonte := map[string]string{}
+	for _, v := range r.Afirmaciones {
+		horizonte[v.ID] = v.Horizonte
+	}
+	n := 0
+	for _, d := range r.Contradice {
+		if h := horizonte[d.Afirmacion]; h == "ahora" || h == "proximo" {
+			n++
+		}
+	}
+	return n
 }
 
 func nombres(as []Afectado) []string {
@@ -99,8 +117,8 @@ func (r Resumen) recomendar() string {
 		return "El original ya no es el que se subió: sus afirmaciones quedan pendientes. Vuelve a subir el texto correcto antes de usarlo."
 	case len(r.Afirmaciones) == 0:
 		return "Aún no hay afirmaciones: ejecuta la extracción antes de decidir nada."
-	case len(r.Contradice) > 0:
-		return fmt.Sprintf("Contradice %d decisiones o reglas vigentes. Nada cambia solo: decide si alguna se revisa con una nota nueva que la reemplace; mientras, sigue valiendo la actual.", len(r.Contradice))
+	case r.disputasParaAhora() > 0:
+		return fmt.Sprintf("Contradice %d decisiones, reglas o código vigentes. Nada cambia solo: decide si alguna se revisa con una nota nueva que la reemplace; mientras, sigue valiendo la actual.", r.disputasParaAhora())
 	case r.PorHorizonte["ahora"] > 0 && len(r.Ejecucion.Capacidades) > 0:
 		return "Llegó algo para ahora que afecta a «" + strings.Join(nombres(r.Ejecucion.Capacidades[:min(3, len(r.Ejecucion.Capacidades))]), "», «") + "». Prepara una tarjeta y enséñasela al responsable."
 	case r.PorHorizonte["ahora"] > 0:

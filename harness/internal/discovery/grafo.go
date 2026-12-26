@@ -240,7 +240,11 @@ type Impacto struct {
 
 // Impacto recorre hacia atrás las dependencias desde uno o varios nodos (BFS) y dice qué queda
 // afectado. Determinista: mismo índice, misma respuesta.
-func (ix *Indice) Impacto(ids ...string) Impacto {
+func (ix *Indice) Impacto(ids ...string) Impacto { return ix.ImpactoSin(nil, ids...) }
+
+// ImpactoSin es Impacto sin pasar por los nodos que excluir rechaza: así el impacto de ejecución no
+// cruza afirmaciones que no son para ahora.
+func (ix *Indice) ImpactoSin(excluir func(id string) bool, ids ...string) Impacto {
 	out := Impacto{Nodo: strings.Join(ids, ","), Capacidades: []Afectado{}, Reglas: []Afectado{}, Componentes: []Afectado{}, Otros: []Afectado{}, Incompleto: slices.Clone(ix.Incompleto)}
 	dist := map[string]int{}
 	cola := []string{}
@@ -260,7 +264,7 @@ func (ix *Indice) Impacto(ids ...string) Impacto {
 		cola = cola[1:]
 		siguientes := slices.Sorted(slices.Values(ix.afectados[id]))
 		for _, s := range siguientes {
-			if _, visto := dist[s]; !visto {
+			if _, visto := dist[s]; !visto && (excluir == nil || !excluir(s)) {
 				dist[s] = dist[id] + 1
 				cola = append(cola, s)
 			}
