@@ -8,13 +8,17 @@ type Alcance struct {
 	Distancia int        `json:"distancia"`
 	Via       string     `json:"via"`  // id del vecino más cercano a la semilla
 	Tipo      TipoArista `json:"tipo"` // llamada o referencia
+	// Posible: solo se llega pasando por una referencia (una función guardada como valor o un
+	// literal que no se ve invocar). Puede que nunca se ejecute: no es cobertura demostrada.
+	Posible bool `json:"posible,omitempty"`
 }
 
-// sigue dice si un recorrido atraviesa la arista: las posibles por interfaz no se siguen.
-func sigue(a Arista) bool { return a.Tipo == Llamada || a.Tipo == Referencia }
+// sigue dice si un recorrido atraviesa la arista. El directo solo sigue llamadas; el posible
+// también referencias. Las aristas por interfaz no las sigue ninguno.
+func sigue(a Arista, posible bool) bool { return a.Tipo == Llamada || posible && a.Tipo == Referencia }
 
 // bfs recorre por anchura desde las semillas; prof <= 0 es sin límite. Las semillas no salen.
-func (x *Indice) bfs(semillas []string, prof int, inverso bool) []Alcance {
+func (x *Indice) bfs(semillas []string, prof int, inverso, posible bool) []Alcance {
 	vistos := map[string]bool{}
 	frente := append([]string{}, semillas...)
 	sort.Strings(frente)
@@ -34,7 +38,7 @@ func (x *Indice) bfs(semillas []string, prof int, inverso bool) []Alcance {
 				if inverso {
 					otro = a.De
 				}
-				if !sigue(a) || vistos[otro] {
+				if !sigue(a, posible) || vistos[otro] {
 					continue
 				}
 				vistos[otro] = true
@@ -49,7 +53,28 @@ func (x *Indice) bfs(semillas []string, prof int, inverso bool) []Alcance {
 		sort.Strings(siguiente)
 		frente = siguiente
 	}
+	return out
+}
+
+// recorrer junta el recorrido directo y, marcado como posible, lo que solo alcanza el que pasa
+// por referencias. Primero lo directo; dentro de cada grupo, por distancia e id.
+func (x *Indice) recorrer(semillas []string, prof int, inverso bool) []Alcance {
+	directos := x.bfs(semillas, prof, inverso, false)
+	visto := map[string]bool{}
+	for _, a := range directos {
+		visto[a.ID] = true
+	}
+	out := directos
+	for _, a := range x.bfs(semillas, prof, inverso, true) {
+		if !visto[a.ID] {
+			a.Posible = true
+			out = append(out, a)
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Posible != out[j].Posible {
+			return !out[i].Posible
+		}
 		if out[i].Distancia != out[j].Distancia {
 			return out[i].Distancia < out[j].Distancia
 		}
@@ -58,18 +83,22 @@ func (x *Indice) bfs(semillas []string, prof int, inverso bool) []Alcance {
 	return out
 }
 
-// Llamadores hace el BFS inverso: quién llama a las semillas, hasta prof saltos (0 = todos).
+// Llamadores: quién llega a las semillas, hasta prof saltos (0 = todos). Posible marca a los que
+// solo llegan a través de una referencia.
 func (x *Indice) Llamadores(semillas []string, prof int) []Alcance {
-	return x.bfs(semillas, prof, true)
+	return x.recorrer(semillas, prof, true)
 }
 
-// Llamadas hace el BFS directo: a quién llaman las semillas, hasta prof saltos (0 = todos).
-func (x *Indice) Llamadas(semillas []string, prof int) []Alcance { return x.bfs(semillas, prof, false) }
+// Llamadas: a quién llegan las semillas, hasta prof saltos (0 = todos).
+func (x *Indice) Llamadas(semillas []string, prof int) []Alcance {
+	return x.recorrer(semillas, prof, false)
+}
 
-// PruebasQueCubren da las pruebas Test* desde las que se llega a alguna semilla, la más cercana primero.
+// PruebasQueCubren da las pruebas Test* que alcanzan alguna semilla: primero las directas (solo
+// llamadas) y luego las posibles, cada grupo con la más cercana primero.
 func (x *Indice) PruebasQueCubren(semillas []string) []Alcance {
 	var out []Alcance
-	for _, a := range x.bfs(semillas, 0, true) {
+	for _, a := range x.recorrer(semillas, 0, true) {
 		if a.Prueba {
 			out = append(out, a)
 		}
@@ -77,17 +106,18 @@ func (x *Indice) PruebasQueCubren(semillas []string) []Alcance {
 	return out
 }
 
-// Ocultos cuenta lo que podría llegar a estas funciones sin que el índice lo siga: llamadas por
-// interfaz que su tipo atiende y sitios donde se guardan como valor. Reflexión: total del módulo.
+// Ocultos cuenta, por sitios, lo que podría llegar a estas funciones sin que el recorrido directo
+// lo siga: llamadas por interfaz que su tipo atiende y sitios donde se guardan como valor (el
+// recorrido posible sí los sigue). Reflexión: total del módulo.
 func (x *Indice) Ocultos(ids []string) SinResolver {
 	var s SinResolver
 	for _, id := range ids {
 		for _, a := range x.entran[id] {
 			switch a.Tipo {
 			case PorInterfaz:
-				s.Interfaz++
+				s.Interfaz += x.veces(a)
 			case Referencia:
-				s.Valor++
+				s.Valor += x.veces(a)
 			}
 		}
 	}
@@ -105,13 +135,14 @@ type Subgrafo struct {
 }
 
 // Subgrafo devuelve las semillas y toda función que esté en un camino de una semilla a otra
-// (alcanzable desde alguna y que alcanza alguna), con las aristas entre ellas. Ordenado.
+// (alcanzable desde alguna y que alcanza alguna), con las aristas entre ellas. Ordenado. Sigue
+// llamadas y referencias; cada arista lleva su tipo para distinguirlas.
 func (x *Indice) Subgrafo(semillas []string) Subgrafo {
 	desde, hacia := map[string]bool{}, map[string]bool{}
-	for _, a := range x.Llamadas(semillas, 0) {
+	for _, a := range x.bfs(semillas, 0, false, true) {
 		desde[a.ID] = true
 	}
-	for _, a := range x.Llamadores(semillas, 0) {
+	for _, a := range x.bfs(semillas, 0, true, true) {
 		hacia[a.ID] = true
 	}
 	// Una semilla que está en un ciclo también se alcanza a sí misma; no hace falta tratarla aparte.
@@ -131,7 +162,7 @@ func (x *Indice) Subgrafo(semillas []string) Subgrafo {
 		g.Funciones = append(g.Funciones, x.funciones[id])
 		g.SinResolver.sumar(x.sinResolver[id])
 		for _, a := range x.salen[id] {
-			if sigue(a) && nodos[a.A] {
+			if sigue(a, true) && nodos[a.A] {
 				g.Aristas = append(g.Aristas, a)
 			}
 		}

@@ -3,13 +3,16 @@
 // une unas semillas. Lee el código con go/parser y go/types (solo biblioteca estándar) y pide a
 // `go list` dónde están los paquetes y los datos de exportación de las dependencias.
 //
-// Límites declarados: no se siguen las llamadas por interfaz, las funciones guardadas como valor
-// ni la reflexión. Se cuentan como «sin resolver» y las respuestas lo dicen.
+// Dos recorridos: el directo sigue solo llamadas resueltas por go/types; el posible sigue además
+// referencias (funciones guardadas como valor, literales que no se ven invocar) y marca lo que
+// solo él alcanza. Las llamadas por interfaz y la reflexión no se siguen: se cuentan como «sin
+// resolver». Si go/types o go list fallan, el índice queda parcial y las respuestas lo dicen.
 package codigo
 
 import (
 	"context"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -73,6 +76,10 @@ func (s *SinResolver) sumar(o SinResolver) {
 type Indice struct {
 	Modulo       string
 	ErroresTipos int // errores de go/types tolerados al indexar
+	Errores      int // todos: tipos, sintaxis, paquetes que go list no encuentra, rutas rechazadas
+	avisos       []string
+	aristas      int
+	sitios       map[[3]string]map[[2]string]bool // arista → sitios (archivo, línea) distintos
 	funciones    map[string]Funcion
 	salen        map[string][]Arista
 	entran       map[string][]Arista
@@ -82,7 +89,8 @@ type Indice struct {
 
 func nuevoIndice(mod string) *Indice {
 	return &Indice{Modulo: mod, funciones: map[string]Funcion{}, salen: map[string][]Arista{},
-		entran: map[string][]Arista{}, vistas: map[[3]string]bool{}, sinResolver: map[string]SinResolver{}}
+		entran: map[string][]Arista{}, vistas: map[[3]string]bool{}, sinResolver: map[string]SinResolver{},
+		sitios: map[[3]string]map[[2]string]bool{}}
 }
 
 // Indexar lee el módulo cuya raíz (la carpeta con go.mod) es dir.
@@ -99,12 +107,35 @@ func (x *Indice) agregarArista(a Arista) {
 		return
 	}
 	k := [3]string{a.De, a.A, string(a.Tipo)}
+	if a.Tipo != Llamada {
+		if x.sitios[k] == nil {
+			x.sitios[k] = map[[2]string]bool{}
+		}
+		x.sitios[k][[2]string{a.Archivo, strconv.Itoa(a.Linea)}] = true
+	}
 	if x.vistas[k] {
 		return
 	}
 	x.vistas[k] = true
+	x.aristas++
 	x.salen[a.De] = append(x.salen[a.De], a)
 	x.entran[a.A] = append(x.entran[a.A], a)
+}
+
+// anotarError cuenta un error del índice y guarda los primeros para mostrarlos.
+func (x *Indice) anotarError(msg string) {
+	x.Errores++
+	if len(x.avisos) < 10 {
+		x.avisos = append(x.avisos, msg)
+	}
+}
+
+// veces da en cuántos sitios distintos aparece la arista (interfaz y referencia).
+func (x *Indice) veces(a Arista) int {
+	if n := len(x.sitios[[3]string{a.De, a.A, string(a.Tipo)}]); n > 0 {
+		return n
+	}
+	return 1
 }
 
 func (x *Indice) anotarSinResolver(de, tipo string) {
@@ -146,11 +177,17 @@ type Resumen struct {
 	Llamadas    int         `json:"llamadas"`
 	Referencias int         `json:"referencias"`
 	SinResolver SinResolver `json:"sin_resolver"`
+	// Errores > 0: el índice está incompleto y una respuesta vacía no prueba nada.
+	ErroresTipos int      `json:"errores_tipos"`
+	Errores      int      `json:"errores"`
+	Avisos       []string `json:"avisos,omitempty"`
+	Parcial      bool     `json:"parcial"`
 }
 
 // Resumen cuenta funciones, aristas y lo que quedó sin resolver en todo el módulo.
 func (x *Indice) Resumen() Resumen {
-	r := Resumen{Funciones: len(x.funciones)}
+	r := Resumen{Funciones: len(x.funciones), ErroresTipos: x.ErroresTipos, Errores: x.Errores,
+		Avisos: x.avisos, Parcial: x.Errores > 0}
 	for _, f := range x.funciones {
 		if f.Prueba {
 			r.Pruebas++
@@ -178,16 +215,29 @@ func (x *Indice) Funcion(id string) (Funcion, bool) {
 	return f, ok
 }
 
-// Buscar resuelve un nombre escrito por una persona: el id completo, el nombre corto
-// (paquete.Func, paquete.Tipo.Metodo), Tipo.Metodo o solo Func/Metodo. Devuelve ids ordenados.
+// Buscar resuelve un nombre escrito por una persona, de lo más exacto a lo menos: el id completo,
+// el nombre corto (paquete.Func, paquete.Tipo.Metodo), Tipo.Metodo o Func, y solo Metodo. Devuelve
+// los del primer nivel que encuentre, ordenados; más de uno es ambiguo y hay que precisar.
 func (x *Indice) Buscar(nombre string) []string {
-	var out []string
+	niveles := [4][]string{}
 	for id, f := range x.funciones {
 		_, metodo, _ := strings.Cut(f.Nombre, ".")
-		if id == nombre || f.Corto() == nombre || f.Nombre == nombre || metodo == nombre {
-			out = append(out, id)
+		switch {
+		case id == nombre:
+			niveles[0] = append(niveles[0], id)
+		case f.Corto() == nombre:
+			niveles[1] = append(niveles[1], id)
+		case f.Nombre == nombre:
+			niveles[2] = append(niveles[2], id)
+		case metodo == nombre:
+			niveles[3] = append(niveles[3], id)
 		}
 	}
-	sort.Strings(out)
-	return out
+	for _, n := range niveles {
+		if len(n) > 0 {
+			sort.Strings(n)
+			return n
+		}
+	}
+	return nil
 }
