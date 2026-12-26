@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"orq/internal/config"
+	"orq/internal/equipo"
 	"orq/internal/identidad"
 )
 
@@ -50,10 +51,19 @@ func (s Encargos) dentroDelTope(e EstadoEncargo) error {
 	if !(usd >= 0 && minutos >= 0) || math.IsInf(usd, 0) || math.IsInf(minutos, 0) {
 		return errors.New("encargo.tope_usd y encargo.tope_min deben ser números desde 0, sin tope si son 0")
 	}
+	seguir := fmt.Sprintf("Para seguir, sube encargo.%%s en %s y usa %s encargo continuar %s", config.RutaProyecto(s.root), identidad.Comando(), e.ID)
+	if usd == 0 {
+		// Sin tope en la configuración vale el presupuesto por misión del perfil del equipo aprobado.
+		if eq, ok, err := equipo.Leer(s.root, cfg); err != nil {
+			return err
+		} else if ok && eq.Perfil.PresupuestoUSD > 0 {
+			usd = eq.Perfil.PresupuestoUSD
+			seguir = fmt.Sprintf("Es el presupuesto por misión del perfil del equipo. Para seguir, sube presupuesto_usd en %s, vuelve a proponer y aprobar el equipo, y usa %s encargo continuar %s; o pon encargo.%%s en %s", equipo.RutaPerfil(s.root), identidad.Comando(), e.ID, config.RutaProyecto(s.root))
+		}
+	}
 	if usd == 0 && minutos == 0 {
 		return nil
 	}
-	seguir := fmt.Sprintf("Para seguir, sube encargo.%%s en %s y usa %s encargo continuar %s", config.RutaProyecto(s.root), identidad.Comando(), e.ID)
 	if usd > 0 {
 		cs, _ := consumo(e.dir, 0)
 		gastado := 0.0

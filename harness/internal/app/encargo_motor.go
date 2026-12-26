@@ -375,7 +375,10 @@ func (s Encargos) ejecutar(e *EstadoEncargo, fin *diario.Evento) error {
 		if err := p.revisionIndependiente(); err != nil {
 			return err
 		}
-		proveedor, agente := p.revisor()
+		if err := s.revalidarRevisor(ctx, e); err != nil {
+			return err
+		}
+		proveedor, agente := e.revisor()
 		base := strings.TrimSuffix(e.Log, ".log")
 		o.dictamen = base + ".dictamen.json"
 		_ = os.Remove(o.dictamen) // uno viejo no cuenta como el de este intento

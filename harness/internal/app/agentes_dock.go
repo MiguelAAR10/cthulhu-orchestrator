@@ -3,10 +3,12 @@ package app
 import (
 	"cmp"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"orq/internal/config"
+	"orq/internal/equipo"
 	"orq/internal/terminal/herdr"
 )
 
@@ -36,6 +38,9 @@ type AgenteDock struct {
 	Misiones  int         `json:"misiones_abiertas"` // en las que tiene papel ahora
 	Desde     *time.Time  `json:"desde"`
 	Fuente    string      `json:"fuente"` // diario | herdr | ninguna
+	// Equipo es la cuenta que el equipo aprobado del proyecto da a este papel, con su respaldo;
+	// vacío si el proyecto no tiene equipo o el papel no se elige por proyecto.
+	Equipo string `json:"equipo,omitempty"`
 }
 
 // PedidoDock reúne lo ya leído: la configuración, las misiones y las sesiones de herdr.
@@ -47,6 +52,8 @@ type PedidoDock struct {
 	Sesiones    []herdr.Agente
 	ErrSesiones error
 	Raices      []ProyectoConexion
+	Equipo      *equipo.Propuesta // el aprobado del proyecto elegido; nil si no tiene o se miran todos
+	ErrEquipo   error             // el proyecto tiene equipo, pero no se puede usar (cambiado, sin aprobar, inválido)
 }
 
 type papelDock struct{ clave, rol, origen string }
@@ -110,6 +117,7 @@ func AgentesDock(p PedidoDock) []AgenteDock {
 			a.Proveedor = cmp.Or(kind, proveedorPorModelo(p.Config, modelo), Desconocido)
 			a.Config += " · " + capaDe(p.Config.Origen(x.origen+".modelo"))
 		}
+		delEquipo(&a, p)
 		actividadDiario(&a, p)
 		if a.Fuente == "ninguna" {
 			actividadHerdr(&a, p)
@@ -121,6 +129,47 @@ func AgentesDock(p PedidoDock) []AgenteDock {
 		out = append(out, a)
 	}
 	return out
+}
+
+// equipoNoValido es lo que ve el panel si el equipo del proyecto no se puede usar. Sin rutas.
+const equipoNoValido = "equipo no válido: vuelve a proponerlo"
+
+// delEquipo pone en el papel la cuenta que le dio el equipo aprobado del proyecto, con el modelo
+// efectivo según el proveedor elegido. Si el equipo no vale, lo dice en vez de callarlo.
+func delEquipo(a *AgenteDock, p PedidoDock) {
+	if !slices.Contains(config.Papeles, a.Clave) {
+		return
+	}
+	if p.ErrEquipo != nil {
+		a.Equipo = equipoNoValido
+		a.Config += " · " + equipoNoValido
+		return
+	}
+	if p.Equipo == nil {
+		return
+	}
+	e, ok := p.Equipo.Papeles[a.Clave]
+	if !ok {
+		return
+	}
+	a.Proveedor, a.Config, a.Modelo = e.Proveedor, "equipo del proyecto", cmp.Or(e.Modelo, modeloEfectivo(p.Config, a.Clave, e.Proveedor))
+	a.Equipo = e.Proveedor
+	if e.Respaldo != nil {
+		a.Equipo += " · respaldo " + e.Respaldo.Proveedor
+	}
+}
+
+// modeloEfectivo es el que lanzará el motor para ese proveedor cuando el equipo no fija uno.
+func modeloEfectivo(c config.Config, clave, proveedor string) string {
+	if clave == "revisor" {
+		switch proveedor {
+		case "codex":
+			return cmp.Or(c.Encargo.Codex.Modelo, "predeterminado de codex")
+		case "grok":
+			return cmp.Or(c.Encargo.Grok.Modelo, "predeterminado de grok")
+		}
+	}
+	return Desconocido
 }
 
 // capaDe nombra la capa sin enseñar la ruta de su archivo.

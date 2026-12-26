@@ -281,6 +281,15 @@ func (commandRouter) Run(args []string, stdin io.Reader, stdout, stderr io.Write
 		}
 		fmt.Fprint(stderr, uso())
 		return 1
+	case "cuentas", "equipo":
+		if identidad.EsOrq2() {
+			if args[0] == "cuentas" {
+				return runCuentas(args[1:], crudo, stderr)
+			}
+			return runEquipo(args[1:], stdin, crudo, stderr)
+		}
+		fmt.Fprint(stderr, uso())
+		return 1
 	case "integraciones":
 		if identidad.EsOrq2() {
 			return runIntegraciones(args[1:], crudo, stderr)
@@ -755,6 +764,8 @@ func permitidoAWorker(args []string) bool {
 		return en("", "send", "leer", "reconciliar")
 	case "mem", "sesion", "config":
 		return en("", "ver")
+	case "equipo":
+		return sub == "ver"
 	case "vida":
 		// registrar, cerrar, arranque and vigilar write the liveness state; a worker only reads it.
 		return en("", "ver")

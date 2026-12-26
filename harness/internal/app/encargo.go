@@ -19,7 +19,9 @@ import (
 
 	"orq/internal/config"
 	"orq/internal/diario"
+	"orq/internal/equipo"
 	"orq/internal/gitx"
+	"orq/internal/identidad"
 	"orq/internal/limits"
 	"orq/internal/orqdir"
 	"orq/internal/state"
@@ -57,6 +59,10 @@ type propuestaEncargo struct {
 	Config    config.Encargo     `json:"config"`
 	Proyecto  *identidadProyecto `json:"proyecto,omitempty"`
 	Controles []Control          `json:"controles,omitempty"` // los declarados al proponer, el sí los cubre
+	// Equipo dice que el revisor sale del equipo aprobado del proyecto (.orq/equipo.json), con el
+	// respaldo que lo sustituye si su cuenta cae al iniciar la revisión.
+	Equipo          bool   `json:"equipo,omitempty"`
+	RespaldoRevisor string `json:"respaldo_revisor,omitempty"`
 }
 
 func (p propuestaEncargo) Tarjeta() string {
@@ -80,6 +86,13 @@ func (p propuestaEncargo) Tarjeta() string {
 		if proveedor == proveedorConstructor {
 			quien += " (mismo proveedor que el constructor, aceptado en encargo.revisor_mismo_proveedor)"
 		}
+		if p.Equipo {
+			quien += " (equipo del proyecto)"
+		}
+		if p.RespaldoRevisor != "" {
+			_, r := revisorDe(p.Config, p.RespaldoRevisor)
+			quien += " · Respaldo " + strings.TrimSpace(p.RespaldoRevisor+" "+r.Modelo)
+		}
 	}
 	proyecto := ""
 	if p.Proyecto != nil {
@@ -99,6 +112,14 @@ func (p propuestaEncargo) revisor() (string, config.AgenteEncargo) {
 	return revisorDe(p.Config, p.Revisor)
 }
 
+// revisor de un encargo en marcha: el respaldo si la cuenta del revisor cayó y así consta en el diario.
+func (e EstadoEncargo) revisor() (string, config.AgenteEncargo) {
+	if e.RespaldoEnUso != "" {
+		return revisorDe(e.Propuesta.Config, e.RespaldoEnUso)
+	}
+	return e.Propuesta.revisor()
+}
+
 func revisorDe(c config.Encargo, pedido string) (string, config.AgenteEncargo) {
 	switch cmp.Or(pedido, c.RevisorPorDefecto, "claude") {
 	case "grok":
@@ -110,22 +131,79 @@ func revisorDe(c config.Encargo, pedido string) (string, config.AgenteEncargo) {
 }
 
 // revisionIndependiente rechaza que revise el mismo proveedor que construye, salvo que la
-// configuración lo acepte a sabiendas. El mensaje da el bloque exacto que hay que añadir.
+// configuración lo acepte a sabiendas. Vale también para el respaldo. Sin equipo aprobado, el
+// mensaje lleva a proponerlo: no hay revisor por defecto global.
 func (p propuestaEncargo) revisionIndependiente() error {
 	if p.Ruta == rutaArreglo {
 		return nil // sin revisor
 	}
-	proveedor, _ := p.revisor()
-	if proveedor != proveedorConstructor || p.Config.RevisorMismoProveedor {
+	if p.Config.RevisorMismoProveedor {
 		return nil
 	}
+	if p.RespaldoRevisor == proveedorConstructor {
+		return fmt.Errorf("el respaldo del revisor (%s) es del mismo proveedor que el constructor: esa revisión no sería independiente. Vuelve a proponer el equipo con `%s equipo proponer`", p.RespaldoRevisor, identidad.Comando())
+	}
+	proveedor, _ := p.revisor()
+	if proveedor != proveedorConstructor {
+		return nil
+	}
+	if !p.Equipo && p.Revisor == "" {
+		return fmt.Errorf("este proyecto no tiene equipo: corre `%s equipo proponer` y apruébalo con `%s equipo aprobar`.\n"+
+			"Sin él revisaría %s, el mismo proveedor que construye: esa revisión no es independiente y el encargo no se entrega.\n"+
+			"También puedes pedir \"revisor\":\"codex\" o \"revisor\":\"grok\" en la tarjeta. Si solo tienes %s y aceptas a sabiendas que revise el mismo proveedor, añade {\"encargo\":{\"revisor_mismo_proveedor\":true}} a .orq/config.json: la tarjeta lo dirá",
+			identidad.Comando(), identidad.Comando(), proveedorConstructor, proveedorConstructor)
+	}
 	return fmt.Errorf("el revisor (%s) es del mismo proveedor que el constructor (%s): esa revisión no es independiente y el encargo no se entrega.\n"+
-		"Para que revise otro proveedor, añade a %s uno de estos bloques:\n"+
-		"  {\"encargo\":{\"revisor_por_defecto\":\"codex\"}}\n"+
-		"  {\"encargo\":{\"revisor_por_defecto\":\"grok\"}}\n"+
-		"o pide \"revisor\":\"codex\" o \"revisor\":\"grok\" en la tarjeta (el modelo se elige con {\"encargo\":{\"codex\":{\"modelo\":\"…\"}}}).\n"+
+		"Pide \"revisor\":\"codex\" o \"revisor\":\"grok\" en la tarjeta, o vuelve a proponer el equipo con `%s equipo proponer`.\n"+
 		"Si solo tienes %s y aceptas a sabiendas que revise el mismo proveedor, añade {\"encargo\":{\"revisor_mismo_proveedor\":true}}: la tarjeta lo dirá",
-		proveedor, proveedorConstructor, config.RutaUsuario(), proveedorConstructor)
+		proveedor, proveedorConstructor, identidad.Comando(), proveedorConstructor)
+}
+
+// conEquipo toma del equipo aprobado del proyecto el revisor, su respaldo y el modelo de cada uno.
+// Lo que pide la tarjeta manda; sin equipo no cambia nada y la regla de independencia lo explica.
+func (p *propuestaEncargo) conEquipo(root string, cfg config.Config) error {
+	eq, ok, err := equipo.Leer(root, cfg)
+	if err != nil || !ok {
+		return err
+	}
+	c := eq.Papeles["constructor"]
+	if c.Proveedor != proveedorConstructor {
+		return fmt.Errorf("el equipo del proyecto pone de constructor a %s, pero el motor solo lanza %s como constructor: vuelve a proponerlo", c.Proveedor, proveedorConstructor)
+	}
+	if c.Modelo != "" {
+		p.Config.Constructor.Modelo = c.Modelo
+	}
+	if p.Revisor != "" {
+		return nil // lo que pide la tarjeta manda
+	}
+	r := eq.Papeles["revisor"]
+	for _, m := range []*equipo.Miembro{&r.Miembro, r.Respaldo} {
+		if m != nil && !slices.Contains(proveedoresRevisor, m.Proveedor) {
+			return fmt.Errorf("el equipo del proyecto pone de revisor a %s, que el motor no sabe lanzar (sabe %s): vuelve a proponerlo", m.Proveedor, strings.Join(proveedoresRevisor, ", "))
+		}
+	}
+	p.Equipo, p.Config.RevisorPorDefecto = true, r.Proveedor
+	ponerModelo(&p.Config, r.Proveedor, r.Modelo)
+	if r.Respaldo != nil {
+		p.RespaldoRevisor = r.Respaldo.Proveedor
+		ponerModelo(&p.Config, r.Respaldo.Proveedor, r.Respaldo.Modelo)
+	}
+	return nil
+}
+
+// ponerModelo fija el modelo del revisor de ese proveedor. Vacío deja el de la configuración.
+func ponerModelo(c *config.Encargo, proveedor, modelo string) {
+	if modelo == "" {
+		return
+	}
+	switch proveedor {
+	case "codex":
+		c.Codex.Modelo = modelo
+	case "grok":
+		c.Grok.Modelo = modelo
+	default:
+		c.Revisor.Modelo = modelo
+	}
 }
 
 // Entrada y veredicto son objetos planos. No aceptar claves repetidas,
@@ -315,6 +393,9 @@ func (s Encargos) preparar(t TarjetaEncargo, sustituidas []string) (propuestaEnc
 		return e, err
 	}
 	p.Config = cfg.Encargo
+	if err = p.conEquipo(s.root, cfg); err != nil {
+		return e, err
+	}
 	if p.Controles, err = LeerControles(s.root); err != nil {
 		return e, err
 	}

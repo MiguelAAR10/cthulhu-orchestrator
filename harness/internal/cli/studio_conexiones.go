@@ -6,6 +6,7 @@ import (
 
 	"orq/internal/app"
 	"orq/internal/config"
+	"orq/internal/equipo"
 )
 
 // puertoStudio es donde escucha Studio si nadie dice otro.
@@ -53,6 +54,13 @@ func leerAgentesDock(c consultaStudio) (any, error) {
 		raiz, v.Config = p.Sel.Ruta, "proyecto "+p.Sel.Nombre
 	}
 	pedido.Config, pedido.ErrConfig = config.Cargar(raiz)
+	if raiz != "" && pedido.ErrConfig == nil {
+		if eq, ok, err := equipo.Leer(raiz, pedido.Config); err != nil {
+			pedido.ErrEquipo = err
+		} else if ok {
+			pedido.Equipo = &eq
+		}
+	}
 	ms := p.misiones()
 	for _, x := range p.Proyectos {
 		if x.Leido && x.Fallo != "" {

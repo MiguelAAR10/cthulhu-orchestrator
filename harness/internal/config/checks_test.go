@@ -16,6 +16,11 @@ func TestDefectoSinCodex(t *testing.T) {
 		t.Fatalf("catalog codex = %+v", d.Modelos.Suscripciones["codex"])
 	}
 	d.Modelos = Modelos{}
+	// The equipo table is also a catalog: it detects accounts; each project approves who works.
+	if _, ok := d.Equipo.Proveedores["codex"]; !ok {
+		t.Fatalf("equipo sin codex: %+v", d.Equipo)
+	}
+	d.Equipo = Equipo{}
 	raw, err := json.Marshal(d)
 	if err != nil {
 		t.Fatal(err)

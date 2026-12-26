@@ -144,7 +144,7 @@ func (s Encargos) vista(e EstadoEncargo) MisionStudio {
 		case "construir", "reparar":
 			v.Responsable = "Constructor claude " + p.Config.Constructor.Modelo
 		case "revisar":
-			proveedor, revisor := p.revisor()
+			proveedor, revisor := e.revisor()
 			v.Responsable = "Revisor " + proveedor + " " + revisor.Modelo
 		default:
 			v.Responsable = "Cthulhu"

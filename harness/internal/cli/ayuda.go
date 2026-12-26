@@ -13,6 +13,8 @@ const UsoCthulhu = `cthulhu · una necesidad, un sí, un cambio terminado
   cthulhu entrada github [N]            issues abiertos del repositorio, o uno entero. Solo lee
   cthulhu entrada linear [ID]           lo mismo con tus tareas de Linear. La clave, en LINEAR_API_KEY
   cthulhu integraciones [--json]        con qué habla Cthulhu, qué lee, qué escribe y qué falta. No cambia nada
+  cthulhu cuentas [--json]              qué agentes hay en esta máquina: instalado, sesión, plan, modelos y cuota. Sin claves
+  cthulhu equipo proponer | aprobar HUELLA | ver [--json]   quién hace cada papel en este proyecto, según sus cuentas y .orq/perfil.json
   cthulhu avisos [--todos] [--json]     lo que te necesita en todos tus proyectos | visto ID en tu terminal
 
   cthulhu publicar preparar ID | aprobar HUELLA | ver ID   lo entregado, a un PR en borrador con tu sí

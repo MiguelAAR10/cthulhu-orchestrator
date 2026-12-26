@@ -73,7 +73,7 @@ func (s Encargos) UsoSkills() ([]MisionSkills, error) {
 	usos, sabido := habilidades.UsosPorEncargo(s.root)
 	out := []MisionSkills{}
 	for _, e := range lista {
-		proveedor, _ := e.Propuesta.revisor()
+		proveedor, _ := e.revisor()
 		m := MisionSkills{ID: e.ID, Titulo: e.Propuesta.Titulo, Estado: e.Resultado, Toca: e.Propuesta.Toca, Skills: []SkillMision{},
 			Papel: agentesDe(e.Propuesta.Config, proveedor, e.mision()), Ultimo: e.ultimo}
 		for _, h := range e.Propuesta.HabilidadesFijas {
