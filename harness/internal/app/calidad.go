@@ -383,6 +383,8 @@ type Respaldo struct {
 	Clase   string   `json:"clase"` // Termina cuando o Regla
 	Texto   string   `json:"texto"`
 	Pruebas []string `json:"pruebas"`
+	// Controles son los controles con nombre que pasaron y la respaldan, sin repetir.
+	Controles []string `json:"controles"`
 }
 
 // respaldos une cada obligación con lo que la demuestra, solo por vínculo explícito: el revisor
@@ -401,7 +403,12 @@ func (e EstadoEncargo) respaldos() []Respaldo {
 		return ""
 	}
 	for _, c := range e.Propuesta.criterios() {
-		pruebas := []string{}
+		pruebas, controles := []string{}, []string{}
+		control := func(nombre string) {
+			if !slices.Contains(controles, nombre) {
+				controles = append(controles, nombre)
+			}
+		}
 		for _, o := range e.Calidad.Observaciones {
 			if deQue(o) != c.id || strings.TrimSpace(o.Evidencia) == "" {
 				continue
@@ -409,15 +416,17 @@ func (e EstadoEncargo) respaldos() []Respaldo {
 			t := "el revisor observó: " + strings.Join(strings.Fields(o.Evidencia), " ")
 			if e.Calidad.paso(o.Control) {
 				t = "control «" + o.Control + "», pasó · " + t
+				control(o.Control)
 			}
 			pruebas = append(pruebas, t)
 		}
 		for _, nombre := range e.Propuesta.respaldadaPor(c.id) {
 			if e.Calidad.paso(nombre) {
 				pruebas = append(pruebas, "control «"+nombre+"», pasó. La tarjeta se lo asigna a esta obligación")
+				control(nombre)
 			}
 		}
-		out = append(out, Respaldo{c.id, c.clase, c.texto, pruebas})
+		out = append(out, Respaldo{c.id, c.clase, c.texto, pruebas, controles})
 	}
 	return out
 }

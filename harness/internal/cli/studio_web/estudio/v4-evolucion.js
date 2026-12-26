@@ -33,11 +33,23 @@ function grafica(creadas, integradas) {
   return s
 }
 
+// Minutos tuyos por misión aceptada: solo los suyos y, al lado, repartiendo también lo fallido,
+// lo cancelado y lo que no se sabe de qué misión es. Sin dato, «desconocido».
+const min = (v) => (v == null ? DESCONOCIDO : `${Math.round(v)} min`)
+function minutos(sobre) {
+  const m = sobre?.datos
+  const celda = (k, v, s) => el('div.cifra', {}, el('span.k', { text: k }), el('b', { class: v == null ? 'nose' : '', text: min(v) }), el('small', { text: s }))
+  return el('div.resumen.minutos', { role: 'group', 'aria-label': 'Minutos tuyos por misión aceptada' },
+    celda('Tuyos por aceptada', m?.minutos_propios_por_aceptada, 'solo los de cada aceptada'),
+    celda('Totales por aceptada', m?.minutos_totales_por_aceptada, 'también lo fallido y lo sin asignar'),
+    el('div.cifra', {}, el('span.k', { text: 'Aceptadas' }), el('b', { class: m && !m.datos_de_ejemplo ? '' : 'nose', text: m && !m.datos_de_ejemplo ? String(m.aceptadas) : DESCONOCIDO }), el('small', { text: m?.datos_de_ejemplo ? 'el ejemplo no se mide' : m ? '' : say(sobre?.fallo, 'sin respuesta') })))
+}
+
 export function crearEvolucion() {
   const raiz = el('section.hoja', { 'aria-label': 'Evolución' })
   return {
     raiz,
-    cargar(sobre) {
+    cargar(sobre, medicion) {
       const t = sobre?.datos
       if (!t) { raiz.replaceChildren(el('p.aviso', { text: 'Evolución desconocida: ' + say(sobre?.fallo, 'sin respuesta') })); return }
       const creadas = (t.tarjetas || []).map((x) => dia(x.creada)).filter(Boolean)
@@ -47,6 +59,7 @@ export function crearEvolucion() {
         el('div.hoja-cab', {}, el('h2', { text: 'Evolución de los tickets' }), t.datos_de_ejemplo ? el('p.rotulo-in', { text: 'Ejemplo · datos inventados' }) : null),
         el('div.leyenda-g', {}, el('span.creadas', { text: 'Creados' }), el('span.integradas', { text: 'Integrados' }), sinFecha ? el('span.muted', { text: `${sinFecha} sin fecha` }) : null),
         grafica(creadas, integradas),
+        minutos(medicion),
         el('h3', { text: 'Lo que entró' }),
         (t.evolucion || []).length ? el('ol.linea.ancha', {}, [...t.evolucion].reverse().map((v) => el('li.vigente', {},
           el('b', { text: (v.titulo || v.id).replace(/^Ejemplo:\s*/, '') }),

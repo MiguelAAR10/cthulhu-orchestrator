@@ -30,7 +30,7 @@ const proyectoActual = () => (D.proyectos || []).find((x) => x.id === proyecto()
 // Cada pestaña hecha: qué pinta, cómo lee sus datos y cómo recibe el resto del enlace.
 const VISTAS = {
   'negocio/vision': { obj: c4, leer: async () => c4.cargar(D.mapa || await leer('mapa')), mostrar: (resto) => c4.mostrar(resto) },
-  'negocio/evolucion': { obj: evolucion, leer: async () => evolucion.cargar(await leer('tablero')) },
+  'negocio/evolucion': { obj: evolucion, leer: async () => { const [t, m] = await Promise.all([leer('tablero'), leer('medicion')]); evolucion.cargar(t, m) } },
   'builder/respuestas': { obj: respuestas, leer: async () => respuestas.cargar(await leer('respuestas')) },
   'startup/competidores': { obj: startup, leer: async () => startup.cargar(await leer('startup')) },
   'builder/kanban': { obj: kanban, leer: async () => { const [t, e, a] = await Promise.all([leer('tablero'), leer('equipo'), leer('agentes')]); kanban.cargar({ tablero: t, equipo: e, agentes: a, proyecto: proyectoActual() }) }, mostrar: (resto) => kanban.mostrar(resto) },

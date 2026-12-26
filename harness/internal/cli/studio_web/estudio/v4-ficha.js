@@ -62,12 +62,18 @@ function entrega(f) {
     bloque('Controles', (e.controles || []).length ? el('ul.checks', {}, e.controles.map((c) => el('li', {}, el('i.mark.s-' + (c.paso ? 'probada' : 'parada')), `${c.nombre}${c.obligatorio ? '' : ' (opcional)'} · ${say(c.resultado)}`))) : el('p.nose', { text: 'Sin controles registrados' })),
   ]
 }
+// Qué respalda cada obligación: un control con nombre que pasó, lo que vio el revisor o nada.
+const respaldo = (c) => (c.controles || []).length ? 'control ' + c.controles.map((x) => `«${x}»`).join(', ') : (c.pruebas || []).length ? 'lo vio el revisor, sin control' : 'sin comprobar'
 function validar(f) {
-  const v = f.validar || {}
+  const v = f.validar || {}, cs = f.entrega?.criterios || [], sin = cs.filter((c) => !(c.pruebas || []).length)
   return [
     el('p.que', { text: v.lista ? 'Hay una entrega lista para probar.' : say(v.aviso, 'Todavía no hay nada que probar.') }),
+    cs.length ? bloque('Qué respalda cada obligación', el('ul.checks.respaldos', {}, cs.map((c) => el('li', {}, el('i.mark.s-' + ((c.pruebas || []).length ? 'probada' : 'prevista')),
+      el('span', {}, el('b', { text: c.texto }), el('small', { text: `${c.clase} · ${respaldo(c)}` })))))) : null,
+    cs.length ? bloque(`Sin comprobar · ${sin.length}`, sin.length ? puntos(sin.map((c) => c.texto)) : el('p.que', { text: 'Todas tienen algo que las respalda.' })) : null,
     (v.pasos || []).length ? bloque('Cómo probarlo', el('ol.pasos-txt', {}, v.pasos.map((p) => el('li', { text: p.texto })))) : null,
-    (v.casos || []).length ? bloque('Casos', el('ul.puntos', {}, v.casos.map((c) => el('li', {}, el('b', { text: c.caso }), c.pregunta ? ' · ' + c.pregunta : '')))) : null,
+    !cs.length && (v.casos || []).length ? bloque('Casos', el('ul.puntos', {}, v.casos.map((c) => el('li', {}, el('b', { text: c.caso }), c.pregunta ? ' · ' + c.pregunta : '')))) : null,
+    !cs.length ? el('p.nose', { text: 'Obligaciones y respaldos: desconocido. La tarjeta no trae ninguna.' }) : null,
   ]
 }
 function historia(f) {

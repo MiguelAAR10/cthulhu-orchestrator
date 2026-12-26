@@ -190,6 +190,8 @@ func (s Encargos) Ficha(ctx context.Context, id string) (FichaTicket, error) {
 			if m.ID == id {
 				f := fichaDe(m)
 				f.Rotulo = RotuloEjemplo
+				f.Entrega.Criterios = respaldosEjemplo(m)
+				f.casos()
 				f.Desconocido = append(f.Desconocido, "componentes, controles, archivos y versiones: la misión es de ejemplo")
 				return f, nil
 			}
@@ -436,8 +438,8 @@ func (f *FichaTicket) arquitectura(ctx context.Context, s Encargos, e EstadoEnca
 	}
 }
 
-func (f *FichaTicket) validar(e EstadoEncargo) {
-	v := &f.Validar
+// casos repite cada obligación de la entrega como algo que probar, con lo que ya la comprobó.
+func (f *FichaTicket) casos() {
 	for _, r := range f.Entrega.Criterios {
 		c := FichaCaso{Caso: r.Texto, Origen: "tarjeta · " + r.Clase, Agentes: "sin comprobar", Pregunta: "¿Lo ves cumplido?"}
 		if r.Clase == "Regla" {
@@ -446,11 +448,16 @@ func (f *FichaTicket) validar(e EstadoEncargo) {
 		if len(r.Pruebas) > 0 {
 			c.Agentes = strings.Join(r.Pruebas, " · ")
 		}
-		v.Casos = append(v.Casos, c)
+		f.Validar.Casos = append(f.Validar.Casos, c)
 	}
+}
+
+func (f *FichaTicket) validar(e EstadoEncargo) {
+	f.casos()
 	if e.Resultado != "entregado" {
 		return
 	}
+	v := &f.Validar
 	v.Lista, v.Aviso = true, "Los casos salen de la tarjeta que aprobaste. Nadie los ha contrastado con usuarios reales."
 	if _, err := os.Stat(e.Carpeta); err == nil {
 		v.Pasos = append(v.Pasos, FichaGuia{"Entra en la carpeta donde está la entrega.", "cd " + enTerminal([]string{e.Carpeta})})
@@ -510,6 +517,25 @@ func distinto(a, b propuestaEncargo) []string {
 		if !reflect.DeepEqual(c.a, c.b) {
 			out = append(out, c.nombre)
 		}
+	}
+	return out
+}
+
+// respaldosEjemplo: en la tienda de muestra, lo que terminó con la comprobación en verde queda
+// respaldado por el control «pruebas»; las reglas, por lo que vio el revisor. Lo demás, sin comprobar.
+func respaldosEjemplo(m MisionStudio) []Respaldo {
+	comprobada := slices.ContainsFunc(m.Evidencia, func(t string) bool { return strings.HasPrefix(t, "Comprobación: exit 0") })
+	revisada := slices.Contains(m.Evidencia, "Revisión: aprobar")
+	out := []Respaldo{}
+	for _, c := range (propuestaEncargo{TarjetaEncargo: TarjetaEncargo{Fin: m.Fin, Reglas: m.Reglas}}).criterios() {
+		r := Respaldo{ID: c.id, Clase: c.clase, Texto: c.texto, Pruebas: []string{}, Controles: []string{}}
+		switch {
+		case c.clase == "Regla" && revisada:
+			r.Pruebas = []string{"el revisor observó: la regla se cumple"}
+		case c.clase != "Regla" && comprobada:
+			r.Pruebas, r.Controles = []string{"control «pruebas», pasó. La tarjeta se lo asigna a esta obligación"}, []string{"pruebas"}
+		}
+		out = append(out, r)
 	}
 	return out
 }

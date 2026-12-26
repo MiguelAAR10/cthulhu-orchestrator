@@ -221,9 +221,9 @@ main{flex:none;min-height:0}.nota{bottom:auto;top:40px}
 .c4-nota{position:relative;z-index:1}
 
 /* Evolución y Respuestas */
-.hoja{flex:1;overflow:auto;padding:22px 26px 30px;background:var(--paper-2);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--hard);display:grid;align-content:start;gap:16px;min-width:0}
+.hoja{flex:1;overflow:auto;padding:22px 26px 30px;background:var(--paper-2);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--hard);display:flex;flex-direction:column;gap:16px;min-width:0}.hoja>*{flex:none}
 .hoja-cab{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.hoja h2{text-transform:uppercase}.hoja h3{font:22px/1 var(--hd);font-weight:400;margin-top:8px}
-.grafica{width:100%;max-width:900px;height:auto;border:1px solid var(--rule);background:var(--paper)}
+.grafica{width:100%;max-width:900px;height:auto;aspect-ratio:860/260;border:1px solid var(--rule);background:var(--paper)}
 .grafica .rejilla{stroke:var(--rule);stroke-width:1}.grafica text{font:15px var(--hd);fill:var(--meta)}
 .grafica .serie{fill:none;stroke-width:3;shape-rendering:crispEdges}.grafica .serie.creadas{stroke:var(--meta);stroke-dasharray:6 4}.grafica .serie.integradas{stroke:var(--olive)}
 .grafica .etq.integradas{fill:var(--olive)}
@@ -247,3 +247,5 @@ main{flex:none;min-height:0}.nota{bottom:auto;top:40px}
 .puntos li.disputa{color:var(--meta)}
 .si-cambia{display:grid;gap:8px;padding:8px 0 4px}
 .panel details>summary{cursor:pointer}
+.minutos{margin:14px 0 4px;flex-wrap:wrap;background:var(--paper-2)}
+.respaldos li{align-items:start}.respaldos li>span{display:grid;gap:2px}.respaldos small{font-size:13px;color:var(--meta)}
