@@ -47,7 +47,7 @@ Mira antes `cthulhu skills lista` y elige según la tarea (`habilidades.md`).
     "comando":["make","test"],"clase":"test","respaldos":{"comprobación":["…"]}}
    ```
 
-   `toca` lleva rutas exactas, incluidas las de las pruebas. `comando` demuestra las condiciones que copies en `respaldos` y corre en una copia limpia. `clase` es `test`, `build` o `browser`. Revisa otro proveedor que el constructor: el de `encargo.revisor_por_defecto`, o el que pidas con `"revisor":"codex"` o `"revisor":"grok"`; si la propuesta se rechaza por revisor del mismo proveedor, enséñale a Miguel el bloque que da el mensaje. `"prioridad"` es `alta`, `normal` o `baja`; sin ella, normal.
+   `toca` lleva rutas exactas, incluidas las de las pruebas. `comando` demuestra las condiciones que copies en `respaldos` y corre en una copia limpia. `clase` es `test`, `build` o `browser`. Revisa otro proveedor: `"revisor":"codex"` o `"grok"`. `"prioridad"` es `alta`, `normal` o `baja`; sin ella, normal.
 2. En la carpeta del proyecto, con lo pendiente ya confirmado en Git: `cthulhu encargo proponer ARCHIVO.json`.
 3. **Copia su salida completa en tu respuesta, dentro de un bloque ``` y sin cambiar nada**, y termina ahí con «👉 ¿Lo ejecuto?», sin usar más herramientas. El «sí» solo vale si responde a ese mensaje, con la tarjeta exacta, carácter por carácter. Para volver a mostrarla: `cthulhu encargo ver ID`.
 

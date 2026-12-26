@@ -59,7 +59,7 @@ echo '{"number":7,"title":"T","state":"OPEN","url":"https://github.com/ejemplo/d
 		t.Fatal(code, errs, out)
 	}
 	tarjeta := filepath.Join(bin, "t.json")
-	escribir(tarjeta, `{"titulo":"T","para_que":"P","instrucciones":"I","toca":["dato"],"no_toca":[],"termina_cuando":"F","comando":["true"],"clase":"test","fuente":{"tipo":"github","numero":7,"huella":"`+m[1]+`"}}`)
+	escribir(tarjeta, `{"revisor":"grok","titulo":"T","para_que":"P","instrucciones":"I","toca":["dato"],"no_toca":[],"termina_cuando":"F","comando":["true"],"clase":"test","fuente":{"tipo":"github","numero":7,"huella":"`+m[1]+`"}}`)
 	out, errs, code = run(t, "encargo", "proponer", tarjeta)
 	id := regexp.MustCompile(`Encargo ([0-9a-f]{12})`).FindStringSubmatch(out)
 	if code != 0 || id == nil {
